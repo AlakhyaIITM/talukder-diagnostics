@@ -1,7 +1,7 @@
 // DEMO backend — everything stored in this browser's localStorage.
 // Same interface as supabase.js so pages don't care which one runs.
 import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_PEOPLE, DEMO_DOCTORS } from '../seed.js';
-import { cartTotals, invoiceTotals } from '../pricing.js';
+import { cartTotals, invoiceTotals, offerIsLive } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
 const KEY = 'td_demo_v1';
@@ -252,7 +252,33 @@ export const demoApi = {
       user_id: isAdmin ? (payload.user_id || null) : u.id,
       source: isAdmin ? (payload.source || 'walkin') : 'online',
     };
-    if (!isAdmin) Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '' });
+    if (!isAdmin) {
+      // same rules the live database enforces (see price_booking() in the migration)
+      Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '' });
+      const today = todayISO(); const s = d.settings;
+      const days = Number(s.booking_days_ahead) || 30;
+      if (!b.items?.length) throw new Error('Please add at least one test');
+      if (b.slot_date < today || b.slot_date > addDays(today, days)) throw new Error(`Please choose a date between today and ${days} days ahead`);
+      const cat = b.items.map((l) => {
+        const it = d.items.find((i) => i.id === l.id && i.active);
+        if (!it) throw new Error(`"${l.name || l.id}" is no longer available. Please remove it from your cart.`);
+        return it;
+      });
+      let coupon = null;
+      if (b.coupon_code) {
+        coupon = d.offers.find((o) => o.coupon_code && o.coupon_code === String(b.coupon_code).trim().toUpperCase());
+        if (!coupon || !offerIsLive(coupon)) throw new Error(`Coupon ${String(b.coupon_code).toUpperCase()} is not valid`);
+      }
+      if (b.collection_type === 'home') {
+        if (!String(b.address || '').trim()) throw new Error('Please enter the address for home collection');
+        const cap = Number(s.slot_capacity) || 0;
+        if (cap && ((await this.slotCounts(b.slot_date))[b.slot_time] || 0) >= cap) throw new Error(`Sorry, the ${b.slot_time} slot is full. Please pick another time.`);
+      }
+      const t = cartTotals(cat, d.offers, coupon, s, b.collection_type);
+      if (t.couponMessage) throw new Error(t.couponMessage);
+      if (b.family_member_id && !d.family.some((f) => f.id === b.family_member_id && f.user_id === u.id)) throw new Error('You are not allowed to do that');
+      Object.assign(b, { items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, coupon_code: coupon?.coupon_code || null, coupon_discount: t.couponDiscount, home_charge: t.homeCharge, total: t.total });
+    }
     d.bookings.push(b); save(); return clone(b);
   },
   async listMyBookings() {

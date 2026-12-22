@@ -57,6 +57,15 @@ await test('cart totals with home charge and free-above', () => {
   // 700 - 100 offer = 600, -10% = 540, +100 home = 640
   assert.deepEqual([t.offerDiscount, t.couponDiscount, t.total], [100, 60, 640]);
 });
+await test('home collection: 0 = always free (struck-out fee), blank = always charged', () => {
+  const items = [{ id: 'a', type: 'test', price: 80 }];
+  let t = cartTotals(items, [], null, { home_collection_fee: 100, free_home_collection_above: 0 }, 'home');
+  assert.deepEqual([t.homeCharge, t.homeFee, t.homeWaived, t.total], [0, 100, true, 80]);
+  t = cartTotals(items, [], null, { home_collection_fee: 100, free_home_collection_above: '' }, 'home');
+  assert.deepEqual([t.homeCharge, t.homeWaived, t.total], [100, false, 180]);
+  t = cartTotals(items, [], null, { home_collection_fee: 100, free_home_collection_above: 0 }, 'lab');
+  assert.deepEqual([t.homeCharge, t.homeWaived], [0, false]);
+});
 await test('invoice extra discount (flat & percent)', () => {
   const base = { subtotal: 1000, offer_discount: 100, coupon_discount: 0, home_charge: 100 };
   assert.deepEqual(invoiceTotals({ ...base, extra_discount_type: 'flat', extra_discount_value: 150 }), { extra_discount: 150, total: 850 });
@@ -92,7 +101,7 @@ await test('register → book → cancel', async () => {
   assert.equal(me.phone, '9123456789');
   const items = (await api.listItems()).slice(0, 2);
   const t = cartTotals(items, await api.listOffers(), null, await api.getSettings(), 'home');
-  const b = await api.createBooking({ patient_name: 'Test User', collection_type: 'home', slot_date: addDays(T, 1), slot_time: '07:30 – 08:30 AM', items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, home_charge: t.homeCharge, total: t.total, status: 'completed' });
+  const b = await api.createBooking({ patient_name: 'Test User', collection_type: 'home', address: '1 Test Road', slot_date: addDays(T, 1), slot_time: '07:30 – 08:30 AM', items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, home_charge: t.homeCharge, total: t.total, status: 'completed' });
   assert.equal(b.user_id, me.id); assert.match(b.booking_no, /^TD\d+$/);
   assert.equal(b.status, 'pending', 'customer must not be able to set status');
   assert.equal((await api.listMyBookings()).length, 1);
@@ -100,9 +109,24 @@ await test('register → book → cancel', async () => {
   assert.equal((await api.getBooking(b.id)).status, 'cancelled');
   await assert.rejects(api.cancelBooking(b.id), /no longer/);
 });
+await test('demo mirrors server rules: price recompute, coupon, date, address', async () => {
+  const base = { patient_name: 'T', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'thy', price: 1, final: 0 }], total: 0 };
+  const b = await api.createBooking(base);
+  assert.equal(b.subtotal, 450); assert.ok(b.total > 0);
+  await assert.rejects(api.createBooking({ ...base, coupon_code: 'BOGUS' }), /not valid/);
+  await assert.rejects(api.createBooking({ ...base, coupon_code: 'FIRST100' }), /₹500/);
+  await assert.rejects(api.createBooking({ ...base, slot_date: addDays(T, -1) }), /choose a date/);
+  await assert.rejects(api.createBooking({ ...base, collection_type: 'home', address: '' }), /address/);
+  await assert.rejects(api.createBooking({ ...base, items: [{ id: 'nope' }] }), /no longer available/);
+  const c = await api.createBooking({ ...base, items: [{ id: 'pkg-full' }], coupon_code: 'first100' });
+  assert.equal(c.coupon_code, 'FIRST100'); assert.equal(c.coupon_discount, 100);
+});
 await test('customer cannot read others\' bookings', async () => {
   await api.signIn({ phone: '9999999999', password: 'admin123' });
-  const other = (await api.listBookings()).find((b) => b.user_id && b.patient_name !== 'Test User');
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  const myId = (await api.getProfile()).id;
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const other = (await api.listBookings()).find((b) => b.user_id && b.user_id !== myId);
   await api.signIn({ phone: '9123456789', password: 'pass123' });
   await assert.rejects(api.getBooking(other.id), /not found/);
 });

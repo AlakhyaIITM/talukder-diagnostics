@@ -37,7 +37,7 @@ Market research (Tata 1mg, PharmEasy, Lal PathLabs, Apollo 24|7, Practo, Agilus)
   - Date and **time slot**, with slot capacity limits for home collection
   - **Coupon code**
   - Optional **prescription photo upload** and a referring doctor field
-  - Price summary: offer discount, coupon discount, home collection charge (free above a set amount)
+  - Price summary: offer discount, coupon discount, and the home collection charge shown as **~~₹100~~ FREE** (like a delivery charge on shopping sites). The admin can switch it to "free above ₹X" or always charged.
 - Dashboard:
   - Upcoming and past bookings with status tracking (Booked → Confirmed → Sample collected → Completed)
   - Cancel a booking (while it is still Booked or Confirmed)
@@ -63,7 +63,7 @@ Market research (Tata 1mg, PharmEasy, Lal PathLabs, Apollo 24|7, Practo, Agilus)
   - Start and end dates, on/off switch, show on banner
 - **Invoices**: list, filter by date and paid/unpaid, totals; mark paid with payment mode (Cash, UPI, Card)
 - **Customers**: list and search, booking count, **reset a customer's password** (replaces forgot-password, since there is no SMS)
-- **Settings**: lab name, phone, WhatsApp, address, timings, map, home collection fee, free-above amount, time slots and capacity, pathologist name, registration number, invoice footer, testimonials
+- **Settings**: lab name, phone, WhatsApp, address, timings, map, home collection fee (shown struck out when free), free rule (0 = always free, ₹X = free above X, blank = always charged), time slots and capacity, pathologist name, registration number, invoice footer, testimonials
 
 ### Invoice
 - Lab letterhead, invoice number, booking number, patient details, referring doctor
@@ -116,10 +116,13 @@ js/api/demo.js           demo backend (localStorage)
 js/api/supabase.js       live backend (Supabase)
 js/pages/*.js            public + customer pages
 js/pages/admin/*.js      admin pages
-supabase/schema.sql      tables, security rules, functions, storage buckets
+supabase/migrations/…_init.sql  the database: tables, security rules, server-side pricing, functions, storage
 supabase/seed.sql        starting catalogue, offers, settings (generated from js/seed.js)
-tools/gen-seed-sql.mjs   generates seed.sql
-tests/                   automated browser tests (Playwright)
+supabase/config.jsonc    local Supabase (Docker) config used for testing
+tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
+tools/test-local.mjs     runs the live tests against local Supabase (npm run test:local)
+tests/unit.test.mjs      pricing + demo backend tests (npm test)
+tests/live.test.mjs      full backend tests against real Supabase, incl. attack tests
 .github/workflows/       keep-alive cron
 docs/SETUP.md            step-by-step go-live guide (Supabase + Cloudflare) for the lab owner
 docs/ADMIN-GUIDE.md      how to use the admin panel
@@ -140,6 +143,7 @@ docs/ADMIN-GUIDE.md      how to use the admin panel
 - Anyone can read active tests, packages, public offers and settings
 - Customers can read and write **only their own** profile, family members, bookings, invoices and files
 - Customers **cannot** change their own role, edit a booking after placing it (only cancel it), or see other people's coupon codes or data
+- **Server-side pricing**: for customer bookings the database recalculates every price from the catalogue, offers, coupon and home-collection rule. It also checks the date range, the address and slot capacity, so prices can't be faked from the browser.
 - Only admins can edit the catalogue, offers, settings, booking status, invoices and reports
 - The `service_role` key is **never** used in the website or committed to this repo. Only the public `anon` key goes in `config.js`, which is safe by design.
 
@@ -217,13 +221,19 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 
 **Done when:** an invoice with an extra discount prints correctly on A4 and on a phone.
 
-### Phase 7: Supabase backend
-- [ ] `schema.sql`: tables, sequences (booking and invoice numbers), triggers (auto-create profile, protect role), RLS policies, RPCs (`get_coupon`, `slot_counts`, `cancel_booking`, `admin_reset_password`), storage buckets and policies
-- [ ] `seed.sql`: catalogue, offers and settings, generated from `seed.js`
-- [ ] GitHub Actions keep-alive workflow
-- [ ] Run against a real (test) Supabase project
+### Phase 7: Supabase backend ✅
+- [x] Migration `supabase/migrations/20261222000000_init.sql`: tables, sequences (booking and invoice numbers), triggers (auto-create profile, protect role/phone, **server-side price recalculation**), RLS policies, RPCs (`get_coupon`, `slot_counts`, `cancel_booking`, `admin_reset_password`), private storage buckets with type and size limits, and their policies
+- [x] `seed.sql`: catalogue, offers and settings, generated from `seed.js`
+- [x] GitHub Actions keep-alive workflow (`.github/workflows/keep-alive.yml`)
+- [x] Tested against a **real local Supabase stack** (Docker, same services as the hosted version)
 
-**Done when:** every page works in live mode, and a customer account cannot read another customer's booking (verified).
+**Done when:** every API works against real Supabase, and a customer account cannot read another customer's booking.
+✔ `npm run test:local`: **40 live tests** covering every API function as a guest, two customers and the admin. Includes **direct-API attack tests** (raw requests that bypass the website: faking prices or status, reading or editing others' data, uploading into others' folders, calling the admin password reset). The suite passes on fresh and reused databases, and with both the classic anon key and the new publishable key format. A deliberately opened security hole was caught by 5 tests, which shows the tests work.
+Bugs found and fixed during this phase:
+1. A customer could set their own booking status, for example to "completed" (fixed in code and blocked by database rules)
+2. The role-protection trigger would also have blocked the "make admin" SQL step (fixed: it only restricts logged-in customers)
+3. Admin walk-in bookings could be saved as online bookings if the profile wasn't loaded yet (fixed)
+4. Customer-supplied prices were trusted (fixed: the database now recalculates them; demo mode does the same)
 
 ### Phase 8: Testing & polish
 - [ ] Automated browser tests (Playwright + Edge) on demo mode, covering register → book → admin completes → invoice → customer sees report and invoice; admin price change; offer and coupon maths
@@ -236,7 +246,7 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
-  2. SQL editor → run `schema.sql`, then `seed.sql`
+  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/seed.sql`
   3. Authentication → Email provider → turn **off** "Confirm email"
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**

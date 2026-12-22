@@ -1,0 +1,364 @@
+// Integration tests against a REAL Supabase (local `npx supabase start`, or a test project).
+// Run: npm run test:live
+// Needs env: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY
+// (the service key is used ONLY here, to promote the test admin — like the SQL step in SETUP.md).
+import assert from 'node:assert/strict';
+import { createClient } from '@supabase/supabase-js';
+import { makeSupabaseApi } from '../js/api/supabase.js';
+import { cartTotals } from '../js/pricing.js';
+import { todayISO, addDays } from '../js/ui.js';
+
+const URL_ = process.env.SUPABASE_URL, ANON = process.env.SUPABASE_ANON_KEY, SERVICE = process.env.SUPABASE_SERVICE_KEY;
+if (!URL_ || !ANON || !SERVICE) { console.error('Set SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY'); process.exit(2); }
+const CFG = { COUNTRY_CODE: '91', PHONE_LOGIN_DOMAIN: 'phone.talukderdiagnostics.in' };
+const newApi = () => makeSupabaseApi(createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } }), CFG);
+const service = createClient(URL_, SERVICE, { auth: { persistSession: false } });
+
+let passed = 0, failed = 0;
+const test = async (name, fn) => {
+  try { await fn(); passed++; console.log('  ✓', name); }
+  catch (e) { failed++; console.error('  ✗', name, '\n     ', e.stack?.split('\n').slice(0, 3).join('\n      ')); }
+};
+const rejects = async (p, re) => assert.rejects(p, re);
+const rnd = () => '7' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
+const T = todayISO();
+const pdf = (name = 'report.pdf') => new File(['%PDF-1.4 test report'], name, { type: 'application/pdf' });
+
+const guest = newApi(), A = newApi(), B = newApi(), admin = newApi();
+const phones = { A: rnd(), B: rnd(), admin: rnd() };
+const ctx = {};
+
+console.log('\nGuest (not logged in)');
+await test('reads active catalogue, settings, public offers', async () => {
+  const items = await guest.listItems();
+  assert.ok(items.length >= 80, `only ${items.length} items`);
+  assert.ok(items.every((i) => i.active));
+  assert.equal(typeof items[0].price, 'number', 'price should be a number');
+  const s = await guest.getSettings();
+  assert.equal(s.lab_name, "Talukder's Diagnostics");
+  const offers = await guest.listOffers();
+  assert.ok(offers.some((o) => o.id === 'off-winter'));
+  assert.ok(!offers.some((o) => o.coupon_code === 'SENIOR15'), 'secret coupon leaked');
+  assert.ok(!offers.some((o) => !o.active), 'inactive offer leaked');
+});
+await test('coupon lookup by code (case-insensitive) + slot counts', async () => {
+  assert.equal((await guest.getCoupon(' senior15 ')).coupon_code, 'SENIOR15');
+  assert.equal(await guest.getCoupon('NOPE'), null);
+  assert.deepEqual(await guest.slotCounts(addDays(T, 200)), {});
+});
+await test('cannot write catalogue / settings / read bookings or profiles', async () => {
+  await rejects(guest.saveItem({ name: 'Hack', price: 1 }));
+  await rejects(guest.saveSettings({ lab_name: 'Hacked' }));
+  assert.deepEqual(await guest.listBookings(), []);
+  assert.deepEqual(await guest.listCustomers(), []);
+  await rejects(guest.createBooking({ patient_name: 'x', slot_date: T, items: [] }), /log in/);
+});
+
+console.log('\nAuth');
+await test('sign up creates profile with name + phone, role customer', async () => {
+  const p = await A.signUp({ name: 'Cust A', phone: '+91 ' + phones.A, password: 'passA1' });
+  assert.equal(p.name, 'Cust A'); assert.equal(p.phone, phones.A); assert.equal(p.role, 'customer');
+  ctx.A = p;
+  ctx.B = await B.signUp({ name: 'Cust B', phone: phones.B, password: 'passB1' });
+  ctx.admin = await admin.signUp({ name: 'Admin', phone: phones.admin, password: 'adminX1' });
+});
+await test('duplicate phone rejected with friendly message', async () => {
+  await rejects(newApi().signUp({ name: 'Dup', phone: phones.A, password: 'whatever1' }), /already registered/);
+});
+await test('wrong password rejected; correct password logs in', async () => {
+  await rejects(newApi().signIn({ phone: phones.A, password: 'nope123' }), /Wrong phone number or password/);
+  const p = await newApi().signIn({ phone: phones.A, password: 'passA1' });
+  assert.equal(p.id, ctx.A.id);
+});
+await test('customer cannot make self admin or change phone; can edit name/address/dob', async () => {
+  const p = await A.updateProfile({ role: 'admin', phone: '7000000000', name: 'Cust A2', address: 'Addr 1', dob: '1990-05-01' });
+  assert.equal(p.role, 'customer'); assert.equal(p.phone, phones.A); assert.equal(p.name, 'Cust A2'); assert.equal(p.dob, '1990-05-01');
+});
+await test('promote admin via service role (simulates the SQL step)', async () => {
+  const { error } = await service.from('profiles').update({ role: 'admin' }).eq('id', ctx.admin.id);
+  assert.ifError(error);
+  const a2 = newApi(); const p = await a2.signIn({ phone: phones.admin, password: 'adminX1' });
+  assert.equal(p.role, 'admin');
+  await admin.signIn({ phone: phones.admin, password: 'adminX1' });
+  assert.equal((await admin.getProfile()).role, 'admin');
+});
+
+console.log('\nFamily members');
+await test('CRUD own family; others cannot see', async () => {
+  await A.saveFamily({ name: 'Mother A', relation: 'Mother', gender: 'F', age: 60 });
+  let fam = await A.listFamily(); assert.equal(fam.length, 1);
+  await A.saveFamily({ ...fam[0], age: 61 });
+  fam = await A.listFamily(); assert.equal(fam[0].age, 61);
+  ctx.famA = fam[0];
+  assert.equal((await B.listFamily()).length, 0);
+  await B.deleteFamily(ctx.famA.id); // silently affects nothing
+  assert.equal((await A.listFamily()).length, 1);
+});
+
+console.log('\nBookings (customer)');
+const items = await guest.listItems(); const offers = await guest.listOffers(); const settings = await guest.getSettings();
+const thy = items.find((i) => i.id === 'thy'), pkg = items.find((i) => i.id === 'pkg-full'), cbc = items.find((i) => i.id === 'cbc');
+const freeSlot = async () => { // a home slot with room left (tests may be re-run on the same DB)
+  for (let d = 1; d <= 14; d++) {
+    const day = addDays(T, d), counts = await guest.slotCounts(day);
+    const slot = settings.slots.find((x) => (counts[x] || 0) < settings.slot_capacity);
+    if (slot) return { slot_date: day, slot_time: slot };
+  }
+  throw new Error('no free slot');
+};
+await test('server recomputes tampered prices & forces status pending', async () => {
+  const fake = [{ id: 'thy', name: 'Thyroid', price: 1, final: 0 }, { id: 'pkg-full', name: 'Pkg', price: 1, final: 0 }];
+  const b = await A.createBooking({ patient_name: 'Cust A', phone: phones.A, collection_type: 'home', address: '1 Road', ...(await freeSlot()), items: fake, subtotal: 0, total: 0, status: 'completed', source: 'walkin' });
+  const expect = cartTotals([thy, pkg], offers, null, settings, 'home');
+  assert.equal(b.status, 'pending'); assert.equal(b.source, 'online'); assert.equal(b.user_id, ctx.A.id);
+  assert.equal(Number(b.subtotal), expect.subtotal); assert.equal(Number(b.offer_discount), expect.offerDiscount);
+  assert.equal(Number(b.home_charge), expect.homeCharge); assert.equal(Number(b.total), expect.total, 'server total ≠ JS total');
+  assert.equal(b.items[1].final, expect.lines[1].final);
+  assert.match(b.booking_no, /^TD\d{4,}$/);
+  ctx.b1 = b;
+});
+await test('valid coupon applied server-side; matches JS maths', async () => {
+  const coupon = await A.getCoupon('FIRST100');
+  const expect = cartTotals([cbc, thy], offers, coupon, settings, 'lab');
+  const b = await A.createBooking({ patient_name: 'Mother A', family_member_id: ctx.famA.id, collection_type: 'lab', slot_date: T, slot_time: settings.slots[2], items: expect.lines, coupon_code: 'first100' });
+  assert.equal(b.coupon_code, 'FIRST100'); assert.equal(Number(b.coupon_discount), 100); assert.equal(Number(b.total), expect.total);
+  ctx.b2 = b;
+});
+await test('booking validation errors', async () => {
+  const base = { patient_name: 'X', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'cbc' }] };
+  await rejects(A.createBooking({ ...base, coupon_code: 'BOGUS' }), /not valid/);
+  await rejects(A.createBooking({ ...base, coupon_code: 'FIRST100' }), /minimum order/); // CBC alone < 500
+  await rejects(A.createBooking({ ...base, items: [] }), /at least one/);
+  await rejects(A.createBooking({ ...base, items: [{ id: 'does-not-exist', name: 'Ghost' }] }), /no longer available/);
+  await rejects(A.createBooking({ ...base, slot_date: addDays(T, -1) }), /choose a date/);
+  await rejects(A.createBooking({ ...base, slot_date: addDays(T, 60) }), /choose a date/);
+  await rejects(A.createBooking({ ...base, collection_type: 'home', address: '' }), /address/);
+  await rejects(A.createBooking({ ...base, coupon_code: 'off-puja' }), /not valid/);
+});
+await test('cannot book for someone else’s family member or with someone else’s prescription', async () => {
+  const base = { patient_name: 'X', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }] };
+  await rejects(B.createBooking({ ...base, family_member_id: ctx.famA.id }), /not allowed/);
+  await rejects(B.createBooking({ ...base, prescription_path: `${ctx.A.id}/x.jpg` }), /not allowed/);
+});
+await test('home slot capacity enforced', async () => {
+  const { slot_date: day, slot_time: slot } = await freeSlot(), cap = settings.slot_capacity;
+  const before = (await guest.slotCounts(day))[slot] || 0;
+  for (let i = before; i < cap; i++) await B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
+  assert.equal((await guest.slotCounts(day))[slot], cap);
+  await rejects(B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] }), /slot is full/);
+  // lab visits aren't limited
+  await B.createBooking({ patient_name: 'B', collection_type: 'lab', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
+});
+await test('customers see only their own bookings', async () => {
+  const mine = await A.listMyBookings();
+  assert.ok(mine.length >= 2 && mine.every((b) => b.user_id === ctx.A.id));
+  assert.equal((await A.getBooking(ctx.b1.id)).id, ctx.b1.id);
+  await rejects(B.getBooking(ctx.b1.id), /Not found/);
+  assert.ok((await B.listBookings()).every((b) => b.user_id === ctx.B.id), 'B sees others via listBookings');
+});
+await test('customer cannot update booking status/prices', async () => {
+  await rejects(A.updateBooking(ctx.b1.id, { status: 'completed', total: 0 }));
+  assert.equal((await A.getBooking(ctx.b1.id)).status, 'pending');
+});
+await test('cancel own booking; not twice; not others’', async () => {
+  await rejects(B.cancelBooking(ctx.b2.id), /no longer/);
+  await A.cancelBooking(ctx.b2.id);
+  assert.equal((await A.getBooking(ctx.b2.id)).status, 'cancelled');
+  await rejects(A.cancelBooking(ctx.b2.id), /no longer/);
+});
+
+console.log('\nAdmin');
+await test('admin sees all bookings & customers', async () => {
+  const all = await admin.listBookings();
+  assert.ok(all.some((b) => b.user_id === ctx.A.id) && all.some((b) => b.user_id === ctx.B.id));
+  const cust = await admin.listCustomers();
+  assert.ok(cust.some((c) => c.id === ctx.A.id) && !cust.some((c) => c.role === 'admin'));
+  assert.equal((await A.listCustomers()).length <= 1, true, 'customer can list other customers');
+});
+await test('admin updates booking status, admin notes', async () => {
+  const b = await admin.updateBooking(ctx.b1.id, { status: 'confirmed', admin_notes: 'Collector: Raju' });
+  assert.equal(b.status, 'confirmed');
+  assert.equal((await A.getBooking(ctx.b1.id)).status, 'confirmed');
+});
+await test('admin catalogue: add, edit price, hide, bulk update, delete', async () => {
+  const it = await admin.saveItem({ type: 'test', code: 'ZTEST', name: 'Zeta Test', category: 'Misc', price: 999, mrp: 1200, active: true });
+  assert.ok(it.id);
+  await admin.saveItem({ ...it, price: 777 });
+  assert.equal((await guest.listItems()).find((i) => i.id === it.id).price, 777);
+  await admin.saveItemsBulk([{ id: it.id, price: 700, name: it.name }]);
+  assert.equal((await guest.listItems()).find((i) => i.id === it.id).price, 700);
+  await admin.saveItem({ ...it, price: 700, active: false });
+  assert.ok(!(await guest.listItems()).some((i) => i.id === it.id), 'hidden item visible to public');
+  assert.ok((await admin.listItems({ includeInactive: true })).some((i) => i.id === it.id));
+  await rejects(A.createBooking({ patient_name: 'x', collection_type: 'lab', slot_date: T, items: [{ id: it.id }] }), /no longer available/);
+  await admin.deleteItem(it.id);
+  assert.ok(!(await admin.listItems({ includeInactive: true })).some((i) => i.id === it.id));
+});
+await test('admin offers & coupons: create, list, edit, delete; customers cannot', async () => {
+  await admin.saveOffer({ title: 'Test coupon', discount_type: 'flat', value: 50, applies_to: 'all', item_ids: [], coupon_code: 'zz50', active: true, show_banner: false });
+  const all = await admin.listOffers({ includeAll: true });
+  const o = all.find((x) => x.coupon_code === 'ZZ50'); assert.ok(o, 'coupon not upper-cased/saved');
+  await admin.saveOffer({ ...o, value: 60 });
+  assert.equal(Number((await guest.getCoupon('zz50')).value), 60);
+  await rejects(A.saveOffer({ title: 'Mine', discount_type: 'percent', value: 99, applies_to: 'all', item_ids: [] }));
+  await admin.deleteOffer(o.id);
+  assert.equal(await guest.getCoupon('zz50'), null);
+});
+await test('admin settings save; public sees; customer cannot', async () => {
+  const s = await admin.saveSettings({ tagline: 'Test tagline' });
+  assert.equal(s.lab_name, "Talukder's Diagnostics");
+  assert.equal((await guest.getSettings()).tagline, 'Test tagline');
+  await rejects(A.saveSettings({ tagline: 'hack' }));
+  await admin.saveSettings({ tagline: settings.tagline });
+});
+await test('home collection free rule (0 = always free, N = free from N, blank = charged)', async () => {
+  const mk = async () => A.createBooking({ patient_name: 'A', collection_type: 'home', address: 'A road', ...(await freeSlot()), items: [{ id: 'cbc' }] });
+  assert.equal(Number((await mk()).home_charge), 0, 'default should be free');
+  await admin.saveSettings({ free_home_collection_above: 999 });
+  assert.equal(Number((await mk()).home_charge), 100, 'CBC < 999 should pay');
+  await admin.saveSettings({ free_home_collection_above: '' });
+  assert.equal(Number((await mk()).home_charge), 100);
+  await admin.saveSettings({ free_home_collection_above: 0 });
+  assert.equal(Number((await mk()).home_charge), 0);
+});
+await test('admin walk-in booking keeps admin prices, no user', async () => {
+  const b = await admin.createBooking({ patient_name: 'Walk In', phone: '9000000001', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'cbc', name: 'CBC', price: 350, final: 300 }], subtotal: 350, offer_discount: 50, home_charge: 0, total: 300, status: 'completed' });
+  assert.equal(b.source, 'walkin'); assert.equal(b.user_id, null); assert.equal(Number(b.total), 300); assert.equal(b.status, 'completed');
+  ctx.walk = b;
+});
+await test('invoices: create with extra discount, no duplicates, update recomputes', async () => {
+  const inv = await admin.createInvoice(ctx.b1.id, { extra_discount_type: 'flat', extra_discount_value: 100, discount_note: 'Regular', payment_status: 'paid', payment_mode: 'UPI' });
+  assert.match(inv.invoice_no, /^INV-\d{4}-\d{4}$/);
+  assert.equal(Number(inv.total), Number(ctx.b1.total) - 100);
+  assert.equal(inv.user_id, ctx.A.id);
+  assert.equal((await admin.getBooking(ctx.b1.id)).invoice_id, inv.id);
+  await rejects(admin.createInvoice(ctx.b1.id, {}), /already/);
+  const up = await admin.updateInvoice(inv.id, { extra_discount_type: 'percent', extra_discount_value: 10 });
+  const before = Number(ctx.b1.subtotal) - Number(ctx.b1.offer_discount) - Number(ctx.b1.coupon_discount);
+  assert.equal(Number(up.total), Math.round((before * 0.9 + Number(ctx.b1.home_charge)) * 100) / 100);
+  ctx.inv = up;
+  const w = await admin.createInvoice(ctx.walk.id, { items: [{ id: 'cbc', name: 'CBC', price: 350, final: 350 }], home_charge: 0, payment_status: 'unpaid' });
+  assert.equal(Number(w.total), 350); assert.equal(w.user_id, null);
+  assert.ok((await admin.listInvoices()).length >= 2);
+});
+await test('customer sees own invoice only; cannot create/edit invoices', async () => {
+  assert.equal((await A.getInvoice(ctx.inv.id)).id, ctx.inv.id);
+  assert.equal((await A.listMyInvoices()).length, 1);
+  await rejects(B.getInvoice(ctx.inv.id), /Not found/);
+  await rejects(A.updateInvoice(ctx.inv.id, { extra_discount_value: 100000 }));
+  await rejects(B.createInvoice(ctx.b1.id, {}));
+});
+
+console.log('\nFiles (storage)');
+await test('admin uploads report; owner downloads; others cannot', async () => {
+  const b = await admin.uploadReport(ctx.b1, pdf('CBC report (final).pdf'));
+  assert.ok(b.report_path.startsWith(ctx.A.id + '/')); assert.ok(b.report_uploaded_at);
+  const fresh = await A.getBooking(ctx.b1.id);
+  const url = await A.reportUrl(fresh);
+  const res = await fetch(url); assert.equal(res.status, 200); assert.match(await res.text(), /%PDF/);
+  await rejects(B.reportUrl(fresh));
+  ctx.b1 = fresh;
+});
+await test('walk-in report stored under walkin/ (admin only)', async () => {
+  const b = await admin.uploadReport(ctx.walk, pdf());
+  assert.ok(b.report_path.startsWith('walkin/'));
+  await rejects(A.reportUrl(b));
+});
+await test('customer uploads prescription; admin can view; others cannot; customer cannot write reports', async () => {
+  const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'rx.jpg', { type: 'image/jpeg' });
+  const path = await A.uploadPrescription(file);
+  assert.ok(path.startsWith(ctx.A.id + '/'));
+  const b = await A.createBooking({ patient_name: 'A', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], prescription_path: path });
+  assert.equal(b.prescription_path, path);
+  assert.equal((await fetch(await admin.prescriptionUrl(path))).status, 200);
+  await rejects(B.prescriptionUrl(path));
+  await rejects(A.uploadReport({ id: 'x', user_id: ctx.A.id }, pdf()));
+});
+
+console.log('\nPasswords');
+await test('customer changes own password', async () => {
+  await B.changePassword('passB2');
+  await newApi().signIn({ phone: phones.B, password: 'passB2' });
+});
+await test('admin resets customer password; customers cannot', async () => {
+  await rejects(B.adminResetPassword(ctx.A.id, 'hacked1'), /Admin access only/);
+  await rejects(admin.adminResetPassword(ctx.A.id, '123'), /at least 6/);
+  await admin.adminResetPassword(ctx.A.id, 'resetA9');
+  await newApi().signIn({ phone: phones.A, password: 'resetA9' });
+  await rejects(newApi().signIn({ phone: phones.A, password: 'passA1' }), /Wrong/);
+});
+await test('sign out clears session', async () => {
+  await B.signOut();
+  assert.equal(await B.getProfile(), null);
+  await rejects(B.listMyBookings(), /log in/);
+});
+
+console.log('\nDirect API attacks (raw supabase-js, bypassing the website code)');
+const rawClient = async (phone, password) => {
+  const c = createClient(URL_, ANON, { auth: { persistSession: false } });
+  if (phone) { const { error } = await c.auth.signInWithPassword({ email: `91${phone}@${CFG.PHONE_LOGIN_DOMAIN}`, password }); assert.ifError(error); }
+  return c;
+};
+const rawA = await rawClient(phones.A, 'resetA9');
+const rawAnon = await rawClient();
+const denied = async (q, label) => {
+  const { data, error } = await q;
+  const ok = error || (Array.isArray(data) && data.length === 0) || data === null;
+  assert.ok(ok, `${label}: expected denial, got ${JSON.stringify(data)?.slice(0, 120)}`);
+};
+await test('cannot insert booking for another user / with report / as completed / anonymously', async () => {
+  const base = { patient_name: 'X', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }] };
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.B.id }).select(), 'other user');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, report_path: 'x' }).select(), 'report_path');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, status: 'completed' }).select(), 'status');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, admin_notes: 'vip' }).select(), 'admin_notes');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: null }).select(), 'null user');
+  await denied(rawAnon.from('bookings').insert({ ...base }).select(), 'anon');
+});
+await test('cannot update/delete bookings or invoices directly', async () => {
+  await denied(rawA.from('bookings').update({ total: 1 }).eq('id', ctx.b1.id).select(), 'update booking');
+  await denied(rawA.from('bookings').delete().eq('id', ctx.b1.id).select(), 'delete booking');
+  await denied(rawA.from('invoices').update({ total: 1 }).eq('id', ctx.inv.id).select(), 'update invoice');
+  await denied(rawA.from('invoices').insert({ booking_id: ctx.b1.id, total: 1 }).select(), 'insert invoice');
+  assert.equal(Number((await admin.getBooking(ctx.b1.id)).total), Number(ctx.b1.total));
+});
+await test('cannot read or edit other profiles; cannot insert profiles', async () => {
+  await denied(rawA.from('profiles').select('*').eq('id', ctx.B.id), 'read B');
+  await denied(rawA.from('profiles').update({ name: 'pwned' }).eq('id', ctx.B.id).select(), 'edit B');
+  await denied(rawA.from('profiles').insert({ id: crypto.randomUUID(), name: 'x' }).select(), 'insert');
+  const { data } = await rawA.from('profiles').update({ role: 'admin' }).eq('id', ctx.A.id).select().single();
+  assert.equal(data.role, 'customer');
+});
+await test('cannot move family member to another user', async () => {
+  await denied(rawA.from('family_members').update({ user_id: ctx.B.id }).eq('id', ctx.famA.id).select(), 'move family');
+  await denied(rawA.from('family_members').insert({ user_id: ctx.B.id, name: 'x' }).select(), 'insert for B');
+});
+await test('cannot see hidden coupons, inactive offers or hidden items via raw select', async () => {
+  const { data: off } = await rawA.from('offers').select('*');
+  assert.ok(!off.some((o) => o.coupon_code === 'SENIOR15' || !o.active));
+  await denied(rawAnon.from('items').select('*').eq('active', false), 'inactive items');
+});
+await test('anon/customer cannot call admin password reset', async () => {
+  const { error: e1 } = await rawAnon.rpc('admin_reset_password', { target_user: ctx.A.id, new_password: 'hacked1' });
+  assert.ok(e1, 'anon allowed');
+  const { error: e2 } = await rawA.rpc('admin_reset_password', { target_user: ctx.B.id, new_password: 'hacked1' });
+  assert.ok(e2, 'customer allowed');
+});
+await test('storage: cannot upload into another user’s folder or list their files', async () => {
+  const { error } = await rawA.storage.from('prescriptions').upload(`${ctx.B.id}/evil.jpg`, new Blob(['x'], { type: 'image/jpeg' }));
+  assert.ok(error, 'uploaded into B folder');
+  const { data: list } = await rawA.storage.from('reports').list('walkin');
+  assert.equal((list || []).length, 0, 'A can list walk-in reports');
+  const { error: e2 } = await rawAnon.storage.from('reports').createSignedUrl(ctx.b1.report_path, 60);
+  assert.ok(e2, 'anon got report link');
+  const { error: e3 } = await rawA.storage.from('reports').remove([ctx.b1.report_path]);
+  const still = await admin.reportUrl(ctx.b1); assert.equal((await fetch(still)).status, 200, 'customer deleted report');
+  void e3;
+});
+await test('storage: file type & size limits enforced', async () => {
+  const { error } = await rawA.storage.from('prescriptions').upload(`${ctx.A.id}/x.exe`, new Blob(['MZ'], { type: 'application/x-msdownload' }));
+  assert.ok(error, 'exe accepted');
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

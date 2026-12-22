@@ -134,8 +134,8 @@ export const SETTINGS = {
   address: '12 Station Road, Near City Hospital, Kolkata, West Bengal 700001',
   map_query: 'Station Road, Kolkata',
   timings: 'Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM',
-  home_collection_fee: 100,
-  free_home_collection_above: 999,
+  home_collection_fee: 100,          // normal fee, shown struck out: ~~₹100~~ FREE
+  free_home_collection_above: 0,     // 0 = always free · 999 = free from ₹999 · '' = always charged
   slots: ['06:30 – 07:30 AM', '07:30 – 08:30 AM', '08:30 – 09:30 AM', '09:30 – 10:30 AM', '10:30 – 11:30 AM', '11:30 AM – 12:30 PM', '04:00 – 05:00 PM', '05:00 – 06:00 PM'],
   slot_capacity: 4,
   booking_days_ahead: 14,

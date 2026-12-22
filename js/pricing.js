@@ -69,17 +69,31 @@ export function cartTotals(items, offers, coupon, settings, collection) {
   const c = coupon ? applyCoupon(coupon, afterOffers) : { ok: false, discount: 0 };
   const couponDiscount = c.ok ? c.discount : 0;
   const afterCoupon = r2(afterOffers - couponDiscount);
-  let homeCharge = 0;
+  let homeCharge = 0, homeFee = 0;
   if (collection === 'home' && lines.length) {
-    const fee = Number(settings?.home_collection_fee) || 0;
-    const freeAbove = Number(settings?.free_home_collection_above) || 0;
-    homeCharge = freeAbove && afterCoupon >= freeAbove ? 0 : fee;
+    homeFee = Number(settings?.home_collection_fee) || 0;
+    homeCharge = homeIsFree(settings, afterCoupon) ? 0 : homeFee;
   }
   return {
     lines, subtotal, offerDiscount, couponDiscount,
     couponMessage: coupon && !c.ok ? c.message : '',
-    homeCharge, total: r2(afterCoupon + homeCharge),
+    homeCharge,
+    homeFee,                       // the normal fee — show it struck out (~~₹100~~ FREE) when homeCharge is 0
+    homeWaived: collection === 'home' && homeFee > 0 && homeCharge === 0,
+    total: r2(afterCoupon + homeCharge),
   };
+}
+
+/**
+ * Home collection is free when settings.free_home_collection_above is
+ *   0        → always free (shown as ~~₹100~~ FREE)
+ *   a number → free when the order (after discounts) reaches it
+ *   blank    → never free
+ */
+export function homeIsFree(settings, amount) {
+  const v = settings?.free_home_collection_above;
+  if (v === null || v === undefined || v === '') return false;
+  return amount >= Number(v);
 }
 
 /** Invoice totals: booking amounts + an optional extra discount chosen by the admin. */

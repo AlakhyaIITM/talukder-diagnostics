@@ -4,6 +4,12 @@
   "type": "module",
   "scripts": {
     "start": "npx serve .",
-    "test": "node tests/unit.test.mjs"
+    "test": "node tests/unit.test.mjs",
+    "test:live": "node tests/live.test.mjs",
+    "test:local": "node tools/test-local.mjs --reset",
+    "seed:sql": "node tools/gen-seed-sql.mjs"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.121.0"
   }
 }
