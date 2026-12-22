@@ -160,4 +160,31 @@ await test('seeded completed bookings have invoices + sample report', async () =
   assert.ok(url.startsWith('blob:'));
 });
 
+console.log('slots & checkout helpers');
+const { slotStartMinutes, slotIsPast } = await import('../js/slots.js');
+await test('slot labels are read as start times', () => {
+  assert.equal(slotStartMinutes('06:30 – 07:30 AM'), 6 * 60 + 30);
+  assert.equal(slotStartMinutes('11:30 AM – 12:30 PM'), 11 * 60 + 30);
+  assert.equal(slotStartMinutes('04:00 – 05:00 PM'), 16 * 60);
+  assert.equal(slotStartMinutes('11:00 – 12:00 PM'), 11 * 60);
+  assert.equal(slotStartMinutes('12:00 – 01:00 PM'), 12 * 60);
+  assert.equal(slotStartMinutes('Anytime'), null);
+});
+await test('past slots today cannot be booked; future days always can', () => {
+  const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };
+  assert.equal(slotIsPast(T, '06:30 – 07:30 AM', at(6, 10)), true, 'starts within 30 min');
+  assert.equal(slotIsPast(T, '07:30 – 08:30 AM', at(6, 10)), false);
+  assert.equal(slotIsPast(T, '04:00 – 05:00 PM', at(17, 0)), true);
+  assert.equal(slotIsPast(addDays(T, 1), '06:30 – 07:30 AM', at(23, 0)), false);
+  assert.equal(slotIsPast(addDays(T, -1), '04:00 – 05:00 PM', at(1, 0)), true);
+});
+await test('saveFamily returns the saved row (checkout links the booking to it)', async () => {
+  await api.signIn({ phone: '9876543210', password: 'demo123' });
+  const row = await api.saveFamily({ name: 'Test Cousin', relation: 'Other', gender: 'F', age: 30 });
+  assert.ok(row.id); assert.equal(row.name, 'Test Cousin');
+  const upd = await api.saveFamily({ ...row, age: 31 });
+  assert.equal(upd.id, row.id); assert.equal(upd.age, 31);
+  await api.deleteFamily(row.id); await api.signOut();
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

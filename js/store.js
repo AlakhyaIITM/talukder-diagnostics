@@ -41,5 +41,19 @@ export function inCart(id) { return store.cart.includes(id); }
 export function addToCart(id) { if (!inCart(id)) { store.cart.push(id); persistCart(); notify(); } }
 export function removeFromCart(id) { store.cart = store.cart.filter((x) => x !== id); persistCart(); notify(); }
 export function toggleCart(id) { inCart(id) ? removeFromCart(id) : addToCart(id); }
-export function clearCart() { store.cart = []; store.coupon = null; persistCart(); notify(); }
+export function clearCart() { store.cart = []; setCoupon(null); persistCart(); notify(); }
+
+// The applied coupon is remembered (by code) across reloads and the login detour.
+const COUPON_KEY = 'td_coupon_v1';
+export function setCoupon(offer) {
+  store.coupon = offer || null;
+  if (offer?.coupon_code) localStorage.setItem(COUPON_KEY, offer.coupon_code); else localStorage.removeItem(COUPON_KEY);
+}
+/** Re-load the remembered coupon (if any) from the server. */
+export async function restoreCoupon() {
+  const code = localStorage.getItem(COUPON_KEY);
+  if (store.coupon || !code) return store.coupon;
+  try { setCoupon(await api.getCoupon(code)); } catch { setCoupon(null); }
+  return store.coupon;
+}
 export const cartItems = () => store.cart.map(itemById).filter(Boolean);

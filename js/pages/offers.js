@@ -15,7 +15,7 @@ export default function offersPage(root) {
 
   render(root, html`
     <div class="container">
-      <div class="page-head"><h1>Offers & coupons</h1><p>Running offers are applied automatically. Coupons can be entered at checkout.</p></div>
+      <div class="page-head"><h1>Offers & coupons</h1><p>Running offers are applied automatically. Enter a coupon code in your cart.</p></div>
       ${fee && (s.free_home_collection_above === 0 || s.free_home_collection_above === '0') ? html`
         <div class="offer-card alt" style="margin-top:16px"><div class="offer-badge">${icon('home')}</div>
           <div><h3>Free home sample collection</h3><p>Normally <span class="strike">₹${fee}</span> — now <b class="free-tag">FREE</b> on every booking.</p></div></div>` : ''}

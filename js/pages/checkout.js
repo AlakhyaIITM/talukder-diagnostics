@@ -1,0 +1,259 @@
+// Checkout: who is the patient, home or lab, address, date + slot, extras, confirm.
+import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone } from '../ui.js';
+import { icon } from '../icons.js';
+import { api } from '../api/index.js';
+import { store, cartItems, clearCart, restoreCoupon, notify } from '../store.js';
+import { cartTotals, homeIsFree } from '../pricing.js';
+import { orderSummary } from '../components.js';
+import { slotIsPast } from '../slots.js';
+import { go, setTitle } from '../nav.js';
+
+const ageFromDob = (dob) => {
+  if (!dob) return '';
+  const d = new Date(dob); const n = new Date();
+  let a = n.getFullYear() - d.getFullYear();
+  if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--;
+  return a >= 0 && a < 130 ? a : '';
+};
+
+export default async function checkoutPage(app) {
+  setTitle('Book your visit');
+  if (!cartItems().length) { go('#/cart'); return; }
+  const root = document.createElement('div');
+  app.append(root);
+
+  const s = store.settings;
+  const me = store.profile;
+  const [family] = await Promise.all([api.listFamily().catch(() => []), restoreCoupon()]);
+  const days = Math.max(1, Number(s.booking_days_ahead) || 14);
+  const slots = s.slots || [];
+  const fee = Number(s.home_collection_fee) || 0;
+
+  // form state, kept across re-renders
+  const st = {
+    patient: 'self', // 'self' | family id | 'new'
+    collection: s.home_collection_enabled === false ? 'lab' : 'home',
+    date: todayISO(),
+    slot: '',
+    counts: {},
+  };
+
+  const freeDate = async () => {
+    // first date (from today) with at least one bookable slot
+    for (let i = 0; i <= days; i++) {
+      const d = addDays(todayISO(), i);
+      if (slots.some((sl) => !slotIsPast(d, sl))) return d;
+    }
+    return todayISO();
+  };
+  st.date = await freeDate();
+  st.counts = await api.slotCounts(st.date).catch(() => ({}));
+
+  const totals = () => cartTotals(cartItems(), store.offers, store.coupon, s, st.collection);
+  const cap = Number(s.slot_capacity) || 0;
+  const slotFull = (sl) => st.collection === 'home' && cap && (st.counts[sl] || 0) >= cap;
+
+  const dateChips = () => Array.from({ length: days + 1 }, (_, i) => addDays(todayISO(), i)).map((d, i) => {
+    const dt = new Date(d + 'T00:00:00');
+    const allPast = slots.every((sl) => slotIsPast(d, sl));
+    return html`<label class="date-chip ${allPast ? 'disabled' : ''}">
+      <input type="radio" name="date" value="${d}" ${d === st.date ? 'checked' : ''} ${allPast ? 'disabled' : ''}>
+      <small>${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : dt.toLocaleDateString('en-IN', { weekday: 'short' })}</small>
+      <b>${dt.getDate()}</b><small>${dt.toLocaleDateString('en-IN', { month: 'short' })}</small></label>`;
+  });
+
+  const slotGrid = () => {
+    const list = slots.map((sl) => ({ sl, past: slotIsPast(st.date, sl), full: slotFull(sl) }));
+    if (st.slot && list.some((x) => x.sl === st.slot && (x.past || x.full))) st.slot = '';
+    return html`<div class="slot-grid" role="radiogroup" aria-label="Time slot">${list.map(({ sl, past, full }) => html`
+      <label class="slot-chip ${past || full ? 'disabled' : ''}">
+        <input type="radio" name="slot" value="${sl}" ${sl === st.slot ? 'checked' : ''} ${past || full ? 'disabled' : ''}>
+        <span>${sl}</span>${full && !past ? html`<small>Full</small>` : ''}</label>`)}</div>
+      ${list.every((x) => x.past || x.full) ? html`<p class="field-error">No slots left on this day. Please pick another date.</p>` : ''}`;
+  };
+
+  const patientFields = () => {
+    if (st.patient === 'self') {
+      return html`<div class="field-row">
+        <div class="field"><label for="c-age">Your age</label><input id="c-age" name="age" type="number" inputmode="numeric" min="0" max="120" required value="${ageFromDob(me.dob) || me.age || ''}" placeholder="Years…"></div>
+        <div class="field"><label for="c-gender">Gender</label>${genderSelect(me.gender)}</div></div>`;
+    }
+    if (st.patient === 'new') {
+      return html`<div class="field"><label for="c-pname">Patient’s full name</label><input id="c-pname" name="patient_name" required autocomplete="off" placeholder="e.g. Ananya Das…"></div>
+        <div class="field-row three">
+          <div class="field"><label for="c-age">Age</label><input id="c-age" name="age" type="number" inputmode="numeric" min="0" max="120" required placeholder="Years…"></div>
+          <div class="field"><label for="c-gender">Gender</label>${genderSelect('')}</div>
+          <div class="field"><label for="c-rel">Relation</label><select id="c-rel" name="relation">${['Mother', 'Father', 'Spouse', 'Son', 'Daughter', 'Sibling', 'Grandparent', 'Friend', 'Other'].map((r) => html`<option>${r}</option>`)}</select></div>
+        </div>
+        <label class="check"><input type="checkbox" name="save_family" checked> Save to my family members for next time</label>`;
+    }
+    return '';
+  };
+  const genderSelect = (g) => html`<select id="c-gender" name="gender" required>
+    <option value="" ${!g ? 'selected' : ''} disabled>Select…</option>
+    <option value="F" ${g === 'F' ? 'selected' : ''}>Female</option><option value="M" ${g === 'M' ? 'selected' : ''}>Male</option><option value="O" ${g === 'O' ? 'selected' : ''}>Other</option></select>`;
+
+  const homeFree = () => homeIsFree(s, cartTotals(cartItems(), store.offers, store.coupon, s, 'lab').total);
+
+  render(root, html`<div class="container">
+    <header class="page-head"><h1>Book your visit</h1><p>No payment now — pay at your visit by cash, UPI or card.</p></header>
+    <form id="checkout" class="detail-grid" novalidate>
+      <div class="stack">
+        <div class="form-error" id="co-error" role="alert" hidden></div>
+
+        <section class="card card-pad" aria-labelledby="h-patient">
+          <h2 class="step-title" id="h-patient"><span class="step-no">1</span>Who is the test for?</h2>
+          <div class="option-cards" id="patient-cards">
+            <label class="option-card"><input type="radio" name="patient" value="self" checked><b>Myself</b><span>${me.name}</span></label>
+            ${family.map((f) => html`<label class="option-card"><input type="radio" name="patient" value="${f.id}"><b>${f.name}</b><span>${f.relation}${f.age ? ` · ${f.age} yrs` : ''}</span></label>`)}
+            <label class="option-card"><input type="radio" name="patient" value="new"><b>${icon('plus')} Someone else</b><span>Family or friend</span></label>
+          </div>
+          <div id="patient-fields" class="patient-fields">${patientFields()}</div>
+          <div class="field" style="margin-bottom:0"><label for="c-phone">Contact number</label>
+            <div class="phone-input"><span>+91</span><input id="c-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required value="${me.phone || ''}"></div>
+            <span class="hint">We’ll call or WhatsApp this number to confirm.</span></div>
+        </section>
+
+        <section class="card card-pad" aria-labelledby="h-where">
+          <h2 class="step-title" id="h-where"><span class="step-no">2</span>Where should we collect the sample?</h2>
+          <div class="option-cards">
+            ${s.home_collection_enabled === false ? '' : html`<label class="option-card"><input type="radio" name="collection" value="home" ${st.collection === 'home' ? 'checked' : ''}>
+              <b>${icon('home')} At home</b><span id="home-fee">${homeFree() ? html`<span class="strike">${money(fee)}</span> <span class="free-tag">FREE</span>` : money(fee)}</span></label>`}
+            <label class="option-card"><input type="radio" name="collection" value="lab" ${st.collection === 'lab' ? 'checked' : ''}>
+              <b>${icon('pin')} Visit the lab</b><span>Walk in at your slot</span></label>
+          </div>
+          <div id="address-box" ${st.collection === 'home' ? '' : 'hidden'}>
+            <div class="field" style="margin-top:16px"><label for="c-addr">Full address</label>
+              <textarea id="c-addr" name="address" rows="3" autocomplete="street-address" placeholder="House / flat, street, area, landmark, PIN…">${me.address || ''}</textarea></div>
+            <label class="check"><input type="checkbox" name="save_address" ${me.address ? '' : 'checked'}> Save as my address</label>
+          </div>
+          <p class="small muted" id="lab-address" ${st.collection === 'lab' ? '' : 'hidden'} style="margin:14px 0 0">${icon('pin')} ${s.address}</p>
+        </section>
+
+        <section class="card card-pad" aria-labelledby="h-when">
+          <h2 class="step-title" id="h-when"><span class="step-no">3</span>When?</h2>
+          <div class="date-strip" role="radiogroup" aria-label="Date">${dateChips()}</div>
+          <div id="slot-box">${slotGrid()}</div>
+          ${cartItems().some((it) => /fast/i.test(it.preparation || '')) ? html`<div class="notice notice-warn" style="margin-top:14px">${icon('drop')} Some tests need <b>8–12 hours of fasting</b> (water is fine). An early-morning slot is easiest.</div>` : ''}
+        </section>
+
+        <section class="card card-pad" aria-labelledby="h-extra">
+          <h2 class="step-title" id="h-extra"><span class="step-no">4</span>Anything else? <span class="muted small">(optional)</span></h2>
+          <div class="field"><label for="c-rx">Doctor’s prescription</label>
+            <input id="c-rx" name="prescription" type="file" accept="image/*,application/pdf">
+            <span class="hint">Photo or PDF, up to 3 MB. Helps us check the right tests.</span></div>
+          <div class="field"><label for="c-doc">Referred by doctor</label><input id="c-doc" name="referred_by" autocomplete="off" placeholder="Doctor’s name…"></div>
+          <div class="field" style="margin-bottom:0"><label for="c-notes">Notes for the lab</label><textarea id="c-notes" name="notes" rows="2" placeholder="e.g. ring the bell twice, elderly patient…"></textarea></div>
+        </section>
+      </div>
+
+      <aside class="card card-pad sticky-side">
+        <h2 class="side-title">Your order</h2>
+        <ul class="mini-lines">${cartItems().map((it) => html`<li><span>${it.name}</span></li>`)}</ul>
+        <div id="co-summary"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Confirm booking</button>
+        <p class="small muted center" style="margin-top:10px">${icon('shield')} Pay at visit · Free cancellation before collection</p>
+        <a class="btn btn-ghost btn-block" href="#/cart" style="margin-top:8px">Edit cart</a>
+      </aside>
+    </form>
+  </div>`);
+
+  const form = $('#checkout', root);
+  const err = $('#co-error', root);
+  const drawSummary = () => {
+    const t = totals();
+    render($('#co-summary', root), html`${store.coupon && !t.couponMessage ? html`<p class="small" style="margin:0 0 6px">${icon('tag')} Coupon <b>${store.coupon.coupon_code}</b></p>` : ''}
+      ${t.couponMessage ? html`<p class="field-error">${t.couponMessage} <a href="#/cart">Change</a></p>` : ''}
+      ${orderSummary(t, s, { collection: st.collection })}`);
+  };
+  const drawSlots = () => render($('#slot-box', root), slotGrid());
+  drawSummary();
+
+  form.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.name === 'patient') { st.patient = t.value; render($('#patient-fields', root), patientFields()); }
+    if (t.name === 'collection') {
+      st.collection = t.value;
+      $('#address-box', root).hidden = st.collection !== 'home';
+      $('#lab-address', root).hidden = st.collection !== 'lab';
+      drawSlots(); drawSummary();
+    }
+    if (t.name === 'date') {
+      st.date = t.value;
+      st.counts = await api.slotCounts(st.date).catch(() => ({}));
+      drawSlots();
+    }
+    if (t.name === 'slot') st.slot = t.value;
+    if (t.name === 'prescription' && t.files[0] && t.files[0].size > 3 * 1024 * 1024) { t.value = ''; toast('Please choose a file under 3 MB', 'error'); }
+  });
+  form.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
+
+  const fail = (msg, field) => {
+    err.textContent = msg; err.hidden = false;
+    const el = field && form.elements[field];
+    if (el && el.setAttribute) { el.setAttribute('aria-invalid', 'true'); el.focus({ preventScroll: true }); }
+    (el && el.scrollIntoView ? el : err).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    err.hidden = true;
+    const f = form.elements;
+    const val = (n) => (f[n]?.value || '').trim();
+
+    // ---- validate ----
+    let patient;
+    if (st.patient === 'self') patient = { name: me.name, age: Number(val('age')), gender: val('gender'), fam: null };
+    else if (st.patient === 'new') patient = { name: val('patient_name'), age: Number(val('age')), gender: val('gender'), fam: null };
+    else { const m = family.find((x) => x.id === st.patient); patient = { name: m.name, age: m.age, gender: m.gender, fam: m.id }; }
+    if (st.patient === 'new' && patient.name.length < 2) return fail('Please enter the patient’s name.', 'patient_name');
+    if (st.patient !== 'self' && st.patient !== 'new') { /* saved member: already complete */ }
+    else {
+      if (!(patient.age >= 0 && patient.age <= 120) || val('age') === '') return fail('Please enter the patient’s age.', 'age');
+      if (!patient.gender) return fail('Please select the patient’s gender.', 'gender');
+    }
+    if (!validPhone(val('phone'))) return fail('Please enter a valid 10-digit mobile number.', 'phone');
+    if (st.collection === 'home' && val('address').length < 10) return fail('Please enter the full address for home collection.', 'address');
+    if (!st.slot) return fail('Please choose a time slot.', null);
+    const t = totals();
+    if (t.couponMessage) return fail(t.couponMessage, null);
+
+    const btn = form.querySelector('[type=submit]');
+    busy(btn, true, 'Booking…');
+    try {
+      // ---- side effects: profile, family, prescription ----
+      if (st.patient === 'self' && (patient.gender !== me.gender)) {
+        store.profile = await api.updateProfile({ gender: patient.gender });
+      }
+      if (st.collection === 'home' && f.save_address?.checked && val('address') !== (me.address || '')) {
+        store.profile = await api.updateProfile({ address: val('address') });
+      }
+      if (st.patient === 'new' && f.save_family?.checked) {
+        const row = await api.saveFamily({ name: patient.name, relation: val('relation'), gender: patient.gender, age: patient.age });
+        patient.fam = row?.id || null;
+      }
+      const rx = f.prescription?.files?.[0];
+      const prescription_path = rx ? await api.uploadPrescription(rx) : null;
+
+      const booking = await api.createBooking({
+        patient_name: patient.name, patient_age: patient.age, patient_gender: patient.gender, family_member_id: patient.fam,
+        phone: normalizePhone(val('phone')), collection_type: st.collection,
+        address: st.collection === 'home' ? val('address') : '',
+        slot_date: st.date, slot_time: st.slot,
+        items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
+        coupon_code: store.coupon?.coupon_code || null, coupon_discount: t.couponDiscount,
+        home_charge: t.homeCharge, total: t.total,
+        referred_by: val('referred_by'), notes: val('notes'), prescription_path,
+        ...(store.profile?.role === 'admin' ? { user_id: me.id, source: 'online' } : {}),
+      });
+      clearCart();
+      notify();
+      go(`#/booked/${booking.id}`);
+    } catch (ex) {
+      busy(btn, false);
+      // a slot may have filled up while the customer was filling the form
+      if (/slot is full/i.test(ex.message)) { st.counts = await api.slotCounts(st.date).catch(() => st.counts); drawSlots(); }
+      fail(ex.message, null);
+    }
+  });
+}

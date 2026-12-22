@@ -177,6 +177,7 @@ await test('accessibility basics: skip link, live region, labels, no tiny tap ta
   assert.equal(await fresh.evaluate(() => document.activeElement.id), 'app');
   assert.match(fresh.url(), /#\/tests/, 'skip link changed the route');
   await fresh.close();
+  await desktop.bringToFront(); // a background tab doesn't run animation frames
   await go(desktop, '#/tests');
   assert.equal(await desktop.getAttribute('#toasts', 'aria-live'), 'polite');
   const unlabeled = await desktop.$$eval('button, a[href], input, select', (els) => els.filter((el) => {
@@ -200,8 +201,125 @@ await test('reduced-motion users get no movement', async () => {
   assert.ok(parseFloat(dur) <= 0.001, `animation still ${dur}`);
   await ctx.close();
 });
+const hashIs = (page, re) => page.waitForFunction((src) => new RegExp(src).test(location.hash), re.source, { timeout: 10000, polling: 100 });
+await test('login: validation, wrong password, success returns to the page that asked', async () => {
+  await go(desktop, '#/login?next=' + encodeURIComponent('#/offers'));
+  await desktop.click('#auth-form [type=submit]');
+  assert.match(await desktop.textContent('#auth-error'), /valid 10-digit/);
+  assert.equal(await desktop.getAttribute('#f-phone', 'aria-invalid'), 'true');
+  await desktop.fill('#f-phone', '98765 43210'); await desktop.fill('#f-pass', 'wrongpass');
+  await desktop.click('#auth-form [type=submit]');
+  await desktop.waitForSelector('#auth-error:not([hidden])');
+  assert.match(await desktop.textContent('#auth-error'), /Wrong phone number or password/);
+  await desktop.click('[data-toggle-pass]');
+  assert.equal(await desktop.getAttribute('#f-pass', 'type'), 'text');
+  await desktop.fill('#f-pass', 'demo123');
+  await desktop.click('#auth-form [type=submit]');
+  await hashIs(desktop, /#\/offers$/);
+  await desktop.waitForSelector('.user-chip');
+  await desktop.evaluate(() => document.querySelector('[data-logout]').click());
+  await desktop.waitForSelector('.header-login');
+  // open redirects are ignored
+  await go(desktop, '#/login?next=' + encodeURIComponent('https://evil.example'));
+  await desktop.fill('#f-phone', '9876543210'); await desktop.fill('#f-pass', 'demo123');
+  await desktop.click('#auth-form [type=submit]');
+  await hashIs(desktop, /#\/(account|checkout)/); // with items in the cart, login goes straight to checkout
+  assert.match(desktop.url(), /127\.0\.0\.1/);
+  await desktop.evaluate(() => document.querySelector('[data-logout]').click());
+});
+
+await test('booking flow on a phone: register → cart → coupon → checkout → confirmation', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));
+  const nav = async (hash) => { const b = await p.evaluate(() => document.body?.dataset.nav || '').catch(() => ''); await p.goto(BASE + hash); await p.waitForFunction((x) => document.body.dataset.nav && document.body.dataset.nav !== x, b); };
+
+  // cart: a package plus a test it already includes
+  await nav('#/test/pkg-full'); await p.click('.mobile-buy [data-cart-id="pkg-full"]');
+  await nav('#/test/cbc'); await p.click('.mobile-buy [data-cart-id="cbc"]');
+  await nav('#/cart');
+  assert.match(await p.textContent('.notice-info'), /already included in/);
+  await p.click('.notice-info [data-remove="cbc"]');
+  await p.waitForFunction(() => document.querySelectorAll('.cart-line').length === 1);
+  await p.fill('#coupon-form input', 'nosuch'); await p.click('#coupon-form button');
+  await p.waitForSelector('.field-error'); assert.match(await p.textContent('.field-error'), /not valid/);
+  await p.click('[data-apply="FIRST100"]');
+  await p.waitForSelector('.coupon-applied');
+  assert.match(await p.textContent('.summary'), /Coupon/);
+  await shot(p, 'm-cart');
+
+  // not logged in → register → straight back to checkout
+  await p.click('#to-checkout');
+  await hashIs(p, /#\/login\?next=/);
+  await p.click('.auth-switch a'); await hashIs(p, /#\/register\?next=/);
+  const phone = '7' + String(Date.now()).slice(-9);
+  await p.fill('#f-name', 'Ananya Das'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret1');
+  await p.click('#auth-form [type=submit]');
+  await hashIs(p, /#\/checkout$/); await p.waitForSelector('#checkout');
+  assert.ok(await p.isVisible('.coupon-applied, #co-summary'), 'coupon survived the login detour');
+  assert.match(await p.textContent('#co-summary'), /FIRST100/);
+  assert.match(await p.textContent('#home-fee'), /FREE/);
+
+  // validation: nothing filled in
+  await p.click('#checkout [type=submit]');
+  assert.match(await p.textContent('#co-error'), /age/);
+
+  // someone else, at home, tomorrow's first slot
+  await p.click('label.option-card:has(input[value="new"])');
+  await p.fill('#c-pname', 'Sunita Das'); await p.fill('#c-age', '58'); await p.selectOption('#c-gender', 'F'); await p.selectOption('#c-rel', 'Mother');
+  await p.click('#checkout [type=submit]');
+  assert.match(await p.textContent('#co-error'), /address/);
+  await p.fill('#c-addr', '14 Lake Road, Near Park, Kolkata 700029');
+  await p.click('#checkout [type=submit]');
+  assert.match(await p.textContent('#co-error'), /time slot/);
+  await p.click('.date-chip:nth-child(2)');
+  await p.waitForSelector('.slot-chip:not(.disabled)');
+  await p.click('.slot-chip:not(.disabled) >> nth=0');
+  await shot(p, 'm-checkout');
+  await p.click('#checkout [type=submit]');
+
+  await hashIs(p, /#\/booked\//); await p.waitForSelector('.booking-no');
+  const no = await p.textContent('.booking-no');
+  assert.match(no, /^TD\d+$/);
+  assert.match(await p.textContent('.booked-facts'), /Sunita Das/);
+  assert.match(await p.textContent('.booked-facts'), /₹2,(3|2)\d\d|₹1,\d{3}/, 'total shown');
+  const wa = await p.getAttribute('.booked-actions .btn-wa', 'href');
+  assert.ok(decodeURIComponent(wa).includes(no), 'WhatsApp message has the booking number');
+  assert.equal(await p.$('.cart-count'), null, 'cart emptied');
+  await shot(p, 'm-booked');
+
+  // stored with server-side rules: pending, coupon applied, family member saved and linked
+  const saved = await p.evaluate((n) => {
+    const d = JSON.parse(localStorage.getItem('td_demo_v1'));
+    const b = d.bookings.find((x) => x.booking_no === n);
+    return { status: b.status, coupon: b.coupon_code, home: b.home_charge, fam: d.family.find((f) => f.id === b.family_member_id)?.name, addr: d.users.find((u) => u.id === b.user_id)?.address };
+  }, no);
+  assert.deepEqual(saved, { status: 'pending', coupon: 'FIRST100', home: 0, fam: 'Sunita Das', addr: '14 Lake Road, Near Park, Kolkata 700029' });
+
+  // the family member is offered next time
+  await nav('#/test/lipid'); await p.click('.mobile-buy [data-cart-id="lipid"]');
+  await nav('#/checkout');
+  assert.ok(await p.$('label.option-card:has-text("Sunita Das")'));
+  const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 1, `checkout overflows by ${overflow}px`);
+  await ctx.close();
+});
+
+await test('checkout with an empty cart goes to the cart; booking page is private', async () => {
+  await go(desktop, '#/login'); await desktop.fill('#f-phone', '9876543210'); await desktop.fill('#f-pass', 'demo123');
+  await desktop.click('#auth-form [type=submit]'); await desktop.waitForSelector('.user-chip');
+  await desktop.evaluate(() => localStorage.setItem('td_cart_v1', '[]'));
+  await desktop.goto(BASE + '#/checkout'); await desktop.reload();
+  await hashIs(desktop, /#\/cart$/); await desktop.waitForSelector('.empty h2');
+  const other = await desktop.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v1')).bookings.find((b) => b.user_id !== JSON.parse(localStorage.getItem('td_demo_v1')).session).id);
+  await go(desktop, `#/booked/${other}`);
+  assert.match(await desktop.textContent('#app'), /Booking not found/);
+  await desktop.evaluate(() => document.querySelector('[data-logout]').click());
+});
+
 await test('all routes render without JS errors on mobile', async () => {
-  for (const h of ['#/', '#/tests', '#/packages', '#/offers', '#/contact', '#/test/vitd', '#/cart']) {
+  for (const h of ['#/', '#/tests', '#/packages', '#/offers', '#/contact', '#/test/vitd', '#/cart', '#/login', '#/register']) {
     await go(mobile, h);
     const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 1, `${h} overflows by ${overflow}px`);

@@ -107,7 +107,7 @@ export function makeSupabaseApi(sb, CONFIG) {
     async listFamily() { const id = await requireUid(); return chk(await sb.from('family_members').select('*').eq('user_id', id).order('created_at')); },
     async saveFamily(m) {
       const user_id = await requireUid(); const row = clean({ ...m, user_id }); if (!row.id) delete row.id;
-      chk(await sb.from('family_members').upsert(row));
+      return chk(await sb.from('family_members').upsert(row).select().single());
     },
     async deleteFamily(id) { chk(await sb.from('family_members').delete().eq('id', id)); },
 

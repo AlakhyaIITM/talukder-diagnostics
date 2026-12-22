@@ -85,7 +85,8 @@ await test('promote admin via service role (simulates the SQL step)', async () =
 
 console.log('\nFamily members');
 await test('CRUD own family; others cannot see', async () => {
-  await A.saveFamily({ name: 'Mother A', relation: 'Mother', gender: 'F', age: 60 });
+  const row = await A.saveFamily({ name: 'Mother A', relation: 'Mother', gender: 'F', age: 60 });
+  assert.ok(row?.id, 'saveFamily returns the saved row'); assert.equal(row.name, 'Mother A');
   let fam = await A.listFamily(); assert.equal(fam.length, 1);
   await A.saveFamily({ ...fam[0], age: 61 });
   fam = await A.listFamily(); assert.equal(fam[0].age, 61);

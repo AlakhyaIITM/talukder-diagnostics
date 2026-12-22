@@ -229,8 +229,9 @@ export const demoApi = {
   async saveFamily(m) {
     const u = requireUser(); const d = load();
     const ex = m.id && d.family.find((f) => f.id === m.id && f.user_id === u.id);
-    if (ex) Object.assign(ex, m); else d.family.push({ ...m, id: uid(), user_id: u.id, created_at: nowISO() });
-    save();
+    let row = ex;
+    if (ex) Object.assign(ex, m); else { row = { ...m, id: uid(), user_id: u.id, created_at: nowISO() }; d.family.push(row); }
+    save(); return clone(row);
   },
   async deleteFamily(id) { const u = requireUser(); const d = load(); d.family = d.family.filter((f) => !(f.id === id && f.user_id === u.id)); save(); },
 

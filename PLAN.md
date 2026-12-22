@@ -223,14 +223,15 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 **Done when:** a visitor on a phone can find "Thyroid", see the offer price and add it to the cart.
 ✔ `npm run test:e2e`: 15 browser tests (including accessibility and reduced-motion checks) (Microsoft Edge) covering every page on desktop and a 375 px phone, with checks for JS errors and horizontal overflow. `tools/screenshots.mjs` captures phone screenshots for design review. Issues found and fixed during review: hero/footer text touching the screen edge on phones, 3 px overflow on the offers page, the WhatsApp button covering card buttons, a listener leak on the offers page, and the price/Add button too far down on phones.
 
-### Phase 3: Customer login & booking
-- [ ] Register / login (phone + password, validation for Indian mobile numbers)
-- [ ] Cart page with live price summary
-- [ ] Checkout: patient (self / family / new), home or lab, address, date (today to +14 days), slot (full slots disabled), coupon, prescription upload, referring doctor, notes
-- [ ] Booking confirmation screen with booking number and a WhatsApp share to the lab
-- [ ] Redirect back to checkout after login
+### Phase 3: Customer login & booking ✅
+- [x] Register / login (phone + password, validation for Indian mobile numbers, show/hide password, "forgot password" via WhatsApp to the lab)
+- [x] Cart page with live price summary, "already included in package" hints, coupon box with tap-to-apply public coupons (remembered across reloads and the login detour)
+- [x] Checkout: patient (self / family / new, optionally saved to family), home or lab, address (optionally saved), date strip (today to +14 days), slot grid (full and past slots disabled), coupon, prescription upload, referring doctor, notes
+- [x] Booking confirmation screen with booking number, fasting reminder and a WhatsApp message to the lab
+- [x] Redirect back to checkout after login (only in-app redirects are allowed)
 
 **Done when:** a new user registers, books a home collection with a coupon, and sees the confirmation.
+✔ `npm run test:e2e` (18 tests) runs the full flow on a phone-sized browser: package + included test → overlap hint → invalid and valid coupon → register → checkout validation → booking for a new family member → confirmation → saved data checked (pending status, coupon, free home collection, family member, address). Also verified on the **real local Supabase**: sign-up, hidden coupon, prescription upload and server-side pricing. `npm test` adds slot-time tests (past slots today can't be booked).
 
 ### Phase 4: Customer dashboard
 - [ ] My bookings: upcoming / past tabs, status timeline

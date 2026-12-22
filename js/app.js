@@ -18,9 +18,11 @@ const ROUTES = [
   { path: '/test/:id', page: () => import('./pages/item.js') },
   { path: '/offers', page: () => import('./pages/offers.js') },
   { path: '/contact', page: () => import('./pages/contact.js') },
-  { path: '/cart', page: () => import('./pages/soon.js') },
-  { path: '/login', page: () => import('./pages/soon.js') },
-  { path: '/register', page: () => import('./pages/soon.js') },
+  { path: '/cart', page: () => import('./pages/cart.js') },
+  { path: '/login', page: () => import('./pages/auth.js') },
+  { path: '/register', page: () => import('./pages/auth.js') },
+  { path: '/checkout', page: () => import('./pages/checkout.js'), guard: 'auth' },
+  { path: '/booked/:id', page: () => import('./pages/booked.js'), guard: 'auth' },
   { path: '/account/*', page: () => import('./pages/soon.js'), guard: 'auth' },
   { path: '/admin/*', page: () => import('./pages/soon.js'), guard: 'admin' },
 ];
@@ -103,7 +105,7 @@ function renderHeader() {
   const s = store.settings; const p = store.profile; const n = store.cart.length;
   const userArea = p
     ? html`<div class="user-menu" id="user-menu">
-        <button class="user-chip" data-toggle-user aria-expanded="false" aria-label="Account menu"><span class="avatar">${initials(p.name)}</span><span class="header-login" style="display:inline">${p.name.split(' ')[0] || 'Account'}</span></button>
+        <button class="user-chip" data-toggle-user aria-expanded="false" aria-label="Account menu"><span class="avatar">${initials(p.name)}</span><span class="user-first">${p.name.split(' ')[0] || 'Account'}</span></button>
         <div class="user-dropdown">
           ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a>` : ''}
           <a href="#/account">${icon('calendar')} My bookings</a>
@@ -179,7 +181,7 @@ function renderFloating() {
   const { path } = parseHash();
   const s = store.settings;
   const items = cartItems();
-  const hideBar = !items.length || path.startsWith('/cart') || path.startsWith('/admin') || path.startsWith('/invoice');
+  const hideBar = !items.length || /^\/(cart|checkout|login|register|booked)/.test(path) || path.startsWith('/admin') || path.startsWith('/invoice');
   document.body.classList.toggle('has-cart-bar', !hideBar);
   let bar = '';
   if (!hideBar) {

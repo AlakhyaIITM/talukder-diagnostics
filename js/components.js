@@ -1,7 +1,7 @@
 // Reusable view pieces shared by several pages.
 import { html, raw, money, fmtDate, waLink } from './ui.js';
 import { icon } from './icons.js';
-import { priceOf, offerIsLive } from './pricing.js';
+import { priceOf, offerIsLive, homeIsFree } from './pricing.js';
 import { store, inCart, itemById } from './store.js';
 
 export const CATEGORY_ICON = {
@@ -108,5 +108,27 @@ export function contactBlock(s) {
       </div>
     </div>
     <iframe class="map-frame" title="Map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${mapSrc}"></iframe>
+  </div>`;
+}
+
+/** Price summary used by the cart and checkout. t = cartTotals(...) */
+export function orderSummary(t, settings, { collection = 'lab', homeHint = false } = {}) {
+  const fee = Number(settings.home_collection_fee) || 0;
+  let homeLine = '';
+  if (collection === 'home') {
+    homeLine = t.homeCharge
+      ? html`<div class="summary-line"><span>Home collection</span><span>${money(t.homeCharge)}</span></div>`
+      : html`<div class="summary-line"><span>Home collection</span><span>${t.homeFee ? html`<span class="strike muted">${money(t.homeFee)}</span> ` : ''}<span class="free-tag">FREE</span></span></div>`;
+  } else if (homeHint && fee) {
+    const free = homeIsFree(settings, t.total);
+    homeLine = html`<div class="summary-line"><span>Home collection</span><span>${free ? html`<span class="strike muted">${money(fee)}</span> <span class="free-tag">FREE</span>` : html`<span class="muted small">${money(fee)} if chosen</span>`}</span></div>`;
+  }
+  return html`<div class="summary">
+    <div class="summary-line"><span>Tests (${t.lines.length})</span><span class="num">${money(t.subtotal)}</span></div>
+    ${t.offerDiscount ? html`<div class="summary-line discount"><span>Offer discount</span><span class="num">−${money(t.offerDiscount)}</span></div>` : ''}
+    ${t.couponDiscount ? html`<div class="summary-line discount"><span>Coupon</span><span class="num">−${money(t.couponDiscount)}</span></div>` : ''}
+    ${homeLine}
+    <div class="summary-line total"><span>To pay at visit</span><span class="num">${money(t.total)}</span></div>
+    ${t.subtotal > t.total ? html`<p class="save-note">You save ${money(t.subtotal - t.total + (collection === 'home' && !t.homeCharge ? t.homeFee : 0))}</p>` : ''}
   </div>`;
 }
