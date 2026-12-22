@@ -233,13 +233,15 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 **Done when:** a new user registers, books a home collection with a coupon, and sees the confirmation.
 ✔ `npm run test:e2e` (18 tests) runs the full flow on a phone-sized browser: package + included test → overlap hint → invalid and valid coupon → register → checkout validation → booking for a new family member → confirmation → saved data checked (pending status, coupon, free home collection, family member, address). Also verified on the **real local Supabase**: sign-up, hidden coupon, prescription upload and server-side pricing. `npm test` adds slot-time tests (past slots today can't be booked).
 
-### Phase 4: Customer dashboard
-- [ ] My bookings: upcoming / past tabs, status timeline
-- [ ] Booking detail: items, amounts, cancel, download report, view invoice, book again
-- [ ] Family members (add / edit / delete)
-- [ ] Profile and change password
+### Phase 4: Customer dashboard ✅
+- [x] My bookings: summary tiles, upcoming / past tabs (missed, never-collected bookings move to past), status timeline
+- [x] Booking detail: items, amounts, cancel (with confirmation), download report, view prescription, view invoice (paid/unpaid, extra discount), book again, WhatsApp the lab about this booking
+- [x] Family members (add / edit / delete)
+- [x] Profile (name, gender, date of birth, email, address; phone is the login ID and changed only by the lab) and change password (current password checked first)
 
 **Done when:** a customer can see the full history, download a report, and open an invoice.
+✔ `npm run test:e2e` (21 tests) covers tabs, report download, invoice, cancel, book again, family CRUD, profile and password. `npm run test:local-ui` (new) runs the customer flows in a real browser against the **local Supabase**: register → hidden coupon → checkout priced by the server (₹425) with prescription upload → dashboard → cancel → family → profile → password change → login with the new password.
+Code review (engineering plugin) found and fixed: a retry after "slot is full" saved the new family member twice and re-uploaded the prescription; stale unconfirmed bookings stayed under "Upcoming"; the report tab kept a link back to the site (`window.opener`); an invalid coupon could only be removed from the cart; duplicated patient helpers (now `js/people.js`). Noted for later: only the browser blocks booking a time slot that has already passed today.
 
 ### Phase 5: Admin panel
 - [ ] Admin-only route guard
@@ -316,7 +318,7 @@ Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
   2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/seed.sql`
-  3. Authentication → Email provider → turn **off** "Confirm email"
+  3. Authentication → Email provider → turn **off** "Confirm email" (leave "Secure password change" off too; the site checks the current password itself)
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**
   6. Cloudflare Pages → connect the GitHub repo → deploy (no build command)

@@ -529,6 +529,72 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 @media (max-width: 420px) { .booked-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 
 /* ---------------------------------------------------------------------
+   Customer dashboard (Phase 4)
+   --------------------------------------------------------------------- */
+.icon.flip { transform: rotate(180deg); }
+.account-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding-bottom: 20px; }
+.account-head h1 { margin: 0; }
+.seg-links a { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 18px; border-radius: 9px; color: var(--ink); font-size: .9rem; font-weight: var(--w-semibold); white-space: nowrap; text-decoration: none; transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+.seg-links a[aria-current="page"] { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+.stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.stat-tile { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; display: grid; gap: 2px; }
+.stat-tile b { font-size: 1.6rem; letter-spacing: -.02em; line-height: 1.1; }
+.stat-tile span { color: var(--muted); font-size: .8rem; }
+.list-head { margin-bottom: 14px; }
+.booking-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+@media (min-width: 760px) { .booking-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.booking-card { display: grid; gap: 8px; padding: 16px 18px; color: inherit; text-decoration: none; transition: box-shadow var(--fast) var(--ease), transform 120ms var(--ease-out); }
+.booking-card:active { transform: scale(.99); }
+@media (hover: hover) and (pointer: fine) { .booking-card:hover { text-decoration: none; box-shadow: var(--shadow-lg, 0 8px 28px rgba(0, 0, 0, .1)); } }
+.booking-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.booking-card-top .booking-no { font-size: .85rem; color: var(--muted); font-weight: var(--w-semibold); }
+.booking-card-title { font-weight: var(--w-semibold); font-size: 1.02rem; text-wrap: pretty; }
+.booking-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 10px; box-shadow: 0 -1px 0 var(--line); }
+.booking-card-foot .icon { width: 14px; height: 14px; vertical-align: -2px; }
+.pill-ok { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-size: .8rem; font-weight: var(--w-semibold); }
+.back-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 4px; color: var(--brand); font-weight: var(--w-medium); }
+.detail-title { font-size: 1.3rem; margin: 0; }
+.timeline { list-style: none; margin: 18px 0 8px; padding: 0; display: grid; gap: 0; }
+.timeline li { position: relative; display: flex; gap: 12px; padding-bottom: 18px; }
+.timeline li:last-child { padding-bottom: 8px; }
+.timeline li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 26px; bottom: 2px; width: 2px; background: var(--line-2); border-radius: 1px; }
+.timeline li.done:not(:last-child)::after { background: var(--ok); }
+.timeline .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--card); box-shadow: inset 0 0 0 2px var(--line-2); color: #fff; }
+.timeline .dot .icon { width: 14px; height: 14px; stroke-width: 3; }
+.timeline li.done .dot { background: var(--ok); box-shadow: none; }
+.timeline li.current .dot { box-shadow: inset 0 0 0 7px var(--brand); }
+.timeline li > div { display: grid; gap: 2px; padding-top: 1px; }
+.timeline li:not(.done):not(.current) b { color: var(--muted); font-weight: var(--w-medium); }
+.timeline li span:not(.dot) { font-size: .85rem; color: var(--muted); }
+.detail-facts { margin: 0; }
+.detail-facts > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 11px 0; }
+.detail-facts > div + div { box-shadow: 0 -1px 0 var(--line); }
+.detail-facts dt { color: var(--muted); font-size: .88rem; }
+.detail-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .detail-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.price-lines { list-style: none; margin: 0 0 12px; padding: 0 0 10px; box-shadow: 0 1px 0 var(--line); display: grid; gap: 8px; font-size: .92rem; }
+.price-lines li { display: flex; justify-content: space-between; gap: 12px; }
+.price-lines li > span:first-child { min-width: 0; }
+.price-lines .num { white-space: nowrap; }
+.invoice-row { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--fill-2); font: inherit; color: var(--ink); cursor: pointer; text-align: left; transition: background-color var(--fast) var(--ease); }
+.invoice-row > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+@media (hover: hover) and (pointer: fine) { .invoice-row:hover { background: var(--fill); } }
+.danger-text { color: #d70015; }
+.family-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+@media (min-width: 640px) { .family-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.family-card { display: flex; align-items: center; gap: 14px; padding: 14px 8px 14px 16px; }
+.avatar-lg { width: 46px; height: 46px; font-size: 1rem; flex: none; }
+.family-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.family-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.family-info span { color: var(--muted); font-size: .86rem; }
+.family-actions { display: flex; }
+.family-actions .icon-btn:first-child:hover { color: var(--ink); }
+.profile-grid { display: grid; gap: 18px; align-items: start; }
+@media (min-width: 900px) { .profile-grid { grid-template-columns: 1.4fr 1fr; } }
+.phone-input.is-readonly { background: var(--fill-2); }
+.phone-input.is-readonly input { color: var(--muted); }
+
+/* ---------------------------------------------------------------------
    Floating: WhatsApp + cart bar (safe-area aware)
    --------------------------------------------------------------------- */
 .wa-float { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: var(--z-float); width: 54px; height: 54px; border-radius: 50%; background: #1fa855; color: #fff; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(31, 168, 85, .35); transition: transform 120ms var(--ease-out); }

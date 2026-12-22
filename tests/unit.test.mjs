@@ -187,4 +187,13 @@ await test('saveFamily returns the saved row (checkout links the booking to it)'
   await api.deleteFamily(row.id); await api.signOut();
 });
 
+await test('age from date of birth (birthday not yet reached this year)', async () => {
+  const { ageFromDob } = await import('../js/people.js');
+  const now = new Date(2026, 11, 22);
+  assert.equal(ageFromDob('1990-12-22', now), 36);
+  assert.equal(ageFromDob('1990-12-23', now), 35);
+  assert.equal(ageFromDob('', now), '');
+  assert.equal(ageFromDob('garbage', now), '');
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

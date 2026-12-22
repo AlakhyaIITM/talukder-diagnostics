@@ -23,7 +23,7 @@ const ROUTES = [
   { path: '/register', page: () => import('./pages/auth.js') },
   { path: '/checkout', page: () => import('./pages/checkout.js'), guard: 'auth' },
   { path: '/booked/:id', page: () => import('./pages/booked.js'), guard: 'auth' },
-  { path: '/account/*', page: () => import('./pages/soon.js'), guard: 'auth' },
+  { path: '/account/*', page: () => import('./pages/account.js'), guard: 'auth' },
   { path: '/admin/*', page: () => import('./pages/soon.js'), guard: 'admin' },
 ];
 

@@ -1,0 +1,351 @@
+// Customer dashboard: #/account (bookings), #/account/booking/:id, #/account/family, #/account/profile
+import { html, raw, render, $, money, toast, busy, formData, fmtDate, fmtDateTime, statusBadge, modal, confirmBox, waLink, todayISO } from '../ui.js';
+import { icon } from '../icons.js';
+import { api } from '../api/index.js';
+import { store, notify, addToCart, itemById } from '../store.js';
+import { go, setTitle } from '../nav.js';
+import { RELATIONS, GENDER } from '../people.js';
+
+const TABS = [['', 'Bookings'], ['family', 'Family'], ['profile', 'Profile']];
+const ACTIVE = ['pending', 'confirmed', 'sample_collected'];
+
+export default async function accountPage(app, { params, query }) {
+  const root = document.createElement('div'); // own element so listeners leave with the page
+  app.append(root);
+  const [section, id] = (params.rest || '').split('/');
+  const me = store.profile;
+
+  const shell = (body, current = section) => html`<div class="container account">
+    <header class="page-head account-head">
+      <h1>Hi, ${me.name.split(' ')[0]}</h1>
+      <nav class="segmented seg-links" aria-label="Account">
+        ${TABS.map(([k, t]) => html`<a href="#/account${k ? '/' + k : ''}" ${k === current ? raw('aria-current="page"') : ''}>${t}</a>`)}
+      </nav>
+    </header>
+    ${body}
+  </div>`;
+
+  if (section === 'booking' && id) return bookingDetail(root, id, shell);
+  if (section === 'family') return familyView(root, shell);
+  if (section === 'profile') return profileView(root, shell);
+  return bookingsList(root, shell, query);
+}
+
+// ---------------------------------------------------------------------
+// Bookings list
+// ---------------------------------------------------------------------
+async function bookingsList(root, shell, query) {
+  setTitle('My bookings');
+  const tab = query.get('tab') === 'past' ? 'past' : 'upcoming';
+  const all = await api.listMyBookings();
+  // upcoming = still to happen, or sample taken and waiting for the report. A booking whose
+  // date has passed without collection moves to "past" instead of sitting here forever.
+  const today = todayISO();
+  const isUpcoming = (b) => b.status === 'sample_collected' || (ACTIVE.includes(b.status) && b.slot_date >= today);
+  const upcoming = all.filter(isUpcoming).sort((a, b) => (a.slot_date + a.slot_time).localeCompare(b.slot_date + b.slot_time));
+  const past = all.filter((b) => !isUpcoming(b));
+  const list = tab === 'past' ? past : upcoming;
+  const reports = all.filter((b) => b.report_path).length;
+
+  render(root, shell(html`
+    ${all.length ? html`<div class="stat-row">
+      <div class="stat-tile"><b class="num">${upcoming.length}</b><span>Upcoming</span></div>
+      <div class="stat-tile"><b class="num">${reports}</b><span>Reports ready</span></div>
+      <div class="stat-tile"><b class="num">${all.length}</b><span>Total bookings</span></div>
+    </div>` : ''}
+    <div class="row-between list-head">
+      <div class="segmented" role="tablist" aria-label="Bookings">
+        <button role="tab" aria-selected="${tab === 'upcoming'}" data-tab="upcoming">Upcoming${upcoming.length ? ` (${upcoming.length})` : ''}</button>
+        <button role="tab" aria-selected="${tab === 'past'}" data-tab="past">Past${past.length ? ` (${past.length})` : ''}</button>
+      </div>
+      <a class="btn btn-primary btn-sm" href="#/tests">${icon('plus')} New booking</a>
+    </div>
+    ${list.length ? html`<ul class="booking-list">${list.map(bookingCard)}</ul>`
+      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('calendar')}</div>
+        <h2>${tab === 'past' ? 'No past bookings yet' : 'No upcoming bookings'}</h2>
+        <p>${tab === 'past' ? 'Completed and cancelled bookings will show here, with reports and invoices.' : 'Book a test and we’ll collect the sample from your home.'}</p>
+        <div class="row-center"><a class="btn btn-primary" href="#/tests">Book a test</a></div></div>`}
+  `));
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]');
+    if (t) go(t.dataset.tab === 'past' ? '#/account?tab=past' : '#/account');
+  });
+}
+
+function bookingCard(b) {
+  const names = b.items.map((l) => l.name);
+  const when = `${fmtDate(b.slot_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.slot_time}`;
+  return html`<li><a class="card booking-card" href="#/account/booking/${b.id}">
+    <div class="booking-card-top"><span class="booking-no" translate="no">${b.booking_no}</span>${statusBadge(b.status)}</div>
+    <div class="booking-card-title">${names.slice(0, 2).join(', ')}${names.length > 2 ? html` <span class="muted">+${names.length - 2} more</span>` : ''}</div>
+    <div class="item-meta">
+      <span>${icon('user')} ${b.patient_name}</span>
+      <span>${icon(b.collection_type === 'home' ? 'home' : 'pin')} ${when}</span>
+    </div>
+    <div class="booking-card-foot">
+      <b class="num">${money(b.total)}</b>
+      ${b.report_path ? html`<span class="pill-ok">${icon('file')} Report ready</span>` : html`<span class="muted small">View details ${icon('chevron')}</span>`}
+    </div>
+  </a></li>`;
+}
+
+// ---------------------------------------------------------------------
+// Booking detail
+// ---------------------------------------------------------------------
+const STEPS = [
+  ['pending', 'Booked', 'We’ve received your booking'],
+  ['confirmed', 'Confirmed', 'The lab has confirmed your slot'],
+  ['sample_collected', 'Sample collected', 'Your sample is being tested'],
+  ['completed', 'Report ready', 'Download your report below'],
+];
+
+async function bookingDetail(root, id, shell) {
+  let b;
+  try { b = await api.getBooking(id); } catch {
+    setTitle('Booking not found');
+    render(root, shell(html`<div class="empty card card-pad"><h2>Booking not found</h2><p>It may belong to another account.</p><a class="btn btn-primary" href="#/account">My bookings</a></div>`, ''));
+    return;
+  }
+  const invoices = await api.listMyInvoices().catch(() => []);
+  const inv = invoices.find((i) => i.booking_id === b.id || i.id === b.invoice_id);
+  setTitle(`Booking ${b.booking_no}`);
+  const s = store.settings;
+  const home = b.collection_type === 'home';
+  const stepIdx = STEPS.findIndex(([k]) => k === b.status);
+  const canCancel = ['pending', 'confirmed'].includes(b.status);
+  const unavailable = b.items.filter((l) => !itemById(l.id));
+
+  render(root, shell(html`
+    <a class="back-link" href="#/account">${icon('chevron', 'flip')} My bookings</a>
+    <div class="detail-grid">
+      <div class="stack">
+        <section class="card card-pad">
+          <div class="row-between"><h2 class="detail-title">Booking <span translate="no">${b.booking_no}</span></h2>${statusBadge(b.status)}</div>
+          <p class="muted small" style="margin:4px 0 0">Booked on ${fmtDateTime(b.created_at)}</p>
+          ${b.status === 'cancelled'
+            ? html`<div class="notice" style="margin-top:16px">This booking was cancelled.</div>`
+            : html`<ol class="timeline" aria-label="Progress">${STEPS.map(([k, t, sub], i) => html`
+                <li class="${i < stepIdx || b.status === 'completed' ? 'done' : i === stepIdx ? 'current' : ''}" ${i === stepIdx ? raw('aria-current="step"') : ''}>
+                  <span class="dot">${i < stepIdx || b.status === 'completed' ? icon('check') : ''}</span>
+                  <div><b>${t}</b>${i === stepIdx ? html`<span>${sub}</span>` : ''}</div></li>`)}</ol>`}
+          ${b.report_path ? html`<button class="btn btn-primary btn-lg btn-block" data-report style="margin-top:8px">${icon('download')} Download report</button>
+            <p class="small muted center" style="margin:8px 0 0">Uploaded ${fmtDateTime(b.report_uploaded_at)}</p>` : ''}
+        </section>
+
+        <section class="card card-pad">
+          <h2 class="side-title">Details</h2>
+          <dl class="detail-facts">
+            <div><dt>Patient</dt><dd>${b.patient_name}${b.patient_age != null ? ` · ${b.patient_age} yrs` : ''}${GENDER[b.patient_gender] ? ` · ${GENDER[b.patient_gender]}` : ''}</dd></div>
+            <div><dt>${home ? 'Home collection' : 'Lab visit'}</dt><dd>${fmtDate(b.slot_date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${b.slot_time}</dd></div>
+            <div><dt>${home ? 'Address' : 'Lab address'}</dt><dd>${home ? b.address : s.address}</dd></div>
+            <div><dt>Contact</dt><dd>+91 ${b.phone}</dd></div>
+            ${b.referred_by ? html`<div><dt>Referred by</dt><dd>${b.referred_by}</dd></div>` : ''}
+            ${b.notes ? html`<div><dt>Notes</dt><dd>${b.notes}</dd></div>` : ''}
+            ${b.prescription_path ? html`<div><dt>Prescription</dt><dd><button class="link-btn" data-rx>View prescription</button></dd></div>` : ''}
+          </dl>
+        </section>
+      </div>
+
+      <aside class="stack sticky-side">
+        <section class="card card-pad">
+          <h2 class="side-title">Tests</h2>
+          <ul class="price-lines">${b.items.map((l) => html`<li><span>${l.name}</span><span class="num">${Number(l.final) < Number(l.price) ? html`<span class="strike muted small">${money(l.price)}</span> ` : ''}${money(l.final)}</span></li>`)}</ul>
+          <div class="summary">
+            <div class="summary-line"><span>Tests</span><span class="num">${money(b.subtotal)}</span></div>
+            ${Number(b.offer_discount) ? html`<div class="summary-line discount"><span>Offer discount</span><span class="num">−${money(b.offer_discount)}</span></div>` : ''}
+            ${Number(b.coupon_discount) ? html`<div class="summary-line discount"><span>Coupon ${b.coupon_code || ''}</span><span class="num">−${money(b.coupon_discount)}</span></div>` : ''}
+            ${home ? html`<div class="summary-line"><span>Home collection</span><span>${Number(b.home_charge) ? money(b.home_charge) : html`<span class="free-tag">FREE</span>`}</span></div>` : ''}
+            <div class="summary-line total"><span>${inv?.payment_status === 'paid' ? 'Total' : 'To pay at visit'}</span><span class="num">${money(inv ? inv.total : b.total)}</span></div>
+          </div>
+          ${inv ? html`<button class="invoice-row" data-invoice>
+              <span>${icon('file')} <b translate="no">${inv.invoice_no}</b></span>
+              <span class="badge ${inv.payment_status === 'paid' ? 'st-completed' : 'st-pending'}">${inv.payment_status === 'paid' ? `Paid${inv.payment_mode ? ' · ' + inv.payment_mode : ''}` : 'Unpaid'}</span></button>` : ''}
+        </section>
+        <section class="card card-pad stack">
+          ${b.items.length > unavailable.length ? html`<button class="btn btn-primary btn-block" data-again>${icon('plus')} Book these tests again</button>` : ''}
+          <a class="btn btn-wa btn-block" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, about my booking ${b.booking_no} (${b.patient_name}, ${fmtDate(b.slot_date)}).`)}" target="_blank" rel="noopener">${icon('whatsapp')} Ask about this booking</a>
+          ${canCancel ? html`<button class="btn btn-ghost btn-block danger-text" data-cancel>Cancel booking</button>` : ''}
+        </section>
+      </aside>
+    </div>`, ''));
+
+  root.addEventListener('click', async (e) => {
+    const t = e.target;
+    if (t.closest('[data-report]')) {
+      const btn = t.closest('[data-report]');
+      const w = window.open('', '_blank'); // open now, so pop-up blockers allow it
+      busy(btn, true, 'Opening…');
+      try {
+        const url = await api.reportUrl(b);
+        if (w) { w.opener = null; w.location = url; } else location.href = url;
+      } catch (ex) { w?.close(); toast(ex.message, 'error'); }
+      busy(btn, false);
+    }
+    if (t.closest('[data-rx]')) {
+      const w = window.open('', '_blank');
+      try { const url = await api.prescriptionUrl(b.prescription_path); if (w) { w.opener = null; w.location = url; } else location.href = url; } catch (ex) { w?.close(); toast(ex.message, 'error'); }
+    }
+    if (t.closest('[data-invoice]')) invoiceModal(inv);
+    if (t.closest('[data-again]')) {
+      b.items.forEach((l) => itemById(l.id) && addToCart(l.id));
+      toast(unavailable.length ? `${unavailable.length} test${unavailable.length > 1 ? 's are' : ' is'} no longer offered and was skipped` : 'Added to cart');
+      go('#/cart');
+    }
+    if (t.closest('[data-cancel]')) {
+      if (!(await confirmBox(`Cancel booking ${b.booking_no}? The ${b.slot_time} slot will be released.`, { okText: 'Cancel booking', danger: true }))) return;
+      try { await api.cancelBooking(b.id); toast('Booking cancelled'); go(`#/account/booking/${b.id}`); }
+      catch (ex) { toast(ex.message, 'error'); }
+    }
+  });
+}
+
+function invoiceModal(inv) {
+  modal(html`<h2>Invoice <span translate="no">${inv.invoice_no}</span></h2>
+    <p class="muted small">${fmtDate(inv.created_at)} · Booking ${inv.booking_no} · ${inv.patient_name}</p>
+    <ul class="price-lines">${inv.items.map((l) => html`<li><span>${l.name}</span><span class="num">${money(l.final)}</span></li>`)}</ul>
+    <div class="summary">
+      <div class="summary-line"><span>Tests</span><span class="num">${money(inv.subtotal)}</span></div>
+      ${Number(inv.offer_discount) ? html`<div class="summary-line discount"><span>Offer discount</span><span class="num">−${money(inv.offer_discount)}</span></div>` : ''}
+      ${Number(inv.coupon_discount) ? html`<div class="summary-line discount"><span>Coupon</span><span class="num">−${money(inv.coupon_discount)}</span></div>` : ''}
+      ${Number(inv.extra_discount) ? html`<div class="summary-line discount"><span>Extra discount${inv.discount_note ? ` (${inv.discount_note})` : ''}</span><span class="num">−${money(inv.extra_discount)}</span></div>` : ''}
+      ${Number(inv.home_charge) ? html`<div class="summary-line"><span>Home collection</span><span class="num">${money(inv.home_charge)}</span></div>` : ''}
+      <div class="summary-line total"><span>Total</span><span class="num">${money(inv.total)}</span></div>
+    </div>
+    <p class="small muted">${inv.payment_status === 'paid' ? `Paid${inv.payment_mode ? ' by ' + inv.payment_mode : ''}.` : 'Not paid yet — pay at your visit.'} Diagnostic services are exempt from GST.</p>`);
+}
+
+// ---------------------------------------------------------------------
+// Family members
+// ---------------------------------------------------------------------
+async function familyView(root, shell) {
+  setTitle('Family members');
+  const fam = await api.listFamily();
+  render(root, shell(html`
+    <div class="row-between list-head"><p class="muted" style="margin:0">Book tests for your family without typing their details every time.</p>
+      <button class="btn btn-primary btn-sm" data-add>${icon('plus')} Add member</button></div>
+    ${fam.length ? html`<ul class="family-grid">${fam.map((f) => html`<li class="card family-card">
+        <span class="avatar avatar-lg">${f.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+        <div class="family-info"><b>${f.name}</b><span>${[f.relation, f.age != null && f.age !== '' ? `${f.age} yrs` : '', GENDER[f.gender]].filter(Boolean).join(' · ')}</span></div>
+        <div class="family-actions">
+          <button class="icon-btn" data-edit="${f.id}" aria-label="Edit ${f.name}">${icon('edit')}</button>
+          <button class="icon-btn" data-del="${f.id}" aria-label="Remove ${f.name}">${icon('trash')}</button>
+        </div></li>`)}</ul>`
+      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>No family members yet</h2>
+        <p>Add parents, children or anyone you book tests for.</p><div class="row-center"><button class="btn btn-primary" data-add>Add a family member</button></div></div>`}`, 'family'));
+
+  root.addEventListener('click', async (e) => {
+    const t = e.target;
+    if (t.closest('[data-add]')) memberForm();
+    const ed = t.closest('[data-edit]'); if (ed) memberForm(fam.find((f) => f.id === ed.dataset.edit));
+    const del = t.closest('[data-del]');
+    if (del) {
+      const f = fam.find((x) => x.id === del.dataset.del);
+      if (!(await confirmBox(`Remove ${f.name} from your family members? Past bookings stay as they are.`, { okText: 'Remove', danger: true }))) return;
+      try { await api.deleteFamily(f.id); toast(`${f.name} removed`); go('#/account/family'); } catch (ex) { toast(ex.message, 'error'); }
+    }
+  });
+}
+
+function memberForm(f = null) {
+  const m = modal(html`<h2>${f ? 'Edit family member' : 'Add family member'}</h2>
+    <form id="member-form" novalidate>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="field"><label for="m-name">Full name</label><input id="m-name" name="name" required autocomplete="off" value="${f?.name || ''}" placeholder="e.g. Ananya Das…"></div>
+      <div class="field-row three">
+        <div class="field"><label for="m-rel">Relation</label><select id="m-rel" name="relation">${RELATIONS.map((r) => html`<option ${f?.relation === r ? 'selected' : ''}>${r}</option>`)}</select></div>
+        <div class="field"><label for="m-age">Age</label><input id="m-age" name="age" type="number" inputmode="numeric" min="0" max="120" value="${f?.age ?? ''}" placeholder="Years…"></div>
+        <div class="field"><label for="m-gender">Gender</label><select id="m-gender" name="gender">
+          <option value="" ${!f?.gender ? 'selected' : ''}>Select…</option>${Object.entries(GENDER).map(([k, v]) => html`<option value="${k}" ${f?.gender === k ? 'selected' : ''}>${v}</option>`)}</select></div>
+      </div>
+      <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">${f ? 'Save' : 'Add member'}</button></div>
+    </form>`);
+  const form = m.el.querySelector('#member-form');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = formData(form); const err = form.querySelector('.form-error');
+    const bad = (msg, n) => { err.textContent = msg; err.hidden = false; form.elements[n]?.setAttribute('aria-invalid', 'true'); form.elements[n]?.focus(); };
+    if (d.name.length < 2) return bad('Please enter the full name.', 'name');
+    if (d.age !== null && !(d.age >= 0 && d.age <= 120)) return bad('Please enter a valid age.', 'age');
+    const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
+    try {
+      await api.saveFamily({ ...(f ? { id: f.id } : {}), name: d.name, relation: d.relation, age: d.age, gender: d.gender });
+      m.close(); toast(f ? 'Saved' : `${d.name} added`); go('#/account/family');
+    } catch (ex) { busy(btn, false); bad(ex.message); }
+  });
+}
+
+// ---------------------------------------------------------------------
+// Profile + password
+// ---------------------------------------------------------------------
+async function profileView(root, shell) {
+  setTitle('Profile');
+  const p = store.profile;
+  const s = store.settings;
+  render(root, shell(html`<div class="profile-grid">
+    <form class="card card-pad" id="profile-form" novalidate>
+      <h2 class="side-title">Your details</h2>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="field"><label for="p-name">Full name</label><input id="p-name" name="name" autocomplete="name" required value="${p.name}"></div>
+      <div class="field"><label for="p-phone">Mobile number</label>
+        <div class="phone-input is-readonly"><span>+91</span><input id="p-phone" value="${p.phone}" readonly aria-describedby="p-phone-hint"></div>
+        <span class="hint" id="p-phone-hint">Your login ID. To change it, <a href="${waLink(s.whatsapp, `Hello, I want to change the mobile number on my account (+91 ${p.phone}).`)}" target="_blank" rel="noopener">message the lab</a>.</span></div>
+      <div class="field-row">
+        <div class="field"><label for="p-gender">Gender</label><select id="p-gender" name="gender">
+          <option value="" ${!p.gender ? 'selected' : ''}>Select…</option>${Object.entries(GENDER).map(([k, v]) => html`<option value="${k}" ${p.gender === k ? 'selected' : ''}>${v}</option>`)}</select></div>
+        <div class="field"><label for="p-dob">Date of birth</label><input id="p-dob" name="dob" type="date" max="${todayISO()}" value="${p.dob || ''}"></div>
+      </div>
+      <div class="field"><label for="p-email">Email <span class="muted small">(optional)</span></label><input id="p-email" name="email" type="email" autocomplete="email" spellcheck="false" value="${p.email || ''}" placeholder="you@example.com"></div>
+      <div class="field"><label for="p-addr">Home address</label><textarea id="p-addr" name="address" rows="3" autocomplete="street-address" placeholder="House / flat, street, area, landmark, PIN…">${p.address || ''}</textarea>
+        <span class="hint">Used for home sample collection.</span></div>
+      <button class="btn btn-primary" type="submit">Save changes</button>
+    </form>
+
+    <div class="stack">
+      <form class="card card-pad" id="pass-form" novalidate>
+        <h2 class="side-title">Change password</h2>
+        <div class="form-error" role="alert" hidden></div>
+        <input type="text" name="username" autocomplete="username" value="${p.phone}" hidden>
+        <div class="field"><label for="pw-cur">Current password</label><input id="pw-cur" name="current" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="pw-new">New password</label><input id="pw-new" name="next" type="password" autocomplete="new-password" required minlength="6" placeholder="At least 6 characters…"></div>
+        <button class="btn btn-outline" type="submit">Update password</button>
+      </form>
+      <div class="card card-pad"><h2 class="side-title">Signed in</h2>
+        <p class="muted small" style="margin:0 0 14px">as ${p.name} · +91 ${p.phone}</p>
+        <button class="btn btn-ghost btn-block danger-text" data-logout>${icon('logout')} Log out</button></div>
+    </div>
+  </div>`, 'profile'));
+
+  const showErr = (form, msg, n) => { const err = form.querySelector('.form-error'); err.textContent = msg; err.hidden = false; if (n) { form.elements[n]?.setAttribute('aria-invalid', 'true'); form.elements[n]?.focus(); } };
+  root.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
+
+  $('#profile-form', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target; form.querySelector('.form-error').hidden = true;
+    const d = formData(form);
+    if (d.name.length < 2) return showErr(form, 'Please enter your full name.', 'name');
+    if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return showErr(form, 'Please enter a valid email, or leave it empty.', 'email');
+    const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
+    try {
+      store.profile = await api.updateProfile({ name: d.name, gender: d.gender, dob: d.dob, email: d.email, address: d.address });
+      notify(); toast('Profile saved');
+      go('#/account/profile'); // re-render with the saved details
+    } catch (ex) { showErr(form, ex.message); }
+    busy(btn, false);
+  });
+
+  $('#pass-form', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target; form.querySelector('.form-error').hidden = true;
+    const d = formData(form);
+    if (!d.current) return showErr(form, 'Please enter your current password.', 'current');
+    if ((d.next || '').length < 6) return showErr(form, 'New password must be at least 6 characters.', 'next');
+    if (d.next === d.current) return showErr(form, 'The new password is the same as the current one.', 'next');
+    const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Updating…');
+    try {
+      try { await api.signIn({ phone: p.phone, password: d.current }); } catch { throw Object.assign(new Error('Current password is wrong.'), { field: 'current' }); }
+      await api.changePassword(d.next);
+      form.reset(); toast('Password updated');
+    } catch (ex) { showErr(form, ex.message, ex.field); }
+    busy(btn, false);
+  });
+}

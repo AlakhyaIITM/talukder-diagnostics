@@ -8,7 +8,8 @@
     "test:live": "node tests/live.test.mjs",
     "test:local": "node tools/test-local.mjs --reset",
     "seed:sql": "node tools/gen-seed-sql.mjs",
-    "test:e2e": "node tests/e2e.test.mjs"
+    "test:e2e": "node tests/e2e.test.mjs",
+    "test:local-ui": "node tools/live-ui-smoke.mjs"
   },
   "devDependencies": {
     "@supabase/supabase-js": "^2.121.0",

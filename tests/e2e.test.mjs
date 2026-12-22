@@ -318,6 +318,128 @@ await test('checkout with an empty cart goes to the cart; booking page is privat
   await desktop.evaluate(() => document.querySelector('[data-logout]').click());
 });
 
+await test('dashboard: bookings tabs, report download, invoice, cancel, book again', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));
+  await p.goto(BASE + '#/login?next=' + encodeURIComponent('#/account'));
+  await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await hashIs(p, /#\/account$/); await p.waitForSelector('.stat-row');
+  assert.equal(await p.getAttribute('.seg-links a[href="#/account"]', 'aria-current'), 'page');
+  const upcoming = await p.$$eval('.booking-card', (els) => els.length);
+  assert.ok(upcoming > 0, 'has upcoming bookings');
+  assert.ok(!(await p.$('.booking-card .pill-ok')), 'upcoming bookings have no report yet');
+  await shot(p, 'd-account');
+
+  await p.click('[data-tab="past"]'); await hashIs(p, /tab=past/);
+  await p.waitForSelector('.booking-card .pill-ok');
+  await p.click('.booking-card:has(.pill-ok) >> nth=0');
+  await hashIs(p, /#\/account\/booking\//); await p.waitForSelector('.timeline');
+  assert.equal(await p.$$eval('.timeline li.done', (els) => els.length), 4);
+  const [popup] = await Promise.all([p.waitForEvent('popup'), p.click('[data-report]')]);
+  await popup.waitForURL(/^blob:/); await popup.close();
+  await p.click('[data-invoice]');
+  await p.waitForSelector('.modal h2');
+  assert.match(await p.textContent('.modal h2'), /INV-\d{4}-\d{4}/);
+  assert.match(await p.textContent('.modal'), /Total/);
+  await p.keyboard.press('Escape');
+  await shot(p, 'd-booking');
+
+  // book again → items land in the cart
+  const names = await p.$$eval('.price-lines li > span:first-child', (els) => els.map((e) => e.textContent.trim()));
+  await p.click('[data-again]'); await hashIs(p, /#\/cart$/); await p.waitForSelector('.cart-line');
+  const inCart = await p.$$eval('.cart-line-name', (els) => els.map((e) => e.textContent.trim()));
+  for (const n of names) assert.ok(inCart.includes(n), `${n} added again`);
+
+  // cancel an upcoming booking
+  await p.goto(BASE + '#/account'); await p.waitForSelector('.booking-card');
+  const pendingHref = await p.$$eval('.booking-card', (els) => els.find((e) => /Booked|Confirmed/.test(e.textContent))?.getAttribute('href'));
+  await p.goto(BASE + pendingHref); await p.waitForSelector('[data-cancel]');
+  await p.click('[data-cancel]'); await p.click('.modal [data-ok]');
+  await p.waitForFunction(() => /Cancelled/.test(document.querySelector('.detail-title + .badge, .row-between .badge')?.textContent || ''));
+  assert.ok(!(await p.$('[data-cancel]')), 'cannot cancel twice');
+  assert.match(await p.textContent('#app'), /This booking was cancelled/);
+  await ctx.close();
+});
+
+await test('dashboard: family add/edit/remove, profile save, password change', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/login?next=' + encodeURIComponent('#/account/family'));
+  await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await hashIs(p, /#\/account\/family$/); await p.waitForSelector('.family-card');
+  const before = await p.$$eval('.family-card', (els) => els.length);
+  await p.click('.list-head [data-add]'); await p.waitForSelector('#member-form');
+  await p.click('#member-form [type=submit]');
+  assert.match(await p.textContent('#member-form .form-error'), /full name/);
+  await p.fill('#m-name', 'Riya Kumar'); await p.selectOption('#m-rel', 'Daughter'); await p.fill('#m-age', '9'); await p.selectOption('#m-gender', 'F');
+  await p.click('#member-form [type=submit]');
+  await p.waitForFunction((n) => document.querySelectorAll('.family-card').length === n + 1, before);
+  await p.click('[aria-label="Edit Riya Kumar"]'); await p.fill('#m-age', '10'); await p.click('#member-form [type=submit]');
+  await p.waitForFunction(() => /10 yrs/.test([...document.querySelectorAll('.family-card')].find((c) => c.textContent.includes('Riya'))?.textContent || ''));
+  await shot(p, 'm-family');
+  await p.click('[aria-label="Remove Riya Kumar"]'); await p.click('.modal [data-ok]');
+  await p.waitForFunction((n) => document.querySelectorAll('.family-card').length === n, before);
+
+  await p.click('.seg-links a[href="#/account/profile"]'); await hashIs(p, /profile$/); await p.waitForSelector('#profile-form');
+  assert.ok(await p.$eval('#p-phone', (e) => e.readOnly));
+  await p.fill('#p-email', 'not-an-email'); await p.click('#profile-form [type=submit]');
+  assert.match(await p.textContent('#profile-form .form-error'), /valid email/);
+  await p.fill('#p-email', 'amit@example.com'); await p.fill('#p-name', 'Amit K Kumar');
+  await p.click('#profile-form [type=submit]');
+  await p.waitForFunction(() => document.querySelector('.account-head h1').textContent.includes('Amit') && JSON.parse(localStorage.getItem('td_demo_v1')).users.some((u) => u.name === 'Amit K Kumar'));
+  await shot(p, 'm-profile');
+
+  await p.fill('#pw-cur', 'wrong-one'); await p.fill('#pw-new', 'newpass1'); await p.click('#pass-form [type=submit]');
+  await p.waitForSelector('#pass-form .form-error:not([hidden])');
+  assert.match(await p.textContent('#pass-form .form-error'), /Current password is wrong/);
+  await p.fill('#pw-cur', 'demo123'); await p.fill('#pw-new', 'newpass1'); await p.click('#pass-form [type=submit]');
+  await p.waitForFunction(() => !document.querySelector('#pw-cur').value);
+  await p.click('.profile-grid [data-logout]');
+  await p.waitForFunction(() => !document.querySelector('.user-chip'));
+  await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'newpass1'); await p.click('#auth-form [type=submit]');
+  await p.waitForSelector('.user-chip');
+  const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 1, `overflow ${overflow}px`);
+  await ctx.close();
+});
+
+await test('checkout retry after "slot is full" does not duplicate the family member', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await p.waitForSelector('.user-chip');
+  await p.goto(BASE + '#/test/lipid'); await p.click('aside [data-cart-id="lipid"]');
+  await p.goto(BASE + '#/checkout'); await p.waitForSelector('#checkout');
+  await p.click('label.option-card:has(input[value="new"])');
+  await p.fill('#c-pname', 'Retry Person'); await p.fill('#c-age', '40'); await p.selectOption('#c-gender', 'M');
+  await p.fill('#c-addr', '9 Retry Lane, Kolkata 700001');
+  await p.click('.date-chip:nth-child(4)'); await p.waitForSelector('.slot-chip:not(.disabled)');
+  const date = await p.$eval('.date-chip input:checked', (e) => e.value);
+  const slot = await p.$eval('.slot-chip:not(.disabled) input', (e) => e.value);
+  await p.click('.slot-chip:not(.disabled) >> nth=0');
+  // someone else takes the last places in that slot while the form is open
+  await p.evaluate(async ({ date, slot }) => {
+    const { demoApi } = await import('/js/api/demo.js');
+    const cap = (await demoApi.getSettings()).slot_capacity;
+    const n = (await demoApi.slotCounts(date))[slot] || 0;
+    for (let i = n; i < cap; i++) await demoApi.createBooking({ patient_name: 'X', phone: '9876543210', collection_type: 'home', address: 'Somewhere 700001', slot_date: date, slot_time: slot, items: [{ id: 'cbc' }] });
+  }, { date, slot });
+  await p.click('#checkout [type=submit]');
+  await p.waitForSelector('#co-error:not([hidden])');
+  assert.match(await p.textContent('#co-error'), /slot is full/);
+  await p.waitForSelector('.slot-chip.disabled:has(small)'); // grid refreshed, the slot shows "Full"
+  await p.click('.slot-chip:not(.disabled) >> nth=0');
+  await p.click('#checkout [type=submit]');
+  await hashIs(p, /#\/booked\//);
+  const count = await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v1')).family.filter((f) => f.name === 'Retry Person').length);
+  assert.equal(count, 1, 'family member saved once');
+  await ctx.close();
+});
+
 await test('all routes render without JS errors on mobile', async () => {
   for (const h of ['#/', '#/tests', '#/packages', '#/offers', '#/contact', '#/test/vitd', '#/cart', '#/login', '#/register']) {
     await go(mobile, h);

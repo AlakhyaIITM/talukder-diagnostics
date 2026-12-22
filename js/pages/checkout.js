@@ -2,19 +2,13 @@
 import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
-import { store, cartItems, clearCart, restoreCoupon, notify } from '../store.js';
+import { store, cartItems, clearCart, restoreCoupon, setCoupon, notify } from '../store.js';
 import { cartTotals, homeIsFree } from '../pricing.js';
 import { orderSummary } from '../components.js';
 import { slotIsPast } from '../slots.js';
+import { RELATIONS, GENDER, ageFromDob } from '../people.js';
 import { go, setTitle } from '../nav.js';
 
-const ageFromDob = (dob) => {
-  if (!dob) return '';
-  const d = new Date(dob); const n = new Date();
-  let a = n.getFullYear() - d.getFullYear();
-  if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--;
-  return a >= 0 && a < 130 ? a : '';
-};
 
 export default async function checkoutPage(app) {
   setTitle('Book your visit');
@@ -83,7 +77,7 @@ export default async function checkoutPage(app) {
         <div class="field-row three">
           <div class="field"><label for="c-age">Age</label><input id="c-age" name="age" type="number" inputmode="numeric" min="0" max="120" required placeholder="Years…"></div>
           <div class="field"><label for="c-gender">Gender</label>${genderSelect('')}</div>
-          <div class="field"><label for="c-rel">Relation</label><select id="c-rel" name="relation">${['Mother', 'Father', 'Spouse', 'Son', 'Daughter', 'Sibling', 'Grandparent', 'Friend', 'Other'].map((r) => html`<option>${r}</option>`)}</select></div>
+          <div class="field"><label for="c-rel">Relation</label><select id="c-rel" name="relation">${RELATIONS.map((r) => html`<option>${r}</option>`)}</select></div>
         </div>
         <label class="check"><input type="checkbox" name="save_family" checked> Save to my family members for next time</label>`;
     }
@@ -91,7 +85,7 @@ export default async function checkoutPage(app) {
   };
   const genderSelect = (g) => html`<select id="c-gender" name="gender" required>
     <option value="" ${!g ? 'selected' : ''} disabled>Select…</option>
-    <option value="F" ${g === 'F' ? 'selected' : ''}>Female</option><option value="M" ${g === 'M' ? 'selected' : ''}>Male</option><option value="O" ${g === 'O' ? 'selected' : ''}>Other</option></select>`;
+    ${Object.entries(GENDER).map(([k, v]) => html`<option value="${k}" ${g === k ? 'selected' : ''}>${v}</option>`)}</select>`;
 
   const homeFree = () => homeIsFree(s, cartTotals(cartItems(), store.offers, store.coupon, s, 'lab').total);
 
@@ -163,7 +157,7 @@ export default async function checkoutPage(app) {
   const drawSummary = () => {
     const t = totals();
     render($('#co-summary', root), html`${store.coupon && !t.couponMessage ? html`<p class="small" style="margin:0 0 6px">${icon('tag')} Coupon <b>${store.coupon.coupon_code}</b></p>` : ''}
-      ${t.couponMessage ? html`<p class="field-error">${t.couponMessage} <a href="#/cart">Change</a></p>` : ''}
+      ${t.couponMessage ? html`<p class="field-error">${t.couponMessage} <button type="button" class="link-btn" data-drop-coupon>Remove coupon</button></p>` : ''}
       ${orderSummary(t, s, { collection: st.collection })}`);
   };
   const drawSlots = () => render($('#slot-box', root), slotGrid());
@@ -187,6 +181,9 @@ export default async function checkoutPage(app) {
     if (t.name === 'prescription' && t.files[0] && t.files[0].size > 3 * 1024 * 1024) { t.value = ''; toast('Please choose a file under 3 MB', 'error'); }
   });
   form.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
+  form.addEventListener('click', (e) => {
+    if (e.target.closest('[data-drop-coupon]')) { setCoupon(null); err.hidden = true; drawSummary(); }
+  });
 
   const fail = (msg, field) => {
     err.textContent = msg; err.hidden = false;
@@ -228,12 +225,14 @@ export default async function checkoutPage(app) {
       if (st.collection === 'home' && f.save_address?.checked && val('address') !== (me.address || '')) {
         store.profile = await api.updateProfile({ address: val('address') });
       }
+      // a retry (e.g. after "slot is full") must not save the member or upload the file twice
       if (st.patient === 'new' && f.save_family?.checked) {
-        const row = await api.saveFamily({ name: patient.name, relation: val('relation'), gender: patient.gender, age: patient.age });
-        patient.fam = row?.id || null;
+        st.savedFam = await api.saveFamily({ ...(st.savedFam ? { id: st.savedFam.id } : {}), name: patient.name, relation: val('relation'), gender: patient.gender, age: patient.age });
+        patient.fam = st.savedFam?.id || null;
       }
       const rx = f.prescription?.files?.[0];
-      const prescription_path = rx ? await api.uploadPrescription(rx) : null;
+      if (rx && st.rxFile !== rx) { st.rxPath = await api.uploadPrescription(rx); st.rxFile = rx; }
+      const prescription_path = rx ? st.rxPath : null;
 
       const booking = await api.createBooking({
         patient_name: patient.name, patient_age: patient.age, patient_gender: patient.gender, family_member_id: patient.fam,

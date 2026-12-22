@@ -42,6 +42,7 @@ Demo logins are shown in the yellow banner.
 | `npm test` | Price maths + demo backend (no setup needed) |
 | `npm run test:e2e` | Every page in a real browser (needs Edge or Chrome) |
 | `npm run test:local` | Full backend against a local Supabase (needs Docker: `npx supabase start`) |
+| `npm run test:local-ui` | Customer flows in a real browser against the local Supabase |
 
 ## Go live
 Follow [docs/SETUP.md](docs/SETUP.md) (written in Phase 9).
