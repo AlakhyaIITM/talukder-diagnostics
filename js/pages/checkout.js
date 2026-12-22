@@ -125,7 +125,8 @@ export default async function checkoutPage(app) {
         </section>
 
         <section class="card card-pad" aria-labelledby="h-when">
-          <h2 class="step-title" id="h-when"><span class="step-no">3</span>When?</h2>
+          <h2 class="step-title" id="h-when"><span class="step-no">3</span>Preferred time</h2>
+          <p class="small muted step-hint">Taking a sample takes about 5 minutes. Pick the time that suits you best.</p>
           <div class="date-strip" role="radiogroup" aria-label="Date">${dateChips()}</div>
           <div id="slot-box">${slotGrid()}</div>
           ${cartItems().some((it) => /fast/i.test(it.preparation || '')) ? html`<div class="notice notice-warn" style="margin-top:14px">${icon('drop')} Some tests need <b>8–12 hours of fasting</b> (water is fine). An early-morning slot is easiest.</div>` : ''}

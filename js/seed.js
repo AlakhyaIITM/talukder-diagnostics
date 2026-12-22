@@ -137,7 +137,7 @@ export const SETTINGS = {
   home_collection_fee: 100,          // normal fee, shown struck out: ~~₹100~~ FREE
   free_home_collection_above: 0,     // 0 = always free · 999 = free from ₹999 · '' = always charged
   slots: ['06:30 – 07:30 AM', '07:30 – 08:30 AM', '08:30 – 09:30 AM', '09:30 – 10:30 AM', '10:30 – 11:30 AM', '11:30 AM – 12:30 PM', '04:00 – 05:00 PM', '05:00 – 06:00 PM'],
-  slot_capacity: 4,
+  slot_capacity: 0, // 0 = no limit: a blood draw takes ~5 minutes, so slots are just a preferred time
   booking_days_ahead: 14,
   accreditation: 'Fully automated analysers · Reports verified by MD Pathologist',
   pathologist: 'Dr. A. Talukder, MD (Pathology)',

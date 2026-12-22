@@ -410,6 +410,10 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/'); await p.waitForSelector('.hero');
+  // the slot limit is off by default (0 = no limit); switch it on for this test
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.settings.slot_capacity = 4; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+  await p.reload(); await p.waitForSelector('.hero');
   await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
   await p.waitForSelector('.user-chip');
   await p.goto(BASE + '#/test/lipid'); await p.click('aside [data-cart-id="lipid"]');

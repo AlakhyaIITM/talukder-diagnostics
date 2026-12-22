@@ -119,7 +119,7 @@ insert into public.settings (id, data) values
     "04:00 – 05:00 PM",
     "05:00 – 06:00 PM"
   ],
-  "slot_capacity": 4,
+  "slot_capacity": 0,
   "booking_days_ahead": 14,
   "accreditation": "Fully automated analysers · Reports verified by MD Pathologist",
   "pathologist": "Dr. A. Talukder, MD (Pathology)",

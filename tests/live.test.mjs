@@ -99,10 +99,10 @@ await test('CRUD own family; others cannot see', async () => {
 console.log('\nBookings (customer)');
 const items = await guest.listItems(); const offers = await guest.listOffers(); const settings = await guest.getSettings();
 const thy = items.find((i) => i.id === 'thy'), pkg = items.find((i) => i.id === 'pkg-full'), cbc = items.find((i) => i.id === 'cbc');
-const freeSlot = async () => { // a home slot with room left (tests may be re-run on the same DB)
+const freeSlot = async (cap = Number(settings.slot_capacity) || 0) => { // a home slot with room left (tests may be re-run on the same DB)
   for (let d = 1; d <= 14; d++) {
     const day = addDays(T, d), counts = await guest.slotCounts(day);
-    const slot = settings.slots.find((x) => (counts[x] || 0) < settings.slot_capacity);
+    const slot = settings.slots.find((x) => !cap || (counts[x] || 0) < cap);
     if (slot) return { slot_date: day, slot_time: slot };
   }
   throw new Error('no free slot');
@@ -142,14 +142,23 @@ await test('cannot book for someone elseâ€™s family member or with someone elseâ
   await rejects(B.createBooking({ ...base, family_member_id: ctx.famA.id }), /not allowed/);
   await rejects(B.createBooking({ ...base, prescription_path: `${ctx.A.id}/x.jpg` }), /not allowed/);
 });
-await test('home slot capacity enforced', async () => {
-  const { slot_date: day, slot_time: slot } = await freeSlot(), cap = settings.slot_capacity;
+await test('no slot limit by default: many home bookings in the same slot', async () => {
+  assert.equal(Number(settings.slot_capacity) || 0, 0);
+  const day = addDays(T, 2), slot = settings.slots[0];
+  for (let i = 0; i < 6; i++) await B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
+  assert.ok((await guest.slotCounts(day))[slot] >= 6);
+});
+await test('optional slot limit (admin setting) is enforced when switched on', async () => {
+  const cap = 2;
+  await admin.saveSettings({ slot_capacity: cap });
+  const { slot_date: day, slot_time: slot } = await freeSlot(cap);
   const before = (await guest.slotCounts(day))[slot] || 0;
   for (let i = before; i < cap; i++) await B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
   assert.equal((await guest.slotCounts(day))[slot], cap);
   await rejects(B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] }), /slot is full/);
   // lab visits aren't limited
   await B.createBooking({ patient_name: 'B', collection_type: 'lab', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
+  await admin.saveSettings({ slot_capacity: 0 });
 });
 await test('customers see only their own bookings', async () => {
   const mine = await A.listMyBookings();

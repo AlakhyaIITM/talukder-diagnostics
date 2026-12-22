@@ -187,6 +187,18 @@ await test('saveFamily returns the saved row (checkout links the booking to it)'
   await api.deleteFamily(row.id); await api.signOut();
 });
 
+await test('no slot limit by default; the optional limit works when set', async () => {
+  await api.signIn({ phone: '9876543210', password: 'demo123' });
+  const day = addDays(T, 3), slot = (await api.getSettings()).slots[0];
+  const mk = () => api.createBooking({ patient_name: 'X', phone: '9876543210', collection_type: 'home', address: '1 Road, Kolkata', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
+  for (let i = 0; i < 6; i++) await mk();
+  await api.signOut(); await api.signIn({ phone: '9999999999', password: 'admin123' });
+  await api.saveSettings({ slot_capacity: 2 }); await api.signOut();
+  await api.signIn({ phone: '9876543210', password: 'demo123' });
+  await assert.rejects(mk(), /slot is full/);
+  await api.signOut(); await api.signIn({ phone: '9999999999', password: 'admin123' });
+  await api.saveSettings({ slot_capacity: 0 }); await api.signOut();
+});
 await test('age from date of birth (birthday not yet reached this year)', async () => {
   const { ageFromDob } = await import('../js/people.js');
   const now = new Date(2026, 11, 22);

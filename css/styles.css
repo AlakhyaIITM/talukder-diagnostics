@@ -496,6 +496,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .step-title { display: flex; align-items: center; gap: 10px; font-size: 1.12rem; margin: 0 0 16px; }
 .step-no { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: .82rem; flex: none; font-variant-numeric: tabular-nums; }
 .patient-fields:not(:empty) { margin-top: 16px; }
+.step-hint { margin: -8px 0 14px 36px; }
 .option-card b .icon { width: 16px; height: 16px; vertical-align: -2px; }
 .date-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; margin: 0 -2px 8px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none; }
 .date-strip::-webkit-scrollbar { display: none; }

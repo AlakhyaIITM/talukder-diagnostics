@@ -34,7 +34,7 @@ Market research (Tata 1mg, PharmEasy, Lal PathLabs, Apollo 24|7, Practo, Agilus)
 - Cart → checkout:
   - Patient: self or a **family member**, or add one on the spot
   - **Home collection** (with address) or **lab visit**
-  - Date and **time slot**, with slot capacity limits for home collection
+  - Date and **preferred time** (no booking fee, no overbooking limit: a blood draw takes ~5 minutes, so the time is a preference; slots already past today can't be picked)
   - **Coupon code**
   - Optional **prescription photo upload** and a referring doctor field
   - Price summary: offer discount, coupon discount, and the home collection charge shown as **~~₹100~~ FREE** (like a delivery charge on shopping sites). The admin can switch it to "free above ₹X" or always charged.
@@ -63,7 +63,7 @@ Market research (Tata 1mg, PharmEasy, Lal PathLabs, Apollo 24|7, Practo, Agilus)
   - Start and end dates, on/off switch, show on banner
 - **Invoices**: list, filter by date and paid/unpaid, totals; mark paid with payment mode (Cash, UPI, Card)
 - **Customers**: list and search, booking count, **reset a customer's password** (replaces forgot-password, since there is no SMS)
-- **Settings**: lab name, phone, WhatsApp, address, timings, map, home collection fee (shown struck out when free), free rule (0 = always free, ₹X = free above X, blank = always charged), time slots and capacity, pathologist name, registration number, invoice footer, testimonials
+- **Settings**: lab name, phone, WhatsApp, address, timings, map, home collection fee (shown struck out when free), free rule (0 = always free, ₹X = free above X, blank = always charged), time slots, optional per-slot limit (0 = no limit, the default), pathologist name, registration number, invoice footer, testimonials
 
 ### Home collection team (collector app)
 - New **collector** role. The admin creates a collector account (phone + password) and **assigns** home-collection bookings to them
@@ -170,7 +170,7 @@ docs/ADMIN-GUIDE.md      how to use the admin panel
 - Anyone can read active tests, packages, public offers and settings
 - Customers can read and write **only their own** profile, family members, bookings, invoices and files
 - Customers **cannot** change their own role, edit a booking after placing it (only cancel it), or see other people's coupon codes or data
-- **Server-side pricing**: for customer bookings the database recalculates every price from the catalogue, offers, coupon and home-collection rule. It also checks the date range, the address and slot capacity, so prices can't be faked from the browser.
+- **Server-side pricing**: for customer bookings the database recalculates every price from the catalogue, offers, coupon and home-collection rule. It also checks the date range, the address and the optional slot limit, so prices can't be faked from the browser.
 - **Collectors** can read only the bookings assigned to them, and can only change those to "sample collected" (with time and amount). They cannot see prices in the catalogue editor, other bookings, customers or reports
 - Doctors' referral % and payouts are admin-only; customers see only doctor names in the checkout picker
 - Only admins can edit the catalogue, offers, settings, booking status, invoices and reports
@@ -226,7 +226,7 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 ### Phase 3: Customer login & booking ✅
 - [x] Register / login (phone + password, validation for Indian mobile numbers, show/hide password, "forgot password" via WhatsApp to the lab)
 - [x] Cart page with live price summary, "already included in package" hints, coupon box with tap-to-apply public coupons (remembered across reloads and the login detour)
-- [x] Checkout: patient (self / family / new, optionally saved to family), home or lab, address (optionally saved), date strip (today to +14 days), slot grid (full and past slots disabled), coupon, prescription upload, referring doctor, notes
+- [x] Checkout: patient (self / family / new, optionally saved to family), home or lab, address (optionally saved), date strip (today to +14 days), preferred-time grid (past times disabled; no overbooking limit by default), coupon, prescription upload, referring doctor, notes
 - [x] Booking confirmation screen with booking number, fasting reminder and a WhatsApp message to the lab
 - [x] Redirect back to checkout after login (only in-app redirects are allowed)
 
