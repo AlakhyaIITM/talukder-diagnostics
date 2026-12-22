@@ -4,6 +4,11 @@
 #             customer + admin flows in a browser against it
 name: Tests
 
+# The lab, its customers and the database's date checks are on India time;
+# without this, runs after 18:30 UTC see "today" as yesterday.
+env:
+  TZ: Asia/Kolkata
+
 on:
   push:
     branches: [main]

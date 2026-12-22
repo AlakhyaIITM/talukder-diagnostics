@@ -128,8 +128,8 @@ await test('package detail: included tests + savings, links work', async () => {
   assert.match(await desktop.textContent('.notice-ok'), /you save/i);
   await desktop.click('.included-list li a >> nth=0');
   await desktop.waitForURL(/#\/test\/cbc/);
-  await desktop.waitForSelector('h1');
-  assert.match(await desktop.textContent('h1'), /Complete Blood Count/);
+  // the old page's h1 is still there until the new one renders
+  await desktop.waitForFunction(() => /Complete Blood Count/.test(document.querySelector('h1')?.textContent || ''), null, { polling: 100, timeout: 10000 });
   await go(mobile, '#/test/pkg-full');
   await shot(mobile, 'package-mobile');
 });
@@ -389,7 +389,7 @@ await test('dashboard: family add/edit/remove, profile save, password change', a
   assert.match(await p.textContent('#profile-form .form-error'), /valid email/);
   await p.fill('#p-email', 'amit@example.com'); await p.fill('#p-name', 'Amit K Kumar');
   await p.click('#profile-form [type=submit]');
-  await p.waitForFunction(() => document.querySelector('.account-head h1').textContent.includes('Amit') && JSON.parse(localStorage.getItem('td_demo_v1')).users.some((u) => u.name === 'Amit K Kumar'));
+  await p.waitForFunction(() => document.querySelector('.account-head h1')?.textContent.includes('Amit') && JSON.parse(localStorage.getItem('td_demo_v1')).users.some((u) => u.name === 'Amit K Kumar'));
   await shot(p, 'm-profile');
 
   await p.fill('#pw-cur', 'wrong-one'); await p.fill('#pw-new', 'newpass1'); await p.click('#pass-form [type=submit]');
