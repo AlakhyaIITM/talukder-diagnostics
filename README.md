@@ -1,0 +1,35 @@
+# Talukder's Diagnostics: Blood Test Booking Website
+
+A free-to-host website for a blood test lab:
+
+- **Customers** browse tests and health packages, apply offers and coupons, and book a **home sample collection** or a **lab visit** with a time slot. They track bookings, download reports and view invoices from their dashboard.
+- **The lab admin** edits prices, adds tests and packages, runs offers and coupons, manages bookings (completed or remaining), uploads reports, and generates **printable invoices with a discount section**.
+
+No online payment: customers pay at the visit. Everything runs on free tiers (GitHub, Cloudflare Pages, Supabase).
+
+> **Status:** in development. See **[PLAN.md](PLAN.md)** for the full phase-by-phase plan and progress.
+
+## Features
+| Customers | Admin |
+|-----------|-------|
+| Search ~70 tests in 14 categories | Dashboard: today's bookings, pending work, revenue |
+| Health packages showing the savings | Add, edit or hide tests and packages; bulk price change |
+| Automatic offers and coupon codes | Offers (%, flat, by item) and coupons (min order, cap, expiry) |
+| Phone + password login | Bookings: status flow, call/WhatsApp, report upload |
+| Book for self or family, home or lab, choose a slot | Walk-in / phone bookings |
+| Prescription upload | Invoices with extra discount; print/PDF; WhatsApp share |
+| Booking history, reports, invoices, book again | Customers list, password reset, lab settings |
+
+## Tech
+Plain HTML, CSS and JavaScript (no build step) · Supabase (Postgres, Auth, Storage, Row Level Security) · Cloudflare Pages · GitHub Actions keep-alive.
+
+Without Supabase keys the site runs in **demo mode**, with fake data stored in the browser.
+
+## Run locally
+```bash
+npx serve .        # or: python -m http.server 8080
+```
+Then open the printed URL. Demo logins are shown in the yellow banner.
+
+## Go live
+Follow [docs/SETUP.md](docs/SETUP.md) (written in Phase 9).
