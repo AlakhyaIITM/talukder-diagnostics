@@ -38,13 +38,16 @@ export default function itemPage(root, { params }) {
         <div class="mobile-buy row-between">${priceBlock(it)}${cartButton(it.id, { size: 'lg' })}</div>
         <div class="facts">
           <div class="fact"><span>Sample</span><b>${it.sample_type || 'Blood'}</b></div>
-          <div class="fact"><span>Report in</span><b>${it.report_time || '24 hours'}</b></div>
-          <div class="fact"><span>Preparation</span><b>${it.preparation || 'None'}</b></div>
-          <div class="fact"><span>${isPkg ? 'Tests included' : 'Parameters'}</span><b>${isPkg ? tests.length : (it.parameters || 1)}</b></div>
+          ${it.report_time ? html`<div class="fact"><span>Report in</span><b>${it.report_time}</b></div>` : ''}
+          ${it.preparation ? html`<div class="fact"><span>Preparation</span><b>${it.preparation}</b></div>` : ''}
+          ${isPkg ? (tests.length ? html`<div class="fact"><span>Tests included</span><b>${tests.length}</b></div>` : '')
+            : it.parameters ? html`<div class="fact"><span>Parameters</span><b>${it.parameters}</b></div>` : ''}
         </div>
         ${needsFasting(it) ? html`<div class="notice notice-warn">${icon('drop')} <b>Fasting needed:</b> ${it.preparation}. Book an early-morning slot so you don’t stay hungry for long.</div>` : ''}
 
-        ${isPkg ? html`
+        ${isPkg && !tests.length ? html`
+          <div class="notice" style="margin-top:14px">${icon('flask')} <span>Want the full list of tests in this package? <a href="${waLink(s.whatsapp, `Hello, which tests are included in "${it.name}"?`)}" target="_blank" rel="noopener">Ask us on WhatsApp</a> and we'll send it.</span></div>` : ''}
+        ${isPkg && tests.length ? html`
           <h2 class="subhead">What’s included (${tests.length} tests)</h2>
           <ul class="included-list">${tests.map((t) => html`<li><a href="${itemUrl(t)}"><span>${t.name}</span><span class="muted small nowrap">${t.parameters ? `${t.parameters} param.` : ''}</span></a></li>`)}</ul>
           ${separate > p.final ? html`<div class="notice notice-ok" style="margin-top:14px">${icon('gift')} Booked separately these tests cost <b>${money(separate)}</b>. With this package you save <b>${money(separate - p.final)}</b>.</div>` : ''}` : ''}

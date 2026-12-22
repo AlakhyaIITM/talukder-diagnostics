@@ -1,0 +1,446 @@
+# Real price list (INR) of Talukder's Diagnostics, from the lab's list (Dec 2026).
+# One item per line:  name | price | category | short description | options
+# Options (";"-separated): id=…  s=sample  p=preparation  pop (popular)  n=parameters
+#   sample:      U urine · U24 24-hour urine · S stool · SP sputum · CSF · FL body fluid · AF ascitic fluid
+#                PF pleural fluid · PUS pus · T tissue (biopsy) · SW swab · SE semen · ST kidney stone · CX cervical smear · V as advised
+#   preparation: F12 fasting 10–12 h · F8 fasting 8–10 h · PP 2 h after a meal · GCT 2 h after a glucose drink
+#                AM 8 AM sample · PM 4 PM sample · U24 24-hour urine collection · BIO sent by doctor · DR before next dose · MU first morning urine
+# Categories:    H Haematology · CL Blood Clotting · D Diabetes · T Thyroid · L Liver · K Kidney · C Heart & Lipid
+#                V Vitamins & Minerals · F Hormones & Fertility · P Pregnancy · I Infections & Fever · HV Hepatitis & HIV
+#                TB Tuberculosis · A Autoimmune & Arthritis · AL Allergy & Immunity · CA Cancer Markers · GI Digestive Health
+#                U Urine & Stool · CU Cultures & Microbiology · B Biopsy & Cytology · DR Drug Levels & Toxicology · G Genetic Tests
+# Regenerate the catalogue with:  node tools/build-catalog.mjs   (then npm run seed:sql)
+
+[tests]
+17 OH Progesterone | 1045 | F | Adrenal hormone; screens for congenital adrenal hyperplasia and helps in PCOS work-up. | p=AM
+24 Hour Albumin Creatinine Ratio (ACR) | 900 | K | Protein leak from the kidneys over a full day; early sign of kidney damage. | s=U24;p=U24
+24 Hours Protein Creatinine Ratio (PCR) | 900 | K | Total protein lost in urine over 24 hours, compared with creatinine. | s=U24;p=U24
+24 Hours Urinary Uric Acid | 275 | K | Uric acid passed in a day; helps work up gout and kidney stones. | s=U24;p=U24
+24 Hours Urinary Calcium | 275 | K | Calcium passed in urine over a day; used in kidney-stone and bone work-ups. | s=U24;p=U24
+24 Hours Urinary Proteins | 450 | K | Total protein lost in urine in 24 hours; checks kidney filtering. | s=U24;p=U24
+24 Hours Urinary Sodium | 300 | K | Salt passed in a day; helps assess diet, blood pressure and kidney function. | s=U24;p=U24
+25 OH Vitamin D | 1280 | V | Main test for vitamin D levels; low levels affect bones, muscles and mood. | id=vitd;pop
+Abdomen Mass Biopsy – Medium (1–3 cm) | 1000 | B | Pathologist's microscope report on an abdominal tissue sample (1–3 cm). | s=T;p=BIO
+ABO Blood Group and Rh Type | 220 | H | Finds your blood group (A, B, AB, O) and Rh factor (positive/negative). | id=bgrp
+Acetylcholine Receptor Antibodies (AChR Ab) | 4300 | A | Antibodies that confirm myasthenia gravis, a cause of muscle weakness. |
+Acid Fast Bacilli Smear | 350 | TB | Stained smear looked at under the microscope for TB bacteria. | s=SP
+Acid Phosphatase | 475 | CA | Enzyme from the prostate and bone; occasionally used in prostate and bone disease. |
+ACTH (Adrenocorticotropic Hormone) | 1950 | F | Pituitary hormone that controls cortisol; checks adrenal and pituitary function. | p=AM
+Adenosine Deaminase (ADA) | 880 | TB | Enzyme raised in tuberculosis; supports a TB diagnosis. |
+Adenosine Deaminase (ADA) – Ascitic Fluid | 880 | TB | ADA in abdominal fluid; helps diagnose abdominal tuberculosis. | s=AF;p=BIO
+Adenosine Deaminase (ADA) – CSF | 880 | TB | ADA in spinal fluid; helps diagnose tuberculous meningitis. | s=CSF;p=BIO
+Adenosine Deaminase (ADA) – Pleural Fluid | 880 | TB | ADA in chest fluid; helps diagnose tuberculosis of the lung lining. | s=PF;p=BIO
+Adenosine Deaminase (ADA) – Pus | 1400 | TB | ADA in pus; supports a diagnosis of tuberculous abscess. | s=PUS;p=BIO
+AFB Rapid Culture by MGIT – Tissue/Biopsy | 2000 | TB | Fast liquid culture to grow TB bacteria from a tissue sample. | s=T;p=BIO
+AFB Smear (ZN Stain) – Body Fluids | 500 | TB | Ziehl-Neelsen stain of body fluid to look for TB bacteria. | s=FL;p=BIO
+AFB Smear (ZN Stain) – Sputum, 1 Sample | 500 | TB | Ziehl-Neelsen stain of one sputum sample to look for TB bacteria. | s=SP
+AFB Smear (ZN Stain) – Urine, 1 Sample | 500 | TB | Ziehl-Neelsen stain of one urine sample to look for TB bacteria. | s=U;p=MU
+TB-PCR (AFB DNA by RT-PCR) with Rifampicin Resistance Reflex (Ultra CBNAAT) | 2150 | TB | Detects TB DNA; if found, checks resistance to the drug rifampicin. | s=V
+AFB Xpert (TB Detection & Rifampicin Resistance) by CBNAAT – Extra-pulmonary | 2750 | TB | GeneXpert test for TB and rifampicin resistance on non-lung samples. | s=V;p=BIO
+AFB Xpert (TB Detection & Rifampicin Resistance) by CBNAAT – Pulmonary | 2750 | TB | GeneXpert test for TB and rifampicin resistance on sputum. | s=SP
+Alanine Transaminase (SGPT) | 190 | L | Liver enzyme; raised in hepatitis, fatty liver and liver injury. | id=sgpt
+Albumin | 165 | L | Main blood protein made by the liver; low in liver, kidney and nutrition problems. |
+Albumin Creatinine Ratio (ACR) – Spot Sample | 900 | K | Protein leak in a single urine sample; early kidney damage check in diabetes. | s=U
+Alcohol (Ethanol), Serum | 1150 | DR | Measures alcohol in the blood. |
+Aldosterone | 2440 | F | Adrenal hormone that controls salt and blood pressure. | p=AM
+Alkaline Phosphatase | 210 | L | Enzyme from liver and bone; raised in bile-duct blockage and bone disease. |
+Allergen – Aspergillus fumigatus (Fungus) | 1550 | AL | Checks allergy (IgE) to the common mould Aspergillus. |
+Alpha Feto Protein (AFP) | 750 | CA | Marker for liver cancer and some testicular cancers; also used in pregnancy. |
+Amylase | 450 | GI | Pancreatic enzyme; raised in pancreatitis. |
+ANA Screening by IFA | 1100 | A | Immunofluorescence screen for antinuclear antibodies (lupus and related diseases). |
+Androstenedione (A4) | 2250 | F | Male-type hormone; helps assess PCOS, excess hair and adrenal disorders. |
+Angiotensin Converting Enzyme (ACE) | 1452 | A | Enzyme often raised in sarcoidosis. |
+Anti-CCP (ACCP) | 1375 | A | Specific antibody test for rheumatoid arthritis, often positive early. |
+Anti-Chlamydia Antibody IgM | 1600 | I | Antibodies that suggest a recent chlamydia infection. |
+Anti-dsDNA | 1650 | A | Antibody specific to lupus (SLE); used for diagnosis and follow-up. |
+Anti-HCV IgM | 2002 | HV | Antibodies suggesting a recent or active hepatitis C infection. |
+Anti-Hepatitis A Virus (Anti-HAV) IgG | 880 | HV | Shows past hepatitis A infection or vaccination (immunity). |
+Anti-Hepatitis A Virus (Anti-HAV) IgM | 880 | HV | Detects a current or recent hepatitis A (jaundice) infection. |
+Anti-Hepatitis B Core Antibody (Anti-HBc) IgM | 880 | HV | Marker of a recent hepatitis B infection. |
+Anti-Hepatitis B Core Antibody (Anti-HBc) Total | 1045 | HV | Shows past or present hepatitis B infection. |
+Anti-Hepatitis B Envelope Antibody (Anti-HBe) Total | 935 | HV | Helps follow how active a hepatitis B infection is. |
+Anti-Hepatitis C Virus (HCV) Total | 935 | HV | Screening test for hepatitis C infection. | id=hcv
+Anti-Hepatitis E Virus (HEV) IgG | 1210 | HV | Shows past hepatitis E infection. |
+Anti-Hepatitis E Virus (HEV) IgM | 1210 | HV | Detects a current hepatitis E (jaundice) infection. |
+Anti-Mitochondrial Antibody | 1980 | A | Marker for primary biliary cholangitis, an autoimmune liver disease. |
+Anti-Mullerian Hormone (AMH) | 2145 | F | Estimates egg reserve in the ovaries; used in fertility planning and PCOS. |
+Anti-Nuclear Antibodies (ANA) | 750 | A | Screening test for lupus and other autoimmune diseases. |
+Anti-Phospholipid Antibody (APL) IgG | 825 | CL | Antibodies linked to clots and repeated miscarriage. |
+Anti-Phospholipid Antibody (APL) IgM | 825 | CL | Antibodies linked to clots and repeated miscarriage. |
+Anti-TPO | 1150 | T | Thyroid antibodies; confirms autoimmune thyroid disease (Hashimoto's). | id=tpo
+Anti-Hepatitis B Surface Antibody (Anti-HBs Titre) | 770 | HV | Checks protection against hepatitis B after vaccination. |
+Anti-Microsomal Antibodies | 2420 | T | Thyroid antibodies seen in autoimmune thyroid disease. |
+Anti-Ro (SSA) Antibodies by EIA | 2000 | A | Antibodies seen in Sjögren's syndrome and lupus. |
+Anti-Smooth Muscle Antibody | 1870 | A | Marker for autoimmune hepatitis. |
+Anti-Streptolysin O (ASO) | 473 | I | Shows a recent strep throat infection; used for rheumatic fever. |
+Apo B : Apo A1 Ratio | 990 | C | Balance of "bad" and "good" cholesterol carriers; refines heart risk. |
+Apolipoprotein A1 | 495 | C | Main protein of "good" HDL cholesterol. |
+Apolipoprotein B | 495 | C | Main protein of "bad" LDL cholesterol; a strong heart-risk marker. |
+Appendix – Large Biopsy (3–6 cm) | 1500 | B | Pathologist's report on an appendix removed in surgery. | s=T;p=BIO
+APTT | 418 | CL | Clotting time test; checks bleeding disorders and heparin treatment. |
+Aspartate Aminotransferase (SGOT) | 190 | L | Enzyme from liver and muscle; raised in liver damage. | id=sgot
+Aspergillosis IgG Antibodies | 2100 | AL | Antibodies to Aspergillus mould; for long-standing lung fungal infection. |
+Aspergillosis IgM Antibodies | 2400 | AL | Antibodies to Aspergillus mould; suggests a recent fungal infection. |
+Beta-2 Glycoprotein 1 IgG | 1100 | CL | Antiphospholipid antibody linked to clots and pregnancy loss. |
+Beta-2 Glycoprotein 1 IgM | 1100 | CL | Antiphospholipid antibody linked to clots and pregnancy loss. |
+Beta-2 Microglobulin | 2000 | CA | Marker used in myeloma and lymphoma, and in kidney disease. |
+Beta HCG | 550 | P | Pregnancy hormone in blood; confirms and follows early pregnancy. |
+Beta-Thalassemia Screening with Graph | 400 | H | HbA2 check with graph to find thalassaemia trait. |
+Bicarbonate | 440 | K | Acid–base balance of the blood; affected by kidney and lung disease. |
+Bile Acids | 2390 | GI | Raised in liver disease and itching in pregnancy (cholestasis). | p=F8
+Bilirubin Direct | 130 | L | Part of bilirubin processed by the liver; raised in bile-duct blockage. |
+Bilirubin Total | 130 | L | Yellow pigment; high levels cause jaundice. |
+Biotinidase Enzyme Activity | 605 | G | Newborn screening test for biotinidase deficiency. |
+Blood Culture & Sensitivity – BacT/Alert (with bottle) | 1045 | CU | Grows bacteria from blood and finds the antibiotics that work. | s=V
+Blood Culture & Sensitivity – BacT/Alert (without bottle) | 1045 | CU | Blood culture when the bottle is supplied by the hospital. | s=V
+Blood Toxic Element Profile | 900 | DR | Checks heavy metals such as lead, mercury and arsenic in blood. |
+Blood Urea Nitrogen (BUN) | 165 | K | Waste product cleared by the kidneys; checks kidney function. |
+Body Fluid Analysis – Pleural Fluid | 1750 | CU | Cells, protein and sugar in fluid around the lungs. | s=PF;p=BIO
+Body Fluid Analysis – Other Body Fluid | 1750 | CU | Cells, protein and sugar in a body fluid sample. | s=FL;p=BIO
+Body Fluid Analysis – Ascitic Fluid | 1750 | CU | Cells, protein and sugar in fluid from the abdomen. | s=AF;p=BIO
+Body Fluid for Malignant Cells | 1200 | B | Fluid checked under the microscope for cancer cells. | s=FL;p=BIO
+Breast Biopsy – Medium (1–3 cm) | 1000 | B | Pathologist's report on a breast tissue sample (1–3 cm). | s=T;p=BIO
+Breast Biopsy – Small (<1 cm) | 800 | B | Pathologist's report on a small breast tissue sample. | s=T;p=BIO
+Breast Lump | 1000 | B | Pathologist's report on a removed breast lump. | s=T;p=BIO
+Brucella IgM | 1650 | I | Antibodies to Brucella, a fever caught from animals or raw milk. |
+BUN / Creatinine Ratio | 220 | K | Helps tell dehydration from kidney disease. |
+C-Reactive Protein (CRP) | 495 | I | Marker of infection and inflammation in the body. | id=crp
+CA 19.9 | 1210 | CA | Tumour marker used to follow pancreatic and bile-duct cancers. |
+CA 125 | 1155 | CA | Tumour marker used for ovarian cancer and its follow-up. |
+CA 15.3 | 1210 | CA | Tumour marker used to follow breast cancer. |
+Calcitonin | 2890 | CA | Marker for medullary thyroid cancer. |
+Calcium | 176 | V | Calcium in blood; important for bones, nerves and muscles. |
+Calcium Creatinine Ratio (Spot) | 462 | K | Calcium in a single urine sample; used in kidney-stone work-up. | s=U
+Calprotectin | 3630 | GI | Stool test for gut inflammation; helps tell IBD from IBS. | s=S
+Carcinoembryonic Antigen (CEA) | 715 | CA | Tumour marker mainly used to follow bowel cancer. |
+Cardiolipin Antibody (ACL) IgA | 800 | CL | Antiphospholipid antibody linked to clots and pregnancy loss. |
+Cardiolipin Antibody (ACL) IgG | 770 | CL | Antiphospholipid antibody linked to clots and pregnancy loss. |
+Cardiolipin Antibody (ACL) IgM | 770 | CL | Antiphospholipid antibody linked to clots and pregnancy loss. |
+Complete Blood Count (CBC) | 190 | H | Red cells, white cells, haemoglobin and platelets; screens for anaemia and infection. | id=cbc;pop
+Complete Hemogram (28 parameters) | 190 | H | Full blood count with red-cell indices and differential count. | n=28
+CD3 / CD4 / CD8 | 1320 | HV | Immune-cell counts used to follow HIV and immune health. |
+Ceruloplasmin | 1350 | V | Copper-carrying protein; low in Wilson's disease. |
+Cervix Biopsy – Medium (1–3 cm) | 1000 | B | Pathologist's report on a cervix tissue sample (1–3 cm). | s=T;p=BIO
+Cervix Biopsy – Small (<1 cm) | 800 | B | Pathologist's report on a small cervix tissue sample. | s=T;p=BIO
+Cheek Biopsy – Small (<1 cm) | 800 | B | Pathologist's report on a small tissue sample from the cheek. | s=T;p=BIO
+Chikungunya Combo Rapid Test | 1100 | I | Rapid IgG and IgM test for chikungunya fever. |
+Chikungunya IgG Rapid Antibody | 825 | I | Shows past chikungunya infection. |
+Chikungunya IgM Rapid Antibody | 825 | I | Detects a recent chikungunya infection (fever with joint pain). |
+Chloride | 275 | K | Electrolyte that helps keep fluid and acid balance. |
+Colon Biopsy – Small (<1 cm) | 800 | B | Pathologist's report on a small colon tissue sample. | s=T;p=BIO
+Complement 3 (C3) | 660 | A | Immune protein; low levels are seen in lupus and some kidney diseases. |
+Complement 4 (C4) | 660 | A | Immune protein; low levels are seen in lupus and some kidney diseases. |
+Cortisol (4 PM) | 605 | F | Evening stress-hormone level; checks the body's daily cortisol rhythm. | p=PM
+Cortisol (8 AM) | 605 | F | Morning stress-hormone level; checks adrenal gland function. | p=AM
+Covid-19 Antibodies Total | 950 | I | Shows past Covid-19 infection or vaccination response. |
+C-Peptide Fasting | 1100 | D | Shows how much insulin your own pancreas is making. | p=F8
+C-Peptide PP | 1100 | D | Insulin production 2 hours after a meal. | p=PP
+Creatine Kinase-MB (CK-MB) | 715 | C | Heart-muscle enzyme; raised after a heart attack. |
+Creatine Phosphokinase (CPK) Total | 385 | C | Muscle enzyme; raised in muscle injury, statin side effects and heart attack. |
+Culture & Sensitivity – Blood (1 Aerobic + 1 Anaerobic) | 2200 | CU | Two-bottle blood culture for all bacteria, with antibiotic choice. | s=V
+Culture & Sensitivity – Blood (Single Bottle) | 1500 | CU | Grows bacteria from blood and finds the antibiotics that work. | s=V
+Culture & Sensitivity – Body Fluids | 1600 | CU | Grows bacteria from a body fluid and finds the antibiotics that work. | s=FL;p=BIO
+Culture & Sensitivity – CSF | 1600 | CU | Grows bacteria from spinal fluid (meningitis) with antibiotic choice. | s=CSF;p=BIO
+Culture & Sensitivity – Other Samples | 1500 | CU | Bacterial culture with antibiotic choice for other samples. | s=V
+Culture & Sensitivity – Pus | 1600 | CU | Grows bacteria from pus or a wound and finds the antibiotics that work. | s=PUS
+Culture & Sensitivity – Semen | 1600 | CU | Checks semen for bacterial infection, with antibiotic choice. | s=SE
+Culture & Sensitivity – Sputum | 1600 | CU | Grows bacteria from sputum (chest infection) with antibiotic choice. | s=SP
+Culture & Sensitivity – Stool | 1750 | CU | Grows bacteria from stool (diarrhoea, food poisoning) with antibiotic choice. | s=S
+Culture & Sensitivity – Throat Swab | 1600 | CU | Grows bacteria from the throat with antibiotic choice. | s=SW
+Culture & Sensitivity – Urine | 1600 | CU | Finds the germ causing a urine infection and the antibiotics that work. | s=U;p=MU
+Cystatin C | 1650 | K | Sensitive marker of kidney filtering, less affected by muscle mass. |
+Cytomegalovirus (CMV) IgG | 660 | I | Shows past CMV infection; part of pregnancy (TORCH) screening. |
+Cytomegalovirus (CMV) IgM | 660 | I | Detects a recent CMV infection. |
+PIVKA-II (Des-gamma-carboxy Prothrombin) | 3350 | CA | Marker for liver cancer, used along with AFP. |
+D-Dimer | 1650 | CL | Raised when clots form and break down; used for DVT, embolism and Covid. |
+Dengue IgG (CLIA) | 660 | I | Shows past dengue or a second dengue infection. |
+Dengue IgG (ELISA) | 660 | I | Shows past dengue or a second dengue infection. |
+Dengue IgG (Rapid) | 300 | I | Rapid card test for dengue IgG antibodies. |
+Dengue IgM (CLIA) | 660 | I | Detects dengue infection from about day 5 of fever. |
+Dengue IgM (ELISA) | 660 | I | Detects dengue infection from about day 5 of fever. |
+Dengue IgM (Rapid) | 300 | I | Rapid card test for dengue IgM antibodies. |
+Dengue NS1 Antigen (CLIA) | 660 | I | Detects dengue in the first 1–5 days of fever. |
+Dengue NS1 Antigen (ELISA) | 660 | I | Detects dengue in the first 1–5 days of fever. |
+Dengue NS1 Antigen (Rapid) | 300 | I | Quick card test for dengue in the first days of fever. | id=ns1;pop
+Desmoglein I Antibody | 3200 | A | Antibody test for pemphigus, a blistering skin disease. |
+Desmoglein III Antibody | 3200 | A | Antibody test for pemphigus, a blistering skin disease. |
+DHEA Sulphate (DHEAS) | 1045 | F | Adrenal hormone; checks PCOS, excess hair and adrenal function. |
+Dihydrotestosterone (DHT) | 3200 | F | Strong male hormone; used for hair loss and prostate questions. |
+Direct Coombs Test | 825 | H | Finds antibodies attached to red cells; used in anaemia and newborn jaundice. |
+Double Marker – First Trimester | 2200 | P | Screens the baby for Down syndrome risk at 11–14 weeks of pregnancy. |
+eGFR (Estimated Glomerular Filtration Rate) | 200 | K | Kidney filtering rate worked out from creatinine, age and sex. |
+Endometrium Biopsy – Medium (1–3 cm) | 1000 | B | Pathologist's report on a sample of the womb lining. | s=T;p=BIO
+Eosinophils – Absolute Count | 200 | H | Allergy-related white cells; raised in allergy, asthma and worms. |
+Erythropoietin | 2500 | H | Kidney hormone that makes red cells; used in anaemia work-up. |
+ESR (Erythrocyte Sedimentation Rate) | 200 | H | Simple marker of inflammation and infection in the body. | id=esr
+Estradiol | 605 | F | Main female hormone; checks periods, fertility and menopause. |
+Factor VIII Activity | 3850 | CL | Clotting factor test for haemophilia A. |
+Ferritin | 800 | V | Iron stores in the body; low in iron deficiency. | id=ferr
+Fibrinogen | 1250 | CL | Clotting protein; checks bleeding and clotting problems. |
+Fistula Biopsy – Medium (1–3 cm) | 1000 | B | Pathologist's report on fistula tissue. | s=T;p=BIO
+FNAC | 1150 | B | Needle sample from a lump, checked under the microscope. | s=T
+Folic Acid | 1045 | V | Vitamin B9; needed for red blood cells and in pregnancy. | id=fol
+Follicle Stimulating Hormone (FSH) | 495 | F | Hormone for egg and sperm production; checks fertility and menopause. |
+Free Beta HCG | 1100 | P | Pregnancy hormone used in first-trimester screening. |
+Free PSA | 935 | CA | Part of PSA that helps judge prostate cancer risk. |
+Free PSA / Total PSA Ratio | 1760 | CA | Helps tell prostate enlargement from cancer when PSA is borderline. |
+Free Testosterone | 1485 | F | Active male hormone; checks low testosterone and PCOS. |
+Free Thyroid Profile (FT3, FT4, TSH) | 1045 | T | Active (free) thyroid hormones with TSH. | id=fthy;n=3
+Free Thyroxine (FT4) | 300 | T | Active thyroid hormone T4. |
+Free Triiodothyronine (FT3) | 275 | T | Active thyroid hormone T3. |
+Fructosamine | 1125 | D | Average blood sugar over the last 2–3 weeks. |
+FSH, LH & Prolactin | 1500 | F | Three key fertility hormones in one test; used for periods and PCOS. |
+Fungal Culture | 605 | CU | Grows fungus from skin, nail, hair or other samples. | s=V
+Fungal Stain (KOH Mount) | 150 | CU | Quick microscope check for fungus in skin, nail or hair. | s=V
+GAD 65 Antibody by IFA (Paraneoplastic) | 6500 | A | Antibody test used for certain nerve disorders. |
+GAD Total Antibody | 6375 | D | Antibodies that point to type 1 (autoimmune) diabetes. |
+Gall Bladder – Large Biopsy (3–6 cm) | 1500 | B | Pathologist's report on a removed gall bladder. | s=T;p=BIO
+Gamma Glutamyl Transferase (GGT) | 242 | L | Liver enzyme; raised with alcohol use and bile-duct disease. | id=ggt
+Gall Bladder Specimen – Medium Biopsy (1–3 cm) | 1000 | B | Pathologist's report on a gall bladder tissue sample. | s=T;p=BIO
+GD Wellness Cardiac Risk Marker (7 Parameters) | 1210 | C | Panel of heart-risk markers in one test. | n=7;p=F12
+GeneXpert | 2750 | TB | Rapid molecular test for TB and rifampicin resistance. | s=SP
+Globulin | 320 | L | Blood proteins linked to immunity; part of the liver profile. |
+Glucose Challenge Test (2 h after 75 g Glucose) | 110 | D | Blood sugar 2 hours after a glucose drink; used in pregnancy. | p=GCT
+G6PD (Glucose-6-Phosphate Dehydrogenase), Whole Blood | 1045 | H | Finds G6PD deficiency, which can cause anaemia with some medicines. |
+Gram Stain | 330 | CU | Quick microscope check to see what kind of bacteria are present. | s=V
+H1N1 (Swine Flu) RNA by Real-Time PCR – Swab | 4600 | I | Detects swine flu virus from a nose/throat swab. | s=SW
+Haptoglobin, Serum | 1900 | H | Low when red cells break down in the blood (haemolysis). |
+HbA1c (Whole Blood) | 495 | D | Average blood sugar over the last 3 months; key test for diabetes. | id=hba1c;pop
+HbA1c (Whole Blood) with Graph | 525 | D | 3-month average blood sugar with a graph of the result. |
+HBsAg (Rapid Card Test) | 450 | HV | Quick screening test for hepatitis B infection. | id=hbsag
+HBV DNA Quantitative Viral Load | 8250 | HV | Amount of hepatitis B virus in blood; guides treatment. |
+HCV RNA PCR (Qualitative) | 9500 | HV | Confirms an active hepatitis C infection. |
+HCV RNA PCR (Quantitative) | 9500 | HV | Amount of hepatitis C virus in blood; guides treatment. |
+HCV Card Test | 935 | HV | Quick screening test for hepatitis C. |
+HCV Genotyping by Sequencing | 7370 | HV | Finds the hepatitis C type to choose treatment. |
+HDL Cholesterol | 180 | C | "Good" cholesterol that protects the heart. | p=F12
+Helicobacter Pylori IgA (ELISA) | 2500 | GI | Antibodies to H. pylori, a stomach-ulcer germ. |
+Helicobacter Pylori IgG (CLIA) | 2500 | GI | Antibodies to H. pylori, a stomach-ulcer germ. |
+Helicobacter Pylori IgM (ELISA) | 2440 | GI | Antibodies suggesting recent H. pylori infection. |
+Helicobacter Pylori Antigen – Stool | 1500 | GI | Stool test for active H. pylori infection. | s=S
+Haemoglobin | 180 | H | Oxygen-carrying protein in blood; low in anaemia. | id=hb
+Haemoglobinopathy Profile – HbF/HbS | 600 | H | Checks for thalassaemia and sickle-cell haemoglobin. |
+Haemoglobinopathy Profile – HbF/HbS (with Graph) | 600 | H | Thalassaemia and sickle-cell check with graph. |
+Hepatitis B Envelope Antigen (HBeAg) | 825 | HV | Shows how active and infectious a hepatitis B infection is. |
+Hepatitis B Surface Antigen (HBsAg), Quantitative | 495 | HV | Measures the level of hepatitis B surface antigen. |
+Herpes Simplex Virus (HSV I & II) IgG | 350 | I | Shows past herpes (cold sore or genital) infection. |
+Herpes Simplex Virus I (HSV-1) IgG | 385 | I | Shows past HSV-1 (cold sore) infection. |
+Herpes Simplex Virus I (HSV-1) IgM | 385 | I | Suggests a recent HSV-1 infection. |
+Herpes Simplex Virus II (HSV-2) IgG | 385 | I | Shows past HSV-2 (genital herpes) infection. |
+Herpes Simplex Virus II (HSV-2) IgM | 385 | I | Suggests a recent HSV-2 infection. |
+High Sensitivity CRP (hs-CRP) | 750 | C | Low-grade inflammation marker used to judge heart risk. | id=hscrp
+HIV I & II | 300 | HV | Screening test for HIV infection. Confidential. | id=hiv
+HIV Western Blot | 2640 | HV | Confirmatory test for HIV. Confidential. |
+HIV (Rapid Card Test) | 475 | HV | Quick screening test for HIV. Confidential. |
+HIV p24 Antigen | 650 | HV | Detects HIV earlier than antibody tests. Confidential. |
+HIV RNA by RT-PCR (Qualitative) | 4125 | HV | Detects HIV genetic material; used for early or unclear cases. |
+HLA-B27 (PCR) | 3975 | A | Gene test linked to ankylosing spondylitis (back stiffness). |
+HLA-B27 | 1100 | A | Marker linked to ankylosing spondylitis and related joint disease. |
+Homocysteine | 1155 | C | High levels raise the risk of heart disease and stroke. | id=homo;p=F8
+Human Growth Hormone (HGH) | 660 | F | Checks growth hormone for growth problems in children and adults. | p=F8
+Immature Platelet Fraction (IPF) | 750 | H | Young platelets; shows whether low platelets are being replaced (e.g. dengue). |
+Immunofixation (Quantitative) | 9700 | CA | Identifies abnormal proteins in myeloma and related disorders. |
+Immunoglobulin M (IgM) | 625 | AL | Antibody level; checks immune health. |
+Immunoglobulin A (IgA) | 950 | AL | Antibody level; low IgA is common and matters for coeliac testing. |
+Immunoglobulin G (IgG) | 1100 | AL | Main antibody level in blood; checks immune health. |
+Indirect Coombs Test | 825 | P | Finds antibodies against red cells; important for Rh-negative mothers. |
+Influenza Panel by RT-PCR | 5500 | I | Detects influenza A and B viruses from a swab. | s=SW
+Inhibin A | 1375 | P | Marker used in second-trimester (quadruple) pregnancy screening. |
+Insulin-like Growth Factor 1 (IGF-1) | 3850 | F | Reflects growth hormone activity; used for growth disorders. |
+Insulin Fasting | 770 | D | Fasting insulin; helps assess insulin resistance and PCOS. | id=insf;p=F8
+Insulin PP | 770 | D | Insulin 2 hours after a meal. | p=PP
+Interleukin 6 (IL-6) | 3100 | I | Inflammation marker used in severe infections. |
+Ionised Calcium | 790 | V | Active form of calcium in blood. |
+Iron | 420 | V | Iron in blood; checks for iron deficiency or overload. | p=F8
+Iron Studies (Iron, TIBC, Transferrin Saturation) | 660 | V | Full picture of iron levels for anaemia work-up. | p=F8;n=3
+Karyotyping – Blood | 5000 | G | Chromosome study for genetic conditions. |
+Karyotyping – Blood (Husband) | 4400 | G | Chromosome study of the husband in repeated miscarriage or infertility. |
+Karyotyping – Blood (Wife) | 4400 | G | Chromosome study of the wife in repeated miscarriage or infertility. |
+Urine Ketones (Automated Urine Chemistry & Microscopy) | 300 | U | Ketones in urine; checked in diabetes, fasting and vomiting. | s=U
+Kidney Profile | 320 | K | Urea, creatinine and other markers to check kidney health. | id=kft;pop
+Lactate | 1100 | I | Raised in severe infection, shock or lack of oxygen. |
+Lactate Dehydrogenase (LDH), Serum | 363 | H | Enzyme raised in tissue damage, haemolysis and some cancers. |
+LDL Cholesterol – Direct | 300 | C | "Bad" cholesterol measured directly. | p=F12
+LE Cell Test | 605 | A | Older test for lupus. |
+Lead (Blood) | 1870 | DR | Checks lead poisoning. |
+Leptospira IgG | 1250 | I | Antibodies to leptospirosis, a fever spread by rat urine in floods. |
+Leptospira IgG & IgM Rapid | 800 | I | Rapid test for leptospirosis (monsoon fever). |
+Leptospira IgM | 1100 | I | Detects a recent leptospirosis infection. |
+Leptospira IgM Rapid | 650 | I | Rapid test for recent leptospirosis. |
+Liver Function Test (LFT) | 1045 | L | Bilirubin, liver enzymes and proteins to check liver health. | id=lft;pop
+LH / FSH Ratio | 950 | F | Hormone ratio often raised in PCOS. |
+Lipase | 620 | GI | Pancreatic enzyme; the key test for pancreatitis. |
+Lipid Profile | 715 | C | Cholesterol, HDL, LDL and triglycerides to check heart risk. | id=lipid;pop;p=F12
+Lipoprotein (a) [Lp(a)] | 1045 | C | Inherited heart-risk marker not lowered by diet. |
+Lithium | 495 | DR | Medicine level for people taking lithium. | p=DR
+LKM-1 Antibodies (Liver Kidney Microsomes) | 2420 | A | Marker for autoimmune hepatitis type 2. |
+Lupus Anticoagulant | 2650 | CL | Antibody linked to clots and pregnancy loss. |
+Luteinizing Hormone (LH) | 495 | F | Hormone that triggers ovulation; checks fertility and PCOS. |
+Lymph Node Biopsy – Medium (1–3 cm) | 1000 | B | Pathologist's report on a lymph node sample. | s=T;p=BIO
+Magnesium | 440 | V | Mineral needed for muscles, nerves and heart rhythm. |
+Malarial Antigen Detection | 700 | I | Rapid test for malaria (P. vivax and P. falciparum). | id=mal
+Mass – Medium Biopsy (1–3 cm) | 1000 | B | Pathologist's report on a tissue mass (1–3 cm). | s=T;p=BIO
+Max Kidney Profile | 900 | K | Extended kidney check with electrolytes and more markers. |
+Microalbumin | 575 | K | Small protein leak in urine; earliest sign of kidney damage in diabetes. | s=U
+Microalbumin 24 Hours | 600 | K | Small protein leak measured over 24 hours. | s=U24;p=U24
+Microalbumin Creatinine Ratio – Spot Sample | 797 | K | Protein leak in a single urine sample, adjusted for creatinine. | s=U
+Microalbumin Creatinine Ratio – 24 Hours Urine | 800 | K | Protein leak over 24 hours, adjusted for creatinine. | s=U24;p=U24
+Microalbumin Creatinine Ratio – Spot Urine | 800 | K | Protein leak in a single urine sample, adjusted for creatinine. | s=U
+Microfilaria Antibody | 1210 | I | Antibodies to filaria worms (elephantiasis). |
+MPO-ANCA (P-ANCA) | 1320 | A | Antibody test for vasculitis (blood-vessel inflammation). |
+Mumps Virus IgG Antibody | 1800 | I | Shows immunity to mumps. |
+Mycoplasma Pneumoniae IgM | 2850 | I | Detects a recent "walking pneumonia" infection. |
+Neonatal Haemoglobinopathy Profile | 600 | H | Newborn check for thalassaemia and sickle-cell disease. |
+Non-invasive Prenatal Screening (NIPS/NIPT) | 15000 | P | Mother's blood test that screens the baby for Down syndrome and others. |
+NT-proBNP | 3450 | C | Marker of heart failure. |
+Ovarian Cyst – Large Biopsy (3–6 cm) | 1500 | B | Pathologist's report on a removed ovarian cyst. | s=T;p=BIO
+Pancreatic Profile (2 Parameters) | 1000 | GI | Amylase and lipase to check the pancreas. | n=2
+PAP Smear – Conventional | 825 | B | Cervical screening for early changes that can lead to cancer. | s=CX
+PAP Smear – Liquid Based Cytology | 1410 | B | More accurate liquid-based cervical screening. | s=CX
+PAPP-A (Pregnancy Associated Plasma Protein A) | 950 | P | Marker used in first-trimester pregnancy screening. |
+PBS for Schistocytes | 275 | H | Smear checked for broken red cells (clotting disorders). |
+Peripheral Blood Smear (PBS) | 300 | H | Pathologist looks at blood cells under the microscope. | id=ps
+Phadiatop | 1450 | AL | Screens for allergy to common inhaled allergens (dust, pollen, pets). |
+Phenytoin | 935 | DR | Medicine level for people taking phenytoin for fits. | p=DR
+Peripheral Blood Smear | 400 | H | Pathologist looks at blood cells under the microscope. |
+Phosphorus | 200 | V | Mineral for bones and energy; checked with calcium. |
+Platelet Count | 180 | H | Counts platelets; important in dengue and bleeding problems. | id=plt
+Potassium | 220 | K | Electrolyte that keeps the heart and muscles working. |
+PR3-ANCA (C-ANCA) | 1210 | A | Antibody test for vasculitis (blood-vessel inflammation). |
+Procalcitonin | 3025 | I | Tells bacterial infection from viral; used in serious infections. |
+Progesterone | 605 | F | Hormone that confirms ovulation and supports pregnancy. |
+Prolactin | 605 | F | Hormone behind irregular periods, infertility and breast discharge. | p=AM
+Prostate Specific Antigen (PSA) Total | 770 | CA | Screens for prostate enlargement and cancer in men over 50. | id=psa
+Protein C Activity | 5350 | CL | Natural anti-clotting protein; low levels cause clots. |
+Protein Creatinine Ratio (PCR) – Spot Sample | 950 | K | Protein in a single urine sample, adjusted for creatinine. | s=U
+Protein Creatinine Ratio (Spot) | 605 | K | Protein in a single urine sample, adjusted for creatinine. | s=U
+Protein Electrophoresis | 660 | CA | Separates blood proteins; used to look for myeloma. |
+Protein S Activity | 4950 | CL | Natural anti-clotting protein; low levels cause clots. |
+Prothrombin Time (PT with INR) | 450 | CL | Clotting time; used to adjust blood thinners like warfarin. | id=ptinr
+PTH Intact (Parathyroid Hormone) | 1450 | V | Hormone that controls calcium; checks parathyroid and bone health. |
+Pus Routine Microscopy | 400 | CU | Microscope check of pus for cells and germs. | s=PUS
+Quadruple Marker – Second Trimester | 3025 | P | Screens the baby for Down syndrome risk at 15–20 weeks. |
+QuantiFERON-TB Gold (IGRA) | 2400 | TB | Blood test for TB infection, including latent (silent) TB. |
+Rectal Biopsy – Small (<1 cm) | 800 | B | Pathologist's report on a small rectal tissue sample. | s=T;p=BIO
+Reducing Substances – Stool | 375 | U | Checks stool for undigested sugars (e.g. lactose intolerance). | s=S
+Reticulocyte Count | 550 | H | Young red cells; shows how well the bone marrow is working. | id=retic
+Rh Antibody Titre | 1175 | P | Antibody level in Rh-negative mothers during pregnancy. |
+Rheumatoid Factor (RF) | 495 | A | Antibody often raised in rheumatoid arthritis. | id=ra
+Rubella IgG | 660 | P | Shows immunity to German measles; part of pregnancy screening. |
+Rubella IgM | 660 | P | Detects a recent German measles infection. |
+SARS-CoV-2 RT-PCR | 800 | I | Covid-19 test from a nose/throat swab. | s=SW
+SARS-CoV-2 Spike Protein IgG Antibodies | 1150 | I | Antibody response to Covid vaccine or infection. |
+Scrub Typhus IgM by EIA – Serum | 1150 | I | Detects scrub typhus, a fever spread by mite bites. |
+Serum Zinc (By Photometry) | 880 | V | Zinc level; important for immunity, skin and healing. |
+Serum Bilirubin – Total & Direct | 275 | L | Checks for jaundice and its cause. | id=bil
+Serum Copper (By Photometry) | 300 | V | Copper level; used in Wilson's disease and nutrition. |
+Serum Creatinine | 180 | K | Main marker of kidney function. | id=creat
+Serum Electrolyte Profile | 520 | K | Sodium, potassium and chloride balance. | id=elec;n=3
+Serum Insulin PP (after 75 g Glucose) | 770 | D | Insulin 2 hours after a glucose drink. | p=GCT
+Sex Hormone Binding Globulin (SHBG) | 660 | F | Protein that carries sex hormones; helps read testosterone results. |
+Sickling Test | 350 | H | Quick screening test for sickle-cell disease. |
+Smear for MF (Microfilaria) | 400 | I | Blood smear for filaria worms; best taken at night. |
+Smear for MP (Malarial Parasite) | 275 | I | Blood smear looked at for malaria parasites. |
+Sodium | 275 | K | Main salt in blood; affects fluid balance and the brain. |
+Spot Urinary Creatinine | 200 | K | Creatinine in a single urine sample. | s=U
+Spot Urinary Protein | 425 | K | Protein in a single urine sample. | s=U
+Sputum Routine | 450 | CU | Sputum checked under the microscope for cells and germs. | s=SP
+Kidney Stone Analysis (Renal Calculus) | 1500 | K | Finds what a kidney stone is made of, to help prevent new ones. | s=ST
+Stool for Occult Blood | 300 | U | Finds hidden blood in stool; screens for bleeding in the gut. | s=S
+Stool Routine | 220 | U | Checks stool for infection, worms, blood and digestion problems. | s=S
+Blood Sugar Fasting (FBS) | 70 | D | Blood sugar after an overnight fast; screens for diabetes. | id=fbs;pop;p=F8
+Blood Sugar Post Prandial (PPBS) | 70 | D | Blood sugar 2 hours after a meal. | id=ppbs;p=PP
+Blood Sugar Random (RBS) | 70 | D | Blood sugar at any time of the day. | id=rbs
+Syphilis TP | 1400 | I | Specific antibody test for syphilis. |
+Testosterone | 605 | F | Male hormone; checks low testosterone in men and PCOS in women. | p=AM
+Thyroglobulin – Cancer Marker | 1450 | CA | Used to follow thyroid cancer after treatment. |
+Thyroid Auto-antibodies (Anti-TG & Anti-TPO) | 2420 | T | Two thyroid antibodies for autoimmune thyroid disease. | n=2
+Thyroid Profile – Total T3, T4, TSH (TFT) | 495 | T | Complete check of thyroid function. | id=thy;pop;n=3
+Thyroid Profile (5 Parameters) | 3500 | T | Extended thyroid check with five markers. | n=5
+Tissue Transglutaminase IgA (tTG) | 1210 | GI | Main blood test for coeliac (gluten) disease. |
+Tissue Transglutaminase IgG (tTG) | 1830 | GI | Coeliac test for people with low IgA. |
+Total Cholesterol | 180 | C | Total cholesterol in blood. | p=F12
+Total IgE | 825 | AL | Overall allergy antibody level. |
+Total Iron Binding Capacity (TIBC) | 440 | V | How much iron your blood can carry; part of iron studies. |
+Total Leucocyte Count | 110 | H | White blood cell count; raised in infection. |
+Total Protein | 200 | L | All proteins in blood; part of the liver profile. |
+Total Protein, Albumin, Globulin, A/G Ratio | 400 | L | Blood proteins for liver, kidney and nutrition. | n=4
+Total Thyroxine (T4) | 198 | T | Total T4 thyroid hormone. |
+Total Triiodothyronine (T3) | 198 | T | Total T3 thyroid hormone. |
+Toxoplasma Gondii IgM | 660 | P | Detects a recent toxoplasma infection; part of pregnancy (TORCH) screening. |
+Toxoplasma Gondii IgG | 660 | P | Shows past toxoplasma infection. |
+Treponema Pallidum Haemagglutination (TPHA) | 770 | I | Confirms syphilis. |
+Triglycerides | 285 | C | Blood fat linked to diet, diabetes and heart risk. | p=F12
+Triple Marker – Second Trimester | 2750 | P | Screens the baby for Down syndrome risk at 15–20 weeks. |
+Troponin T | 1800 | C | Heart-muscle marker; confirms a heart attack. |
+TSH Receptor Antibody (IgG) | 4510 | T | Confirms Graves' disease (overactive thyroid). |
+TSH (Thyroid Stimulating Hormone) | 275 | T | First test to screen for thyroid problems. | id=tsh;pop
+TSH Ultra Sensitive | 440 | T | High-sensitivity TSH for fine thyroid monitoring. |
+Typhidot IgG | 605 | I | Antibody test for typhoid. |
+Typhidot IgG & IgM | 880 | I | Typhoid antibody test (recent and past). |
+Typhidot IgM | 605 | I | Detects a recent typhoid infection. |
+Urea | 165 | K | Waste product cleared by the kidneys. | id=urea
+Uric Acid | 220 | K | High levels cause gout and kidney stones. | id=uric;pop
+Urinary Copper 24 Hours | 1650 | V | Copper passed in urine; used for Wilson's disease. | s=U24;p=U24
+Urinary Electrolytes (Spot) | 1155 | K | Sodium, potassium and chloride in a urine sample. | s=U
+Urinary Sodium (Spot) | 400 | K | Sodium in a single urine sample. | s=U
+Urinary Urea (Spot) | 250 | K | Urea in a single urine sample. | s=U
+Urine Bence Jones Protein (BJP) | 1350 | CA | Urine test for myeloma. | s=U;p=MU
+Urine Liquid Based Cytology | 1500 | B | Urine checked for abnormal or cancer cells. | s=U
+Urine Culture & Sensitivity | 950 | CU | Finds the germ causing a urine infection and the right antibiotic. | s=U;p=MU
+Urine Routine (Complete) | 300 | U | Checks urine for infection, sugar, protein and blood. | id=ure;s=U;p=MU
+Urine Osmolality | 990 | K | Concentration of urine; checks fluid balance. | s=U
+Urine Pregnancy Test | 220 | P | Quick urine test to confirm pregnancy. | s=U;p=MU
+Urine Sugar (Fasting) | 70 | D | Sugar in urine after fasting. | s=U;p=F8
+Urine Sugar (PP) | 70 | D | Sugar in urine 2 hours after a meal. | s=U;p=PP
+Urine Sugar (Random) | 70 | D | Sugar in a urine sample at any time. | s=U
+Uterus + Cervix + Both Fallopian Tubes + Both Ovaries Biopsy – XL | 1700 | B | Pathologist's report after hysterectomy with tubes and ovaries. | s=T;p=BIO
+Uterus Biopsy – XL | 1700 | B | Pathologist's report on a removed uterus. | s=T;p=BIO
+Uterus + Cervix Biopsy – XL | 1700 | B | Pathologist's report on a removed uterus with cervix. | s=T;p=BIO
+Uterus + Cervix – Large Biopsy (3–6 cm) | 1500 | B | Pathologist's report on uterus and cervix tissue (3–6 cm). | s=T;p=BIO
+Uterus Mass – Large Biopsy (3–6 cm) | 1500 | B | Pathologist's report on a uterine mass (e.g. fibroid). | s=T;p=BIO
+Valproic Acid | 770 | DR | Medicine level for people taking valproate. | p=DR
+Varicella Zoster IgG | 1540 | I | Shows immunity to chickenpox. |
+Varicella Zoster IgM | 950 | I | Detects a recent chickenpox or shingles infection. |
+VDRL (RPR) | 220 | I | Screening test for syphilis. | id=vdrl
+Vitamin B12 | 990 | V | Low B12 causes tiredness, tingling and anaemia. | id=b12;pop
+Vitamin B12 – Active | 1800 | V | The usable form of B12; more accurate for borderline results. |
+Vitamin B6 | 3300 | V | Vitamin for nerves and red blood cells. |
+Vitamin D 1,25-Dihydroxy | 3910 | V | Active vitamin D; for kidney and calcium disorders. |
+Vitamin D3 | 1150 | V | Vitamin D3 level. |
+Weil-Felix | 1100 | I | Older test for typhus fevers. |
+Widal Slide Test (4 Hrs) | 330 | I | Classic blood test for typhoid fever. | id=widal;pop
+Zinc (Blood) | 880 | V | Zinc level; important for immunity and healing. |
+
+[packages]
+# name | price | tag | short description | options (p=preparation code, s=sample code; default: fasting checkup)
+Arthritis Basic Screening | 1199 | Joints | Basic blood tests for joint pain and arthritis. | p=;s=B
+Basic Health Checkup | 799 | Everyone | Essential yearly checkup at an entry price. | pop
+Comprehensive Full Body Checkup with Vitamin D | 1549 | Everyone | Complete full body checkup, including vitamin D. | id=pkg-full;pop
+Covid Well | 2599 | Recovery | Checkup for recovery after Covid-19. |
+Fever Plus Profile | 1760 | Fever | Extended fever panel for fever that won't go away. | p=;s=B
+Fever Profile | 880 | Fever | First tests for fever lasting more than 2 days. | id=pkg-fever;p=;s=B;pop
+Freedom A – 2022 | 2500 | Everyone | Independence Day health package. |
+Freedom B – 2022 | 3000 | Everyone | Independence Day health package (extended). |
+GD Advance Men Package | 2200 | Men | Advanced health checkup designed for men. |
+GD Comprehensive Monsoon Package | 1900 | Monsoon | Comprehensive checkup for monsoon fevers and infections. | p=;s=B
+GD Diabetic Pro | 3060 | Diabetes | Detailed checkup for people with diabetes. |
+GD Good Life Health Package Basic | 1499 | Everyone | Basic all-round health package. |
+GD LIFE – A1 | 1400 | Everyone | Health checkup package. |
+GD LIFE – A2 | 1600 | Everyone | Health checkup package. |
+GD LIFE – A3 | 1200 | Everyone | Health checkup package. |
+GD LIFE – A4 | 2500 | Everyone | Health checkup package. |
+GD LIFE – A5 | 1800 | Everyone | Health checkup package. |
+GD LIFE – A6 | 1800 | Everyone | Health checkup package. |
+GD LIFE – A7 Male Advance | 2500 | Men | Advanced health checkup for men. |
+GD LIFE – A8 Women Advance | 2800 | Women | Advanced health checkup for women. |
+GD LIFE – A8 Women Basic | 2200 | Women | Basic health checkup for women. |
+GD Life (A1.3) | 1800 | Everyone | Health checkup package. |
+GD Wellness 15.2 | 1600 | Everyone | Wellness checkup package. |
+GD Wellness 15.3 | 2000 | Everyone | Wellness checkup package (extended). |
+Master Full Body Checkup (Female) | 2500 | Women | Most complete full body checkup for women. |
+Master Full Body Checkup (Male) | 1999 | Men | Most complete full body checkup for men. |
+Monsoon Essential Panel | 1350 | Monsoon | Essential tests for monsoon fevers and infections. | p=;s=B
+Monsoon Wellness Package – 2022 | 1800 | Monsoon | Wellness checkup for the monsoon season. |
+Republic A | 2500 | Everyone | Republic Day health package. |
+Republic B | 1950 | Everyone | Republic Day health package. |

@@ -1,7 +1,7 @@
 import { html, render, debounce, emptyState } from '../ui.js';
 import { icon } from '../icons.js';
 import { store, itemById } from '../store.js';
-import { itemCard } from '../components.js';
+import { itemCard, sortCategories } from '../components.js';
 import { priceOf } from '../pricing.js';
 import { searchItems } from '../search.js';
 import { setTitle } from '../nav.js';
@@ -17,7 +17,7 @@ export default function testsPage(root, { query }) {
     sort: query.get('sort') || 'relevance',
   };
   const all = store.items;
-  const cats = [...new Set(all.filter((i) => i.type === 'test').map((i) => i.category))];
+  const cats = sortCategories(new Set(all.filter((i) => i.type === 'test').map((i) => i.category)));
 
   render(root, html`
     <div class="container">

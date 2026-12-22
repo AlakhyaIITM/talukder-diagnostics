@@ -12,7 +12,7 @@ No online payment: customers pay at the visit. Everything runs on free tiers (Gi
 ## Features
 | Customers | Admin |
 |-----------|-------|
-| Search ~70 tests in 14 categories | Dashboard: today's bookings, pending work, revenue |
+| Search the lab's ~400 tests in 22 categories, each with a short description | Dashboard: today's bookings, pending work, revenue |
 | Health packages showing the savings | Add, edit or hide tests and packages; bulk price change |
 | Automatic offers and coupon codes | Offers (%, flat, by item) and coupons (min order, cap, expiry) |
 | Phone + password login | Bookings: status flow, call/WhatsApp, report upload |
@@ -45,6 +45,15 @@ Demo logins are shown in the yellow banner.
 | `npm run test:local-ui` | Customer and admin flows in a real browser against the local Supabase |
 
 GitHub Actions runs all of these on every push ([tests.yml](.github/workflows/tests.yml)).
+
+## The test catalogue
+The real price list (INR) lives in [tools/catalog-source.txt](tools/catalog-source.txt), one line per test with a short description. It is only the **starting** data: once the site is live, the lab changes prices and adds tests in the admin panel.
+
+To change the starting data, edit that file, then run:
+```bash
+node tools/build-catalog.mjs   # writes js/catalog.js
+npm run seed:sql               # writes supabase/seed.sql
+```
 
 ## Using the admin panel
 See [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md): the lab's daily workflow, bookings, prices, offers, customers and settings.

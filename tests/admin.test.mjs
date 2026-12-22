@@ -144,7 +144,7 @@ await test('catalogue: add a test and a package, delete rules, bulk % change', a
   await A.click('[data-new="test"]'); await A.waitForSelector('#item-form');
   await A.click('#item-form [type=submit]');
   assert.match(await A.textContent('#item-form .form-error'), /name/);
-  await A.fill('#it-name', 'dengue ns1 antigen'); await A.fill('#it-price', '600'); await A.fill('#it-cat', 'Infections & Fever');
+  await A.fill('#it-name', 'lipid profile'); await A.fill('#it-price', '600'); await A.fill('#it-cat', 'Infections & Fever');
   await A.click('#item-form [type=submit]');
   assert.match(await A.textContent('#item-form .form-error'), /already exists/, 'duplicate names are refused');
   await A.fill('#it-name', 'Scrub Typhus IgM'); await A.fill('#it-price', '600'); await A.fill('#it-mrp', '900'); await A.fill('#it-cat', 'Infections & Fever');

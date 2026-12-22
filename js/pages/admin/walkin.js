@@ -72,7 +72,7 @@ export default async function walkin(root, { query }) {
 
   const drawItems = () => {
     render($('#wk-items', root), st.items.length ? st.items.map((it) => html`<li>
-      <span><b>${it.name}</b><span class="sub">${it.type === 'package' ? `Package · ${(it.includes || []).length} tests` : it.category}</span></span>
+      <span><b>${it.name}</b><span class="sub">${it.description || (it.type === 'package' ? 'Package' : it.category)}</span></span>
       <span class="num">${money(priceOf(it, store.offers).final)}</span>
       <button type="button" class="icon-btn" data-drop="${it.id}" aria-label="Remove ${it.name}">${icon('x')}</button></li>`)
       : html`<li class="muted small picked-empty">No tests added yet.</li>`);
@@ -86,7 +86,7 @@ export default async function walkin(root, { query }) {
   const drawResults = (q) => {
     const res = q ? searchItems(store.items, q, itemById).filter((it) => !st.items.some((x) => x.id === it.id)).slice(0, 8) : [];
     render($('#wk-results', root), res.map((it) => html`<li><button type="button" data-add="${it.id}">
-      <span><b>${it.name}</b><span class="sub">${it.type === 'package' ? 'Package' : it.category}</span></span>
+      <span><b>${it.name}</b><span class="sub">${it.description || (it.type === 'package' ? 'Package' : it.category)}</span></span>
       <span class="num">${money(priceOf(it, store.offers).final)}</span>${icon('plus')}</button></li>`));
   };
   const lookup = () => {

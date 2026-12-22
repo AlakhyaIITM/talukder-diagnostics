@@ -50,7 +50,7 @@ try {
   await Promise.race([hash('booked/'), p.waitForSelector('#co-error:not([hidden])').then(async () => { throw new Error(await p.textContent('#co-error')); })]);
   await p.waitForSelector('.booking-no');
   const total = (await p.textContent('.booked-facts')).match(/₹[\d,]+/)[0];
-  if (total !== '₹425') throw new Error(`server price ${total}, expected ₹425 (₹500 − 15%)`);
+  if (total !== '₹608') throw new Error(`server price ${total}, expected ₹608 (Lipid Profile ₹715 − 15%, rounded)`);
   step(`checkout → ${await p.textContent('.booking-no')} at ${total} (priced by the server), prescription uploaded`);
 
   // dashboard, detail, cancel

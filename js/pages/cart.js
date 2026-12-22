@@ -46,9 +46,10 @@ export default async function cartPage(app) {
               return html`<li class="cart-line">
                 <div class="cart-line-main">
                   <a href="${itemUrl(it)}" class="cart-line-name">${it.name}</a>
+                  ${it.description ? html`<p class="item-desc">${it.description}</p>` : ''}
                   <div class="item-meta">
-                    <span>${it.type === 'package' ? `${(it.includes || []).length} tests` : it.sample_type}</span>
-                    <span>${icon('clock')} ${it.report_time}</span>
+                    <span>${it.type === 'package' ? ((it.includes || []).length ? `${it.includes.length} tests` : 'Health package') : it.sample_type}</span>
+                    ${it.report_time ? html`<span>${icon('clock')} ${it.report_time}</span>` : ''}
                     ${needsFasting(it) ? html`<span class="warn-text">${icon('drop')} Fasting</span>` : ''}
                   </div>
                   ${p.offer ? html`<div class="offer-note">${icon('tag')} ${p.offer.title}</div>` : ''}

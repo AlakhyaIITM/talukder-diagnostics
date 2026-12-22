@@ -47,7 +47,7 @@ export default async function catalogPage(root, { query }) {
     render($('#ct-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table catalog-table">
       <thead><tr><th>Name</th><th class="num">Price (₹)</th><th class="num">MRP (₹)</th><th>Popular</th><th>Visible</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${list.map((it) => html`<tr class="${it.active ? '' : 'is-hidden'}" data-row="${it.id}">
-        <td data-label="Name"><b>${it.name}</b><span class="sub">${it.type === 'package' ? `Package · ${(it.includes || []).length} tests` : `${it.code || ''} · ${it.category}`}${it.active ? '' : ' · Hidden'}</span></td>
+        <td data-label="Name"><b>${it.name}</b><span class="sub">${it.type === 'package' ? `Package${(it.includes || []).length ? ` · ${it.includes.length} tests` : ''}` : [it.code, it.category].filter(Boolean).join(' · ')}${it.active ? '' : ' · Hidden'}</span>${it.description ? html`<span class="sub desc">${it.description}</span>` : ''}</td>
         <td data-label="Price" class="num"><input class="input price-input" type="number" inputmode="numeric" min="0" step="1" value="${Number(it.price)}" data-field="price" data-id="${it.id}" aria-label="Price of ${it.name}"></td>
         <td data-label="MRP" class="num"><input class="input price-input" type="number" inputmode="numeric" min="0" step="1" value="${it.mrp ?? ''}" data-field="mrp" data-id="${it.id}" aria-label="MRP of ${it.name}"></td>
         <td data-label="Popular"><label class="switch"><input type="checkbox" data-field="popular" data-id="${it.id}" ${it.popular ? 'checked' : ''} aria-label="Popular: ${it.name}"><span></span></label></td>
@@ -163,7 +163,6 @@ export default async function catalogPage(root, { query }) {
       if (!isPkg && !d.category) return bad('Please choose a category.', 'category');
       const twin = items.find((x) => x.id !== it.id && x.name.trim().toLowerCase() === d.name.trim().toLowerCase());
       if (twin) return bad(`“${twin.name}” already exists${twin.active ? '' : ' (hidden)'}. Edit that one instead.`, 'name');
-      if (isPkg && (d.includes || []).length < 2) return bad('A package needs at least 2 tests.', null);
       const row = {
         ...it, name: d.name, price: Math.round(d.price), mrp: d.mrp === null ? null : Math.round(d.mrp), code: (d.code || '').toUpperCase() || null,
         sample_type: d.sample_type, report_time: d.report_time, preparation: d.preparation, description: d.description,

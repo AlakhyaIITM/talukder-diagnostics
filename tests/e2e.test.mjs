@@ -79,9 +79,9 @@ await test('hero search goes to tests page with results', async () => {
 await test('tests page: live search, category & type filters, sort, empty state', async () => {
   await go(desktop, '#/tests');
   const total = (await desktop.$$('#results .item-card')).length;
-  assert.ok(total >= 80, `only ${total}`);
+  assert.ok(total >= 400, `only ${total}`);
   await desktop.fill('#q', 'thyroid');
-  await desktop.waitForFunction(() => document.querySelectorAll('#results .item-card').length < 20);
+  await desktop.waitForFunction(() => document.querySelectorAll('#results .item-card').length < 40);
   assert.match(await desktop.textContent('#results .item-card h3'), /thyroid/i);
   await desktop.fill('#q', '');
   await desktop.click('#cats [data-cat="Liver"]');
@@ -89,7 +89,7 @@ await test('tests page: live search, category & type filters, sort, empty state'
   assert.match(desktop.url(), /cat=Liver/);
   await desktop.click('#cats [data-cat=""]');
   await desktop.click('#types [data-type="package"]');
-  await desktop.waitForFunction(() => document.querySelectorAll('#results .item-card').length === 10);
+  await desktop.waitForFunction(() => document.querySelectorAll('#results .item-card').length === 30);
   await desktop.selectOption('#sort', 'low');
   const prices = await desktop.$$eval('#results .price-now', (els) => els.map((e) => Number(e.textContent.replace(/[^\d.]/g, ''))));
   assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
@@ -117,19 +117,28 @@ await test('test detail page: facts, fasting notice, packages containing it, add
   await go(desktop, '#/test/lipid');
   assert.match(await desktop.textContent('h1'), /Lipid Profile/);
   assert.ok(await desktop.isVisible('.notice-warn'), 'fasting notice missing');
-  assert.ok((await desktop.$$('.included-list li')).length >= 1, 'no packages listed');
+  assert.match(await desktop.textContent('.detail-grid'), /Cholesterol, HDL, LDL and triglycerides/, 'description under the name');
+  assert.match(await desktop.textContent('.facts'), /Fasting 10–12 hours/);
+  assert.ok(!/Report in/.test(await desktop.textContent('.facts')), 'report time is hidden until the lab sets it');
   await desktop.click('aside [data-cart-id="lipid"]');
   await desktop.waitForSelector('aside [data-cart-id="lipid"].btn-added');
   await shot(desktop, 'test-detail');
 });
-await test('package detail: included tests + savings, links work', async () => {
+await test('package detail: no test list yet -> ask on WhatsApp; with a list -> included tests + savings', async () => {
   await go(desktop, '#/test/pkg-full');
-  assert.equal((await desktop.$$('.included-list li')).length, 12);
+  assert.equal((await desktop.$$('.included-list li')).length, 0);
+  assert.match(await desktop.textContent('.detail-grid'), /full list of tests/);
+  assert.match(decodeURIComponent(await desktop.getAttribute('.detail-grid .notice a[href*="wa.me"]', 'href')), /Comprehensive Full Body Checkup/);
+  // once the lab lists the tests, the page shows them and the saving
+  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'lft', 'kft', 'thy', 'vitd', 'b12', 'hba1c']; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+  await desktop.reload(); await desktop.waitForSelector('.included-list li');
+  assert.equal((await desktop.$$('.included-list li')).length, 8);
   assert.match(await desktop.textContent('.notice-ok'), /you save/i);
   await desktop.click('.included-list li a >> nth=0');
   await desktop.waitForURL(/#\/test\/cbc/);
   // the old page's h1 is still there until the new one renders
   await desktop.waitForFunction(() => /Complete Blood Count/.test(document.querySelector('h1')?.textContent || ''), null, { polling: 100, timeout: 10000 });
+  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.items.find((i) => i.id === 'pkg-full').includes = []; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
   await go(mobile, '#/test/pkg-full');
   await shot(mobile, 'package-mobile');
 });
@@ -141,9 +150,9 @@ await test('unknown test & unknown page show friendly messages', async () => {
 });
 await test('packages page filters by audience', async () => {
   await go(desktop, '#/packages');
-  assert.equal((await desktop.$$('.pkg-card')).length, 10);
+  assert.equal((await desktop.$$('.pkg-card')).length, 30);
   await desktop.click('#tags [data-tag="Women"]');
-  await desktop.waitForFunction(() => document.querySelectorAll('.pkg-card').length === 2);
+  await desktop.waitForFunction(() => document.querySelectorAll('.pkg-card').length === 3);
   await shot(desktop, 'packages');
 });
 await test('offers page lists auto offers + public coupons only; copy code', async () => {
@@ -235,8 +244,10 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));
   const nav = async (hash) => { const b = await p.evaluate(() => document.body?.dataset.nav || '').catch(() => ''); await p.goto(BASE + hash); await p.waitForFunction((x) => document.body.dataset.nav && document.body.dataset.nav !== x, b); };
 
-  // cart: a package plus a test it already includes
-  await nav('#/test/pkg-full'); await p.click('.mobile-buy [data-cart-id="pkg-full"]');
+  // cart: a package plus a test it already includes (the lab adds a package's tests in the admin panel)
+  await nav('#/test/pkg-full');
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'fbs']; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+  await p.reload(); await p.waitForSelector('.mobile-buy [data-cart-id="pkg-full"]'); await p.click('.mobile-buy [data-cart-id="pkg-full"]');
   await nav('#/test/cbc'); await p.click('.mobile-buy [data-cart-id="cbc"]');
   await nav('#/cart');
   assert.match(await p.textContent('.notice-info'), /already included in/);

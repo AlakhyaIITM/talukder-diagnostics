@@ -199,7 +199,7 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 - [x] `config.js`: demo/live switch
 - [x] `ui.js`: auto-escaping HTML templates (prevents XSS), currency and date formats, toasts, modals, confirm dialogs
 - [x] `pricing.js`: automatic offers (best offer wins), coupons (min order, max cap, expiry), home collection fee and free-above amount, invoice extra discount
-- [x] `seed.js`: ~70 tests across 14 categories with realistic Indian prices, 10 health packages, 5 offers/coupons, lab settings, 11 demo customers, ~40 bookings spread over the last 45 days and the next 6
+- [x] `seed.js`: ~70 tests across 14 categories with realistic Indian prices (since replaced by the lab's real list, see below), 10 health packages, 5 offers/coupons, lab settings, 11 demo customers, ~40 bookings spread over the last 45 days and the next 6
 - [x] `api/demo.js`: full demo backend, including generated sample report PDFs
 - [x] `api/supabase.js`: live backend with the same functions
 - [x] `store.js`: global state and cart
@@ -327,7 +327,10 @@ Done together with the lab owner, using **his** accounts.
   6. Cloudflare Pages → connect the GitHub repo → deploy (no build command)
   7. GitHub → Settings → Secrets → add `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the keep-alive job
 - [x] `docs/ADMIN-GUIDE.md`: daily workflow (written with Phase 5; add the invoice and collector steps when Phases 6/6A land)
-- [ ] Replace placeholders: real lab name, logo, address, phone, prices, pathologist
+- [x] Real price list: 399 tests in 22 categories and 30 packages (INR), each with a short description shown under its name (`tools/catalog-source.txt` → `node tools/build-catalog.mjs` → `npm run seed:sql`). Spelling fixed; one exact duplicate (Toxoplasma IgM) dropped; no MRP on the list, so no strike-through prices; report times and package contents are blank until the lab fills them in (the site hides them, and package pages offer "ask us on WhatsApp for the test list")
+- [ ] Confirm with the lab: what each package contains; report times; near-duplicates with different prices (e.g. two Peripheral Blood Smear prices, several urine protein/albumin ratios); the "GD" names and 2022 festival package names; fasting advice for packages
+- [ ] Replace the sample offers (winter sale, vitamin week, FIRST100, SENIOR15) with the lab's own
+- [ ] Replace placeholders: real lab name, logo, address, phone, pathologist, registration number
 - [ ] Go-live checklist and a test booking end to end
 
 ### Phase 10: Later (optional, may cost money)

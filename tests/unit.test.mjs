@@ -80,10 +80,27 @@ await test('invoice extra discount (flat & percent)', () => {
 console.log('demo backend');
 await test('seed data present', async () => {
   const items = await api.listItems();
-  assert.ok(items.filter((i) => i.type === 'test').length >= 60);
-  assert.equal(items.filter((i) => i.type === 'package').length, 10);
-  const pk = items.find((i) => i.type === 'package');
-  assert.ok(pk.includes.every((id) => items.some((i) => i.id === id)), 'package includes unknown test');
+  assert.equal(items.filter((i) => i.type === 'test').length, 399);
+  assert.equal(items.filter((i) => i.type === 'package').length, 30);
+  for (const pk of items.filter((i) => i.type === 'package')) assert.ok(pk.includes.every((id) => items.some((i) => i.id === id)), 'package includes unknown test');
+});
+await test('real catalogue: every item has a description, a price, no fake MRP; ids used by offers exist', async () => {
+  const { CATALOG, OFFERS_REL } = await import('../js/seed.js');
+  assert.equal(new Set(CATALOG.map((i) => i.id)).size, CATALOG.length, 'duplicate id');
+  assert.equal(new Set(CATALOG.map((i) => i.name.toLowerCase())).size, CATALOG.length, 'duplicate name');
+  for (const i of CATALOG) {
+    assert.ok(i.description.length >= 15 && i.description.length <= 110, `description length: ${i.name}`);
+    assert.ok(i.price > 0, `price: ${i.name}`);
+    assert.equal(i.mrp, null, `no strike-through price without a real MRP: ${i.name}`);
+    assert.ok(i.category, `category: ${i.name}`);
+  }
+  const byId = Object.fromEntries(CATALOG.map((i) => [i.id, i]));
+  for (const o of OFFERS_REL) for (const id of o.item_ids) assert.ok(byId[id], `offer ${o.id} uses missing ${id}`);
+  // spot-check prices against the lab's list
+  assert.equal(byId.cbc.price, 190); assert.equal(byId.lipid.price, 715); assert.equal(byId.vitd.price, 1280);
+  assert.equal(byId.thy.price, 495); assert.equal(byId['pkg-full'].price, 1549);
+  // typos in the source list are fixed
+  assert.ok(!CATALOG.some((i) => /Screenig|Plerual|Rifamipicin|Harmone|Troponine|Zooster|Overy|Falopian|Pheripheral/.test(i.name)));
 });
 await test('public offers hide secret coupons', async () => {
   const pub = await api.listOffers();
@@ -116,7 +133,7 @@ await test('register → book → cancel', async () => {
 await test('demo mirrors server rules: price recompute, coupon, date, address', async () => {
   const base = { patient_name: 'T', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'thy', price: 1, final: 0 }], total: 0 };
   const b = await api.createBooking(base);
-  assert.equal(b.subtotal, 450); assert.ok(b.total > 0);
+  assert.equal(b.subtotal, 495); assert.ok(b.total > 0);
   await assert.rejects(api.createBooking({ ...base, coupon_code: 'BOGUS' }), /not valid/);
   await assert.rejects(api.createBooking({ ...base, coupon_code: 'FIRST100' }), /₹500/);
   await assert.rejects(api.createBooking({ ...base, slot_date: addDays(T, -1) }), /choose a date/);

@@ -5,11 +5,21 @@ import { icon } from './icons.js';
 import { priceOf, offerIsLive, homeIsFree } from './pricing.js';
 import { store, inCart, itemById } from './store.js';
 
+// Key order is the order categories are listed in (most asked-for first).
 export const CATEGORY_ICON = {
-  'Health Packages': 'gift', Haematology: 'drop', Diabetes: 'bolt', Thyroid: 'shield', Liver: 'flask', Kidney: 'flask',
-  'Heart & Lipid': 'heart', 'Vitamins & Minerals': 'star', 'Hormones & Fertility': 'users', Pregnancy: 'heart',
-  'Infections & Fever': 'microscope', 'Urine & Stool': 'flask', 'Arthritis & Bone': 'user', 'Cancer Markers': 'shield', Allergy: 'microscope',
+  'Health Packages': 'gift', Haematology: 'drop', Diabetes: 'bolt', Thyroid: 'shield', 'Heart & Lipid': 'heart',
+  Liver: 'flask', Kidney: 'flask', 'Vitamins & Minerals': 'star', 'Infections & Fever': 'microscope',
+  'Hormones & Fertility': 'users', Pregnancy: 'heart', 'Urine & Stool': 'flask', 'Autoimmune & Arthritis': 'user',
+  'Hepatitis & HIV': 'shield', Tuberculosis: 'microscope', 'Allergy & Immunity': 'microscope', 'Digestive Health': 'flask',
+  'Cancer Markers': 'shield', 'Blood Clotting': 'drop', 'Cultures & Microbiology': 'microscope', 'Biopsy & Cytology': 'microscope',
+  'Drug Levels & Toxicology': 'flask', 'Genetic Tests': 'grid',
 };
+const CAT_ORDER = Object.keys(CATEGORY_ICON);
+/** Sorts category names into the order above; unknown ones go last, A–Z. */
+export const sortCategories = (cats) => [...cats].sort((a, b) => {
+  const ia = CAT_ORDER.indexOf(a), ib = CAT_ORDER.indexOf(b);
+  return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.localeCompare(b);
+});
 
 export const itemUrl = (it) => `#/test/${encodeURIComponent(it.id)}`;
 
@@ -45,11 +55,12 @@ export function itemCard(it) {
       ${it.popular ? html`<span class="tag tag-accent">Popular</span>` : ''}
     </div>
     <h3><a href="${itemUrl(it)}">${it.name}</a></h3>
+    ${it.description ? html`<p class="item-desc">${it.description}</p>` : ''}
     <div class="item-meta">
       ${it.type === 'package'
-        ? html`<span>${icon('flask')} ${it.includes.length} tests</span>`
+        ? (it.includes.length ? html`<span>${icon('flask')} ${it.includes.length} tests</span>` : '')
         : it.parameters ? html`<span>${icon('flask')} ${it.parameters} parameter${it.parameters > 1 ? 's' : ''}</span>` : ''}
-      <span>${icon('clock')} ${it.report_time}</span>
+      ${it.report_time ? html`<span>${icon('clock')} ${it.report_time}</span>` : ''}
       ${needsFasting(it) ? html`<span>${icon('drop')} Fasting</span>` : ''}
     </div>
     ${p.offer ? html`<div class="offer-note">${icon('tag')} ${p.offer.title.split('—')[0].trim()}</div>` : ''}
@@ -67,8 +78,8 @@ export function packageCard(it, { maxTests = 8 } = {}) {
       ${it.popular ? html`<span class="tag tag-accent">Bestseller</span>` : ''}
     </div>
     <h3><a href="${itemUrl(it)}">${it.name}</a></h3>
-    <p class="muted small" style="margin:0">${it.description}</p>
-    <ul class="pkg-includes">${shown.map((t) => html`<li>${t.name.replace(/\s*\(.*\)$/, '')}</li>`)}</ul>
+    <p class="item-desc">${it.description}</p>
+    ${shown.length ? html`<ul class="pkg-includes">${shown.map((t) => html`<li>${t.name.replace(/\s*\(.*\)$/, '')}</li>`)}</ul>` : ''}
     ${tests.length > shown.length ? html`<a class="small" href="${itemUrl(it)}">+ ${tests.length - shown.length} more tests</a>` : ''}
     ${p.offer ? html`<div class="offer-note">${icon('tag')} Extra ${p.offer.discount_type === 'percent' ? `${p.offer.value}%` : money(p.offer.value)} off applied</div>` : ''}
     <div class="item-foot">${priceBlock(it)}${cartButton(it.id)}</div>

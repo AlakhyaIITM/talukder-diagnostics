@@ -1,7 +1,7 @@
 import { html, render, waLink } from '../ui.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
-import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON } from '../components.js';
+import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories } from '../components.js';
 import { go, setTitle } from '../nav.js';
 
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
@@ -14,7 +14,8 @@ export default function home(root) {
   const popularPkgs = [...packages].sort((a, b) => (b.popular - a.popular) || (a.sort - b.sort)).slice(0, 3);
   const popularTests = tests.filter((t) => t.popular).slice(0, 8);
   const banners = liveOffers().filter((o) => o.show_banner).slice(0, 3);
-  const cats = [...new Set(tests.map((t) => t.category))];
+  const allCats = sortCategories(new Set(tests.map((t) => t.category)));
+  const cats = allCats.slice(0, 11); // the rest are one tap away under "All categories"
   const fee = Number(s.home_collection_fee) || 0;
   const alwaysFree = s.free_home_collection_above === 0 || s.free_home_collection_above === '0';
 
@@ -74,7 +75,11 @@ export default function home(root) {
         <a class="card cat-tile" href="#/tests?cat=${encodeURIComponent(c)}">
           <span class="perk-icon">${icon(CATEGORY_ICON[c] || 'flask')}</span>
           <span><b>${c}</b><span>${tests.filter((t) => t.category === c).length} tests</span></span>
-        </a>`)}</div>
+        </a>`)}
+        ${allCats.length > cats.length ? html`<a class="card cat-tile" href="#/tests">
+          <span class="perk-icon">${icon('grid')}</span>
+          <span><b>All categories</b><span>${tests.length} tests</span></span>
+        </a>` : ''}</div>
     </div>
   </section>
 
