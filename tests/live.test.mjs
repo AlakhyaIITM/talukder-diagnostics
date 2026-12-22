@@ -114,6 +114,7 @@ await test('server recomputes tampered prices & forces status pending', async ()
   assert.equal(Number(b.subtotal), expect.subtotal); assert.equal(Number(b.offer_discount), expect.offerDiscount);
   assert.equal(Number(b.home_charge), expect.homeCharge); assert.equal(Number(b.total), expect.total, 'server total ≠ JS total');
   assert.equal(b.items[1].final, expect.lines[1].final);
+  assert.ok(b.items.every((l) => Number.isInteger(l.final)), 'item prices should be whole rupees');
   assert.match(b.booking_no, /^TD\d{4,}$/);
   ctx.b1 = b;
 });
@@ -235,7 +236,8 @@ await test('invoices: create with extra discount, no duplicates, update recomput
   await rejects(admin.createInvoice(ctx.b1.id, {}), /already/);
   const up = await admin.updateInvoice(inv.id, { extra_discount_type: 'percent', extra_discount_value: 10 });
   const before = Number(ctx.b1.subtotal) - Number(ctx.b1.offer_discount) - Number(ctx.b1.coupon_discount);
-  assert.equal(Number(up.total), Math.round((before * 0.9 + Number(ctx.b1.home_charge)) * 100) / 100);
+  assert.equal(Number(up.total), before - Math.round(before * 0.1) + Number(ctx.b1.home_charge));
+  assert.ok(Number.isInteger(Number(up.extra_discount)), 'extra discount not whole rupees');
   ctx.inv = up;
   const w = await admin.createInvoice(ctx.walk.id, { items: [{ id: 'cbc', name: 'CBC', price: 350, final: 350 }], home_charge: 0, payment_status: 'unpaid' });
   assert.equal(Number(w.total), 350); assert.equal(w.user_id, null);

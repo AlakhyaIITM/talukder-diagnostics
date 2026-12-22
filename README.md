@@ -27,9 +27,17 @@ Without Supabase keys the site runs in **demo mode**, with fake data stored in t
 
 ## Run locally
 ```bash
-npx serve .        # or: python -m http.server 8080
+npm install
+npm start          # http://127.0.0.1:8080 (demo mode, fake data)
 ```
-Then open the printed URL. Demo logins are shown in the yellow banner.
+Demo logins are shown in the yellow banner.
+
+## Tests
+| Command | What it checks |
+|---------|----------------|
+| `npm test` | Price maths + demo backend (no setup needed) |
+| `npm run test:e2e` | Every page in a real browser (needs Edge or Chrome) |
+| `npm run test:local` | Full backend against a local Supabase (needs Docker: `npx supabase start`) |
 
 ## Go live
 Follow [docs/SETUP.md](docs/SETUP.md) (written in Phase 9).

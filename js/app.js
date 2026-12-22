@@ -1,0 +1,261 @@
+// App shell: router, header, footer, floating buttons.
+import { api } from './api/index.js';
+import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, inCart } from './store.js';
+import { html, render, $, money, toast, waLink, esc } from './ui.js';
+import { icon } from './icons.js';
+import { refreshCartButtons } from './components.js';
+import { cartTotals, homeIsFree } from './pricing.js';
+import { go, setTitle } from './nav.js';
+
+// ---------------------------------------------------------------------
+// Routes: path pattern → page module. Pages export default (root, ctx).
+// guard: 'auth' = must be logged in, 'admin' = admin only
+// ---------------------------------------------------------------------
+const ROUTES = [
+  { path: '/', page: () => import('./pages/home.js') },
+  { path: '/tests', page: () => import('./pages/tests.js') },
+  { path: '/packages', page: () => import('./pages/packages.js') },
+  { path: '/test/:id', page: () => import('./pages/item.js') },
+  { path: '/offers', page: () => import('./pages/offers.js') },
+  { path: '/contact', page: () => import('./pages/contact.js') },
+  { path: '/cart', page: () => import('./pages/soon.js') },
+  { path: '/login', page: () => import('./pages/soon.js') },
+  { path: '/register', page: () => import('./pages/soon.js') },
+  { path: '/account/*', page: () => import('./pages/soon.js'), guard: 'auth' },
+  { path: '/admin/*', page: () => import('./pages/soon.js'), guard: 'admin' },
+];
+
+const NAV = [
+  ['#/tests', 'All tests'],
+  ['#/packages', 'Health packages'],
+  ['#/offers', 'Offers'],
+  ['#/contact', 'Contact'],
+];
+
+function parseHash() {
+  const h = location.hash.replace(/^#/, '') || '/';
+  const [path, qs] = h.split('?');
+  return { path: path.replace(/\/+$/, '') || '/', query: new URLSearchParams(qs || '') };
+}
+
+function match(path) {
+  const segs = path.split('/').filter(Boolean);
+  for (const r of ROUTES) {
+    const rs = r.path.split('/').filter(Boolean);
+    const params = {};
+    let ok = true;
+    for (let i = 0; i < rs.length; i++) {
+      if (rs[i] === '*') { params.rest = segs.slice(i).join('/'); break; } // '*' matches zero or more segments
+      if (segs[i] === undefined) { ok = false; break; }
+      if (rs[i].startsWith(':')) params[rs[i].slice(1)] = decodeURIComponent(segs[i]);
+      else if (rs[i] !== segs[i]) { ok = false; break; }
+    }
+    if (ok && !rs.includes('*') && segs.length !== rs.length) ok = false;
+    if (ok) return { route: r, params };
+  }
+  return null;
+}
+
+
+let cleanup = null;
+let navToken = 0;
+async function router() {
+  const token = ++navToken;
+  const { path, query } = parseHash();
+  const root = $('#app');
+  closeMenus();
+  if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
+  cleanup = null;
+
+  const m = match(path);
+  const done = () => { document.body.dataset.nav = `${Date.now()}-${token}`; }; // lets automated tests know the page finished rendering
+  if (!m) { render(root, notFound()); setTitle('Page not found'); done(); return; }
+  if (m.route.guard && !store.profile) { go(`#/login?next=${encodeURIComponent('#' + path)}`); return; }
+  if (m.route.guard === 'admin' && !isAdmin()) { render(root, html`<div class="container empty"><h2>Admins only</h2><p>This area is for lab staff.</p><a class="btn btn-primary" href="#/">Go home</a></div>`); done(); return; }
+
+  render(root, html`<div class="page-loading"><div class="spinner"></div></div>`);
+  try {
+    const mod = await m.route.page();
+    if (token !== navToken) return;
+    root.innerHTML = '';
+    cleanup = await mod.default(root, { params: m.params, query, path });
+  } catch (e) {
+    console.error(e);
+    if (token !== navToken) return;
+    render(root, html`<div class="container empty"><h2>Something went wrong</h2><p>${e.message}</p><button class="btn btn-primary" onclick="location.reload()">Reload</button></div>`);
+  }
+  if (token === navToken) {
+    done();
+    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+    highlightNav(path);
+    renderFloating();
+  }
+}
+
+const notFound = () => html`<div class="container empty"><h2>Page not found</h2><p>The page you’re looking for doesn’t exist.</p><a class="btn btn-primary" href="#/">Go to home</a></div>`;
+
+// ---------------------------------------------------------------------
+// Header / footer / floating
+// ---------------------------------------------------------------------
+const initials = (n) => (n || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+function renderHeader() {
+  const s = store.settings; const p = store.profile; const n = store.cart.length;
+  const userArea = p
+    ? html`<div class="user-menu" id="user-menu">
+        <button class="user-chip" data-toggle-user aria-haspopup="true"><span class="avatar">${initials(p.name)}</span><span class="header-login" style="display:inline">${p.name.split(' ')[0] || 'Account'}</span></button>
+        <div class="user-dropdown" role="menu">
+          ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a>` : ''}
+          <a href="#/account">${icon('calendar')} My bookings</a>
+          <a href="#/account/family">${icon('users')} Family members</a>
+          <a href="#/account/profile">${icon('user')} Profile</a>
+          <button data-logout>${icon('logout')} Log out</button>
+        </div></div>`
+    : html`<a class="btn btn-outline btn-sm header-login" href="#/login">Log in</a>`;
+  render($('#site-header'), html`
+    <div class="container header-inner">
+      <a class="brand" href="#/" aria-label="${s.lab_name} home">
+        <img src="assets/logo.svg" alt="" width="38" height="38">
+        <span class="brand-name">${s.lab_name}<small>Pathology & Blood Tests</small></span>
+      </a>
+      <nav class="nav" aria-label="Main">${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}</nav>
+      <div class="header-actions">
+        <a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>
+        ${userArea}
+        <button class="menu-btn" data-open-menu aria-label="Open menu">${icon('menu')}</button>
+      </div>
+    </div>
+    <div class="mobile-nav" id="mobile-nav" data-close-menu>
+      <div class="mobile-nav-panel" role="dialog" aria-label="Menu">
+        <a href="#/">Home</a>
+        ${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}
+        <a href="#/cart">Cart ${n ? `(${n})` : ''}</a>
+        <hr>
+        ${p ? html`
+          ${isAdmin() ? html`<a href="#/admin">Admin panel</a>` : ''}
+          <a href="#/account">My bookings</a>
+          <a href="#/account/family">Family members</a>
+          <a href="#/account/profile">Profile</a>
+          <a href="#/" data-logout>Log out</a>`
+        : html`<a href="#/login">Log in</a><a href="#/register">Create account</a>`}
+        <hr>
+        <a href="tel:+91${s.phone}">${icon('phone')} Call +91 ${s.phone}</a>
+      </div>
+    </div>`);
+  highlightNav(parseHash().path);
+}
+
+function highlightNav(path) {
+  document.querySelectorAll('.nav a, .mobile-nav-panel a').forEach((a) => {
+    const h = a.getAttribute('href')?.replace(/^#/, '');
+    a.classList.toggle('active', h && h !== '/' && (path === h || path.startsWith(h + '/')));
+  });
+}
+
+function renderFooter() {
+  const s = store.settings;
+  render($('#site-footer'), html`
+    <div class="container footer-grid">
+      <div>
+        <div class="brand" style="color:#fff"><img src="assets/logo.svg" alt="" width="38" height="38"><span class="brand-name" style="color:#fff">${s.lab_name}<small style="color:#94a3b8">${s.accreditation || 'Pathology & Blood Tests'}</small></span></div>
+        <p style="margin-top:12px;font-size:.92rem">${s.address}</p>
+        <p style="font-size:.92rem">${s.timings}</p>
+      </div>
+      <div><h4>Quick links</h4><ul>
+        ${NAV.map(([h, t]) => html`<li><a href="${h}">${t}</a></li>`)}
+        <li><a href="#/account">My bookings & reports</a></li>
+      </ul></div>
+      <div><h4>Contact</h4><ul>
+        <li><a href="tel:+91${s.phone}">${icon('phone')} +91 ${s.phone}</a></li>
+        <li><a href="${waLink(s.whatsapp, 'Hello, I want to book a test.')}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a></li>
+        ${s.email ? html`<li><a href="mailto:${s.email}">${s.email}</a></li>` : ''}
+        ${s.reg_no ? html`<li class="small" style="color:#94a3b8">${s.reg_no}</li>` : ''}
+      </ul></div>
+    </div>
+    <div class="container footer-bottom"><span>© ${new Date().getFullYear()} ${s.lab_name}. All rights reserved.</span><span>Pay at visit · No online payment needed</span></div>`);
+}
+
+function renderFloating() {
+  const { path } = parseHash();
+  const s = store.settings;
+  const items = cartItems();
+  const hideBar = !items.length || path.startsWith('/cart') || path.startsWith('/admin') || path.startsWith('/invoice');
+  document.body.classList.toggle('has-cart-bar', !hideBar);
+  let bar = '';
+  if (!hideBar) {
+    const t = cartTotals(items, store.offers, null, s, 'lab');
+    bar = html`<div class="cart-bar" role="region" aria-label="Cart">
+      <div><b>${items.length} test${items.length > 1 ? 's' : ''} · ${money(t.total)}</b><span>${homeIsFree(s, t.total) ? 'Home collection FREE · ' : ''}Pay at visit</span></div>
+      <a class="btn btn-primary btn-sm" href="#/cart">View cart ${icon('chevron')}</a></div>`;
+  }
+  const wa = path.startsWith('/admin') || path.startsWith('/invoice') ? '' : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
+  render($('#floating'), html`${bar}${wa}`);
+}
+
+function renderDemoBanner() {
+  const el = $('#demo-banner');
+  if (api.mode !== 'demo') { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<b>Demo mode</b> — sample data, saved only in this browser.
+    Admin: <code>9999999999</code> / <code>admin123</code> · Customer: <code>9876543210</code> / <code>demo123</code>
+    <button class="link-btn" data-reset-demo>Reset demo data</button>`;
+}
+
+function closeMenus() {
+  $('#mobile-nav')?.classList.remove('open');
+  $('#user-menu')?.classList.remove('open');
+  document.body.classList.remove('no-scroll');
+}
+
+// ---------------------------------------------------------------------
+// Global events
+// ---------------------------------------------------------------------
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  const cartBtn = t.closest('[data-cart-id]');
+  if (cartBtn) {
+    e.preventDefault();
+    const id = cartBtn.dataset.cartId;
+    const adding = !inCart(id);
+    toggleCart(id);
+    toast(adding ? 'Added to cart' : 'Removed from cart');
+    return;
+  }
+  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); return; }
+  if (t.closest('[data-close-menu]') && (t.id === 'mobile-nav' || t.closest('.mobile-nav-panel a'))) { closeMenus(); }
+  if (t.closest('[data-toggle-user]')) { $('#user-menu').classList.toggle('open'); return; }
+  if (!t.closest('#user-menu')) $('#user-menu')?.classList.remove('open');
+  if (t.closest('[data-logout]')) {
+    e.preventDefault();
+    await api.signOut();
+    store.profile = null; notify();
+    toast('Logged out');
+    go('#/');
+    return;
+  }
+  if (t.closest('[data-reset-demo]')) {
+    if (confirm('Reset all demo data to the original sample data?')) { api.resetDemo(); localStorage.removeItem('td_cart_v1'); location.reload(); }
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+
+// ---------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------
+async function boot() {
+  try {
+    await loadBase();
+  } catch (e) {
+    console.error(e);
+    $('#app').innerHTML = `<div class="container empty"><h2>Can’t connect right now</h2><p>${esc(e.message)}</p><button class="btn btn-primary" onclick="location.reload()">Try again</button></div>`;
+    return;
+  }
+  renderDemoBanner();
+  renderHeader();
+  renderFooter();
+  subscribe(() => { renderHeader(); renderFloating(); refreshCartButtons(); });
+  api.onAuthChange((p) => { store.profile = p; notify(); });
+  window.addEventListener('hashchange', router);
+  router();
+}
+boot();

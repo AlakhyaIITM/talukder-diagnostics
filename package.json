@@ -3,13 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "npx serve .",
+    "start": "node tools/serve.mjs 8080",
     "test": "node tests/unit.test.mjs",
     "test:live": "node tests/live.test.mjs",
     "test:local": "node tools/test-local.mjs --reset",
-    "seed:sql": "node tools/gen-seed-sql.mjs"
+    "seed:sql": "node tools/gen-seed-sql.mjs",
+    "test:e2e": "node tests/e2e.test.mjs"
   },
   "devDependencies": {
-    "@supabase/supabase-js": "^2.121.0"
+    "@supabase/supabase-js": "^2.121.0",
+    "playwright-core": "^1.66.1"
   }
 }

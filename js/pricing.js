@@ -19,10 +19,12 @@ function offerAppliesTo(o, item) {
   }
 }
 
+// Discounts are rounded to whole rupees (₹1,999 not ₹1,999.20). Must match calc_discount() in the database.
 function discountOn(amount, type, value, max) {
   let d = type === 'percent' ? amount * (Number(value) || 0) / 100 : Number(value) || 0;
   if (max) d = Math.min(d, Number(max));
-  return r2(Math.min(Math.max(d, 0), amount));
+  d = Math.round(Math.min(Math.max(d, 0), amount) + 1e-9);
+  return Math.min(d, amount);
 }
 
 /** Auto offers (no coupon code) that are running today. */

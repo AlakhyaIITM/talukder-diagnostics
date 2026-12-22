@@ -66,6 +66,10 @@ await test('home collection: 0 = always free (struck-out fee), blank = always ch
   t = cartTotals(items, [], null, { home_collection_fee: 100, free_home_collection_above: 0 }, 'lab');
   assert.deepEqual([t.homeCharge, t.homeWaived], [0, false]);
 });
+await test('discounts are whole rupees (no ₹1,999.20 prices)', () => {
+  assert.equal(priceOf({ id: 'p', type: 'package', price: 2499 }, [{ active: true, discount_type: 'percent', value: 20, applies_to: 'all' }]).final, 1999);
+  assert.equal(priceOf({ id: 'p', type: 'test', price: 450 }, [{ active: true, discount_type: 'percent', value: 15, applies_to: 'all' }]).final, 382); // 67.5 → 68 off
+});
 await test('invoice extra discount (flat & percent)', () => {
   const base = { subtotal: 1000, offer_discount: 100, coupon_discount: 0, home_charge: 100 };
   assert.deepEqual(invoiceTotals({ ...base, extra_discount_type: 'flat', extra_discount_value: 150 }), { extra_discount: 150, total: 850 });
@@ -141,7 +145,7 @@ await test('admin: walk-in booking → complete → invoice with discount', asyn
   assert.equal(inv.total, t.total - 50); assert.match(inv.invoice_no, /^INV-\d{4}-\d{4}$/);
   await assert.rejects(api.createInvoice(b.id, {}), /already/);
   const upd = await api.updateInvoice(inv.id, { extra_discount_type: 'percent', extra_discount_value: 10 });
-  assert.equal(upd.total, Math.round(t.total * 0.9 * 100) / 100);
+  assert.equal(upd.total, t.total - Math.round(t.total * 0.1));
 });
 await test('slot counts only count home, non-cancelled', async () => {
   const counts = await api.slotCounts(T);

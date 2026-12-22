@@ -152,12 +152,12 @@ returns boolean language sql stable security definer set search_path = public as
   select coalesce((select role = 'admin' from public.profiles where id = auth.uid()), false);
 $$;
 
--- discount amount, same rules as js/pricing.js (max_discount 0/null = no cap)
+-- discount amount in whole rupees, same rules as js/pricing.js (max_discount 0/null = no cap)
 create or replace function public.calc_discount(amount numeric, dtype text, val numeric, maxd numeric)
 returns numeric language sql immutable as $$
-  select round(greatest(0, least(amount,
+  select least(amount, round(greatest(0, least(amount,
            least(case when dtype = 'percent' then amount * coalesce(val, 0) / 100 else coalesce(val, 0) end,
-                 coalesce(nullif(maxd, 0), 'infinity'::numeric)))), 2);
+                 coalesce(nullif(maxd, 0), 'infinity'::numeric))))));
 $$;
 
 create or replace function public.lab_today()

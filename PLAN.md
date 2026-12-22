@@ -123,6 +123,9 @@ tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
 tools/test-local.mjs     runs the live tests against local Supabase (npm run test:local)
 tests/unit.test.mjs      pricing + demo backend tests (npm test)
 tests/live.test.mjs      full backend tests against real Supabase, incl. attack tests
+tests/e2e.test.mjs       browser tests in Edge/Chrome (npm run test:e2e)
+tools/serve.mjs          tiny local web server (npm start)
+tools/screenshots.mjs    phone screenshots for design review
 .github/workflows/       keep-alive cron
 docs/SETUP.md            step-by-step go-live guide (Supabase + Cloudflare) for the lab owner
 docs/ADMIN-GUIDE.md      how to use the admin panel
@@ -169,18 +172,21 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 **Done when:** pricing maths gives the correct totals for sample carts, and the demo backend can create, read and update every object type.
 ✔ Verified by `npm test` (15 unit tests covering pricing, permissions, and the booking and invoice flows). The tests caught and fixed one bug: customers could set their own booking status.
 
-### Phase 2: Public website
-- [ ] App shell: header (logo, nav, cart count, login/account), footer, mobile menu, demo-mode banner, hash router
-- [ ] Home page
-- [ ] Tests listing (search + category chips + sort)
-- [ ] Test / package detail page
-- [ ] Packages page
-- [ ] Offers page
-- [ ] Contact section (map, timings, call/WhatsApp)
-- [ ] Floating WhatsApp button; sticky "View cart" bar on mobile
-- [ ] Placeholder logo (SVG), PWA manifest, favicon
+### Phase 2: Public website ✅
+- [x] App shell: header (logo, nav, cart count, login/user menu), footer, mobile menu, demo-mode banner, hash router with page-ready marker
+- [x] Home page: hero with search and quick chips, offer banners, popular packages, most-booked tests, categories, how it works, testimonials, contact and map
+- [x] Tests listing: smart search (understands words like "sugar", "cholesterol", "fever"), type tabs, category chips, sort; shareable URLs
+- [x] Test / package detail page: sample, report time, preparation, fasting warning, included tests with savings, "also in these packages", related tests
+- [x] Packages page with audience filter (Women, Seniors, Diabetes…)
+- [x] Offers page: auto offers, public coupons with copy button; secret coupons stay hidden
+- [x] Contact page (map, timings, call/WhatsApp)
+- [x] Floating WhatsApp button; sticky "View cart" bar
+- [x] Placeholder logo (SVG) + PNG app icons (`tools/make-icons.mjs`), PWA manifest
+- [x] **Home collection shown as ~~₹100~~ FREE** everywhere (owner's request)
+- [x] **Whole-rupee prices**: discounts are rounded to whole rupees in both the browser and the database, so prices never show as ₹1,999.20
 
 **Done when:** a visitor on a phone can find "Thyroid", see the offer price and add it to the cart.
+✔ `npm run test:e2e`: 13 browser tests (Microsoft Edge) covering every page on desktop and a 375 px phone, with checks for JS errors and horizontal overflow. `tools/screenshots.mjs` captures phone screenshots for design review. Issues found and fixed during review: hero/footer text touching the screen edge on phones, 3 px overflow on the offers page, the WhatsApp button covering card buttons, a listener leak on the offers page, and the price/Add button too far down on phones.
 
 ### Phase 3: Customer login & booking
 - [ ] Register / login (phone + password, validation for Indian mobile numbers)
