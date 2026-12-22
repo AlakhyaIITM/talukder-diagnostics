@@ -75,7 +75,7 @@ export const statusBadge = (s) => html`<span class="badge ${STATUS[s]?.cls || ''
 // ---------- toast ----------
 export function toast(msg, type = 'ok') {
   let box = $('#toasts');
-  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
   const t = document.createElement('div');
   t.className = `toast toast-${type}`;
   t.textContent = msg;
@@ -86,7 +86,10 @@ export function toast(msg, type = 'ok') {
 
 // ---------- modal ----------
 /** Opens a modal. Returns {el, close}. onClose fires when dismissed. */
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
 export function modal(content, { wide = false, onClose } = {}) {
+  const opener = document.activeElement;
   const wrap = document.createElement('div');
   wrap.className = 'modal-backdrop';
   wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true">
@@ -98,6 +101,7 @@ export function modal(content, { wide = false, onClose } = {}) {
     wrap.remove();
     if (!$('.modal-backdrop')) document.body.classList.remove('no-scroll');
     document.removeEventListener('keydown', onKey);
+    if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus({ preventScroll: true });
     onClose && onClose();
   };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -105,8 +109,11 @@ export function modal(content, { wide = false, onClose } = {}) {
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap || e.target.closest('[data-close]')) close();
   });
-  const first = wrap.querySelector('input,select,textarea');
-  if (first) setTimeout(() => first.focus(), 30);
+  // focus the first field on desktop; on phones don't pop the keyboard — focus the dialog instead
+  const first = !isTouch() && wrap.querySelector('input,select,textarea');
+  const dialog = wrap.querySelector('.modal');
+  dialog.tabIndex = -1;
+  setTimeout(() => (first || dialog).focus({ preventScroll: true }), 30);
   return { el: wrap, close };
 }
 

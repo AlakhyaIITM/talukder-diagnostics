@@ -167,6 +167,39 @@ await test('protected pages redirect to login; demo reset works', async () => {
   await go(desktop, '#/admin');
   await desktop.waitForURL(/#\/login\?next=/);
 });
+await test('accessibility basics: skip link, live region, labels, no tiny tap targets', async () => {
+  const fresh = await desktop.context().newPage();
+  await fresh.goto(BASE + '#/tests');
+  await fresh.waitForFunction(() => document.body.dataset.nav);
+  await fresh.keyboard.press('Tab');
+  assert.match(await fresh.evaluate(() => document.activeElement.className), /skip-link/);
+  await fresh.keyboard.press('Enter');
+  assert.equal(await fresh.evaluate(() => document.activeElement.id), 'app');
+  assert.match(fresh.url(), /#\/tests/, 'skip link changed the route');
+  await fresh.close();
+  await go(desktop, '#/tests');
+  assert.equal(await desktop.getAttribute('#toasts', 'aria-live'), 'polite');
+  const unlabeled = await desktop.$$eval('button, a[href], input, select', (els) => els.filter((el) => {
+    const r = el.getBoundingClientRect(); if (!r.width) return false;
+    return !(el.getAttribute('aria-label') || el.textContent.trim() || el.labels?.length || el.title);
+  }).map((el) => el.outerHTML.slice(0, 80)));
+  assert.deepEqual(unlabeled, [], 'controls without an accessible name');
+  await go(mobile, '#/tests');
+  const small = await mobile.$$eval('#app button, #app a.btn, #app .chip, header button, header a.cart-btn', (els) => els.filter((el) => {
+    const r = el.getBoundingClientRect(); return r.width && r.height < 36;
+  }).map((el) => `${el.textContent.trim().slice(0, 20)} ${Math.round(el.getBoundingClientRect().height)}px`));
+  assert.deepEqual(small, [], 'tap targets under 36px');
+});
+await test('reduced-motion users get no movement', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  const p = await ctx.newPage();
+  await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));
+  await p.goto(BASE + '#/');
+  await p.waitForSelector('.hero h1');
+  const dur = await p.$eval('.hero h1', (el) => getComputedStyle(el).animationDuration);
+  assert.ok(parseFloat(dur) <= 0.001, `animation still ${dur}`);
+  await ctx.close();
+});
 await test('all routes render without JS errors on mobile', async () => {
   for (const h of ['#/', '#/tests', '#/packages', '#/offers', '#/contact', '#/test/vitd', '#/cart']) {
     await go(mobile, h);

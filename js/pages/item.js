@@ -44,7 +44,7 @@ export default function itemPage(root, { params }) {
         ${/fast/i.test(it.preparation || '') ? html`<div class="notice notice-warn">${icon('drop')} <b>Fasting needed:</b> ${it.preparation}. Book an early-morning slot so you don’t stay hungry for long.</div>` : ''}
 
         ${isPkg ? html`
-          <h2 style="margin-top:22px;font-size:1.2rem">What’s included (${tests.length} tests)</h2>
+          <h2 class="subhead">What’s included (${tests.length} tests)</h2>
           <ul class="included-list">${tests.map((t) => html`<li><a href="${itemUrl(t)}"><span>${t.name}</span><span class="muted small nowrap">${t.parameters ? `${t.parameters} param.` : ''}</span></a></li>`)}</ul>
           ${separate > p.final ? html`<div class="notice notice-ok" style="margin-top:14px">${icon('gift')} Booked separately these tests cost <b>${money(separate)}</b>. With this package you save <b>${money(separate - p.final)}</b>.</div>` : ''}` : ''}
 
@@ -53,7 +53,7 @@ export default function itemPage(root, { params }) {
           <ul class="included-list">${inPackages.map((x) => html`<li><a href="${itemUrl(x)}"><span>${x.name}</span><span class="nowrap"><b>${money(priceOf(x, store.offers).final)}</b></span></a></li>`)}</ul>` : ''}
       </div>
 
-      <aside class="card card-pad sticky-side">
+      <aside class="card card-pad sticky-side buy-box">
         ${priceBlock(it)}
         ${p.offer ? html`<p class="offer-note" style="margin:8px 0 0">${icon('tag')} ${p.offer.title}</p>` : ''}
         <div class="stack" style="margin-top:16px">

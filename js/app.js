@@ -103,8 +103,8 @@ function renderHeader() {
   const s = store.settings; const p = store.profile; const n = store.cart.length;
   const userArea = p
     ? html`<div class="user-menu" id="user-menu">
-        <button class="user-chip" data-toggle-user aria-haspopup="true"><span class="avatar">${initials(p.name)}</span><span class="header-login" style="display:inline">${p.name.split(' ')[0] || 'Account'}</span></button>
-        <div class="user-dropdown" role="menu">
+        <button class="user-chip" data-toggle-user aria-expanded="false" aria-label="Account menu"><span class="avatar">${initials(p.name)}</span><span class="header-login" style="display:inline">${p.name.split(' ')[0] || 'Account'}</span></button>
+        <div class="user-dropdown">
           ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a>` : ''}
           <a href="#/account">${icon('calendar')} My bookings</a>
           <a href="#/account/family">${icon('users')} Family members</a>
@@ -115,8 +115,8 @@ function renderHeader() {
   render($('#site-header'), html`
     <div class="container header-inner">
       <a class="brand" href="#/" aria-label="${s.lab_name} home">
-        <img src="assets/logo.svg" alt="" width="38" height="38">
-        <span class="brand-name">${s.lab_name}<small>Pathology & Blood Tests</small></span>
+        <img src="assets/logo.svg" alt="" width="36" height="36">
+        <span class="brand-name" translate="no">${s.lab_name}<small>Pathology & Blood Tests</small></span>
       </a>
       <nav class="nav" aria-label="Main">${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}</nav>
       <div class="header-actions">
@@ -157,19 +157,19 @@ function renderFooter() {
   render($('#site-footer'), html`
     <div class="container footer-grid">
       <div>
-        <div class="brand" style="color:#fff"><img src="assets/logo.svg" alt="" width="38" height="38"><span class="brand-name" style="color:#fff">${s.lab_name}<small style="color:#94a3b8">${s.accreditation || 'Pathology & Blood Tests'}</small></span></div>
-        <p style="margin-top:12px;font-size:.92rem">${s.address}</p>
-        <p style="font-size:.92rem">${s.timings}</p>
+        <div class="brand"><img src="assets/logo.svg" alt="" width="36" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>${s.accreditation || 'Pathology & Blood Tests'}</small></span></div>
+        <p>${s.address}</p>
+        <p>${s.timings}</p>
       </div>
-      <div><h4>Quick links</h4><ul>
+      <div><h2 class="footer-title">Quick links</h2><ul>
         ${NAV.map(([h, t]) => html`<li><a href="${h}">${t}</a></li>`)}
         <li><a href="#/account">My bookings & reports</a></li>
       </ul></div>
-      <div><h4>Contact</h4><ul>
+      <div><h2 class="footer-title">Contact</h2><ul>
         <li><a href="tel:+91${s.phone}">${icon('phone')} +91 ${s.phone}</a></li>
         <li><a href="${waLink(s.whatsapp, 'Hello, I want to book a test.')}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a></li>
         ${s.email ? html`<li><a href="mailto:${s.email}">${s.email}</a></li>` : ''}
-        ${s.reg_no ? html`<li class="small" style="color:#94a3b8">${s.reg_no}</li>` : ''}
+        ${s.reg_no ? html`<li class="small">${s.reg_no}</li>` : ''}
       </ul></div>
     </div>
     <div class="container footer-bottom"><span>© ${new Date().getFullYear()} ${s.lab_name}. All rights reserved.</span><span>Pay at visit · No online payment needed</span></div>`);
@@ -212,6 +212,7 @@ function closeMenus() {
 // ---------------------------------------------------------------------
 document.addEventListener('click', async (e) => {
   const t = e.target;
+  if (t.closest('.skip-link')) { e.preventDefault(); $('#app').focus(); return; } // '#app' would be read as a route
   const cartBtn = t.closest('[data-cart-id]');
   if (cartBtn) {
     e.preventDefault();
@@ -221,9 +222,9 @@ document.addEventListener('click', async (e) => {
     toast(adding ? 'Added to cart' : 'Removed from cart');
     return;
   }
-  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); return; }
+  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mobile-nav-panel a')?.focus({ preventScroll: true }); return; }
   if (t.closest('[data-close-menu]') && (t.id === 'mobile-nav' || t.closest('.mobile-nav-panel a'))) { closeMenus(); }
-  if (t.closest('[data-toggle-user]')) { $('#user-menu').classList.toggle('open'); return; }
+  if (t.closest('[data-toggle-user]')) { const open = $('#user-menu').classList.toggle('open'); t.closest('[data-toggle-user]').setAttribute('aria-expanded', open); return; }
   if (!t.closest('#user-menu')) $('#user-menu')?.classList.remove('open');
   if (t.closest('[data-logout]')) {
     e.preventDefault();

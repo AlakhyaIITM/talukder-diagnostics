@@ -23,11 +23,11 @@ export default function testsPage(root, { query }) {
     <div class="container">
       <div class="page-head"><h1>Book a blood test</h1><p>${all.filter((i) => i.type === 'test').length} tests and ${all.filter((i) => i.type === 'package').length} health packages · Free home collection · Pay at visit</p></div>
       <div class="toolbar" style="margin-top:16px">
-        <label class="search-box">${icon('search')}<input id="q" type="search" placeholder="Search by test name, e.g. sugar, thyroid, vitamin" value="${state.q}" aria-label="Search tests" autocomplete="off"></label>
-        <select class="input" id="sort" style="width:auto" aria-label="Sort">${Object.entries(SORTS).map(([k, v]) => html`<option value="${k}" ${state.sort === k ? 'selected' : ''}>${v}</option>`)}</select>
+        <label class="search-box">${icon('search')}<input id="q" name="q" type="search" placeholder="Search, e.g. sugar, thyroid, vitamin…" value="${state.q}" aria-label="Search tests" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+        <select class="input" id="sort" aria-label="Sort results">${Object.entries(SORTS).map(([k, v]) => html`<option value="${k}" ${state.sort === k ? 'selected' : ''}>${v}</option>`)}</select>
       </div>
-      <div class="chips-scroll" id="types" role="tablist" aria-label="Type">
-        ${[['all', 'All'], ['test', 'Individual tests'], ['package', 'Health packages']].map(([k, v]) => html`<button class="chip ${state.type === k ? 'active' : ''}" data-type="${k}" role="tab">${v}</button>`)}
+      <div class="segmented" id="types" role="tablist" aria-label="Show" style="margin-bottom:12px">
+        ${[['all', 'All'], ['test', 'Tests'], ['package', 'Packages']].map(([k, v]) => html`<button data-type="${k}" role="tab" aria-selected="${state.type === k}">${v}</button>`)}
       </div>
       <div class="chips-scroll" id="cats" aria-label="Category">
         <button class="chip ${!state.cat ? 'active' : ''}" data-cat="">All categories</button>
@@ -70,7 +70,7 @@ export default function testsPage(root, { query }) {
   root.querySelector('#types').addEventListener('click', (e) => {
     const b = e.target.closest('[data-type]'); if (!b) return;
     state.type = b.dataset.type;
-    root.querySelectorAll('#types .chip').forEach((c) => c.classList.toggle('active', c === b));
+    root.querySelectorAll('#types [data-type]').forEach((c) => c.setAttribute('aria-selected', c === b));
     apply();
   });
   root.querySelector('#cats').addEventListener('click', (e) => {

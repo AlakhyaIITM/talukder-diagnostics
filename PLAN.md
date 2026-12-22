@@ -65,6 +65,28 @@ Market research (Tata 1mg, PharmEasy, Lal PathLabs, Apollo 24|7, Practo, Agilus)
 - **Customers**: list and search, booking count, **reset a customer's password** (replaces forgot-password, since there is no SMS)
 - **Settings**: lab name, phone, WhatsApp, address, timings, map, home collection fee (shown struck out when free), free rule (0 = always free, ₹X = free above X, blank = always charged), time slots and capacity, pathologist name, registration number, invoice footer, testimonials
 
+### Home collection team (collector app)
+- New **collector** role. The admin creates a collector account (phone + password) and **assigns** home-collection bookings to them
+- Phone-first `/collector` view: today's (and tomorrow's) assigned visits in **route order**, with patient name, address, landmark, slot, tests, fasting warnings and the amount to collect
+- **Route**: one tap opens Google Maps directions through all of the day's stops in order (a plain maps link, with no API key or cost); each stop also has its own "Navigate" button
+- At checkout, customers can tap **"Use my location"** (free browser GPS) so pins are exact; otherwise the typed address is used
+- Per stop: call, WhatsApp "I'm on my way", **mark sample collected** (with time) and the cash/UPI collected. Collectors see only the bookings assigned to them
+- Admin: assign or reassign collectors from the bookings list, drag to reorder a route, and see who collected what today
+
+### Doctor referrals
+- **Doctors directory** (admin): name, clinic, phone, and an optional referral % (default 0)
+- Checkout and walk-in forms pick the referring doctor from the list (typed names are matched by the admin later)
+- **Referral report**: by doctor and date range, showing the number of patients and bookings, billed amount (from paid invoices, excluding home charge) and the referral amount due. Payouts can be marked paid; the report prints and exports to CSV
+- ⚠️ India's NMC ethics rules bar doctors from taking commission for referrals, so the % is **off by default**. The report works as plain referral tracking ("which doctors send us patients"); the owner decides whether to use the % at all
+
+### Google Business profile & reviews
+- Settings for the **Google review link** and the Google Maps place link
+- "Rate us on Google" button on the home page (testimonials), footer and contact page, and in the customer's booking once it is completed
+- The admin's "Report ready" WhatsApp template ends with the review link; a one-tap **"Ask for review"** on completed bookings
+- `MedicalBusiness` structured data (schema.org JSON-LD) with address, phone, hours and map link, for better Google search and Maps results
+- `docs/SETUP.md` covers creating and verifying the free Google Business Profile and copying its review link
+- Live Google reviews are **not** embedded (that needs the paid Places API); the site keeps its own testimonials
+
 ### Invoice
 - Lab letterhead, invoice number, booking number, patient details, referring doctor
 - Line items with offer prices
@@ -134,11 +156,13 @@ docs/ADMIN-GUIDE.md      how to use the admin panel
 ### Data model (Supabase)
 | Table | Key fields |
 |-------|-----------|
-| `profiles` | id (= auth user), name, phone, gender, dob, address, **role** (customer/admin) |
+| `profiles` | id (= auth user), name, phone, gender, dob, address, **role** (customer/admin/collector) |
 | `family_members` | user_id, name, relation, gender, age |
 | `items` | type (test/package), code, name, category, price, mrp, sample_type, preparation, report_time, includes[], popular, active |
 | `offers` | title, discount_type (percent/flat), value, applies_to, item_ids[], **coupon_code** (empty = automatic), min_order, max_discount, start/end date, active, show_banner |
-| `bookings` | booking_no (TD1001…), user_id, patient details, collection_type, address, slot_date, slot_time, items (snapshot), subtotal, offer_discount, coupon_code, coupon_discount, home_charge, total, **status**, referred_by, report_path, prescription_path, invoice_id |
+| `bookings` | booking_no (TD1001…), user_id, patient details, collection_type, address, slot_date, slot_time, lat/lng, **collector_id, route_order, collected_at, amount_collected**, doctor_id, items (snapshot), subtotal, offer_discount, coupon_code, coupon_discount, home_charge, total, **status**, referred_by, report_path, prescription_path, invoice_id |
+| `doctors` | name, clinic, phone, referral_pct (default 0), active |
+| `referral_payouts` | doctor_id, period from/to, amount, paid_on, note |
 | `invoices` | invoice_no (INV-YYMM-0001), booking_id, patient snapshot, items, discounts, **extra_discount (₹/%) + note**, home_charge, total, payment_status, payment_mode |
 | `settings` | single row of JSON: lab info, fees, slots, testimonials |
 
@@ -147,8 +171,19 @@ docs/ADMIN-GUIDE.md      how to use the admin panel
 - Customers can read and write **only their own** profile, family members, bookings, invoices and files
 - Customers **cannot** change their own role, edit a booking after placing it (only cancel it), or see other people's coupon codes or data
 - **Server-side pricing**: for customer bookings the database recalculates every price from the catalogue, offers, coupon and home-collection rule. It also checks the date range, the address and slot capacity, so prices can't be faked from the browser.
+- **Collectors** can read only the bookings assigned to them, and can only change those to "sample collected" (with time and amount). They cannot see prices in the catalogue editor, other bookings, customers or reports
+- Doctors' referral % and payouts are admin-only; customers see only doctor names in the checkout picker
 - Only admins can edit the catalogue, offers, settings, booking status, invoices and reports
 - The `service_role` key is **never** used in the website or committed to this repo. Only the public `anon` key goes in `config.js`, which is safe by design.
+
+### Design system
+Apple-inspired, applied with the `audit-suite` design plugins (emil-design-engineering, make-interfaces-feel-better, Vercel web interface guidelines):
+- System font stack (SF on Apple devices), near-black ink `#1d1d1f` on `#f5f5f7`, one teal brand colour, frosted sticky header, segmented control for tabs
+- Depth from layered transparent **shadows instead of borders**; concentric radii; `tabular-nums` on all prices; balanced headings
+- Motion: ease-out, 150–250 ms, `scale(.97)` on press, staggered hero entrance; **everything disabled under `prefers-reduced-motion`**; hover effects only on mouse devices; no `transition: all`
+- Touch: 44 px tap targets, 16 px inputs (no iOS zoom), safe-area insets, `touch-action: manipulation`, modals don't scroll the page behind them
+- Accessibility: skip link, visible focus rings, `aria-live` toasts, labelled icon buttons, focus returns to the opener when a dialog closes
+- Fixed z-index scale; long lists use `content-visibility` to stay fast on low-end phones
 
 ## 5. Phases
 
@@ -186,7 +221,7 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 - [x] **Whole-rupee prices**: discounts are rounded to whole rupees in both the browser and the database, so prices never show as ₹1,999.20
 
 **Done when:** a visitor on a phone can find "Thyroid", see the offer price and add it to the cart.
-✔ `npm run test:e2e`: 13 browser tests (Microsoft Edge) covering every page on desktop and a 375 px phone, with checks for JS errors and horizontal overflow. `tools/screenshots.mjs` captures phone screenshots for design review. Issues found and fixed during review: hero/footer text touching the screen edge on phones, 3 px overflow on the offers page, the WhatsApp button covering card buttons, a listener leak on the offers page, and the price/Add button too far down on phones.
+✔ `npm run test:e2e`: 15 browser tests (including accessibility and reduced-motion checks) (Microsoft Edge) covering every page on desktop and a 375 px phone, with checks for JS errors and horizontal overflow. `tools/screenshots.mjs` captures phone screenshots for design review. Issues found and fixed during review: hero/footer text touching the screen edge on phones, 3 px overflow on the offers page, the WhatsApp button covering card buttons, a listener leak on the offers page, and the price/Add button too far down on phones.
 
 ### Phase 3: Customer login & booking
 - [ ] Register / login (phone + password, validation for Indian mobile numbers)
@@ -227,6 +262,33 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 
 **Done when:** an invoice with an extra discount prints correctly on A4 and on a phone.
 
+### Phase 6A: Collector app & routes
+- [ ] Migration: `collector` role, booking columns (collector_id, route_order, lat/lng, collected_at, amount_collected), RLS and a trigger so collectors can only mark their own stops collected
+- [ ] Admin: create collector accounts; assign/reassign from the bookings list and booking detail; reorder a day's route
+- [ ] `/collector` view (phone-first, installable): today/tomorrow tabs, stops in order, call / WhatsApp / Navigate, "Mark collected" with amount and payment mode
+- [ ] "Open full route" in Google Maps (multi-stop directions link, no API key)
+- [ ] "Use my location" at checkout (browser geolocation, optional)
+- [ ] Live tests: a collector cannot read unassigned bookings, change prices or set any status other than "sample collected"
+
+**Done when:** the admin assigns three home visits, the collector opens the route on a phone, and marking a stop collected shows up on the admin dashboard.
+
+### Phase 6B: Doctor referrals
+- [ ] Migration: `doctors`, `referral_payouts`, `bookings.doctor_id`; admin-only RLS; a public RPC that returns doctor names only
+- [ ] Doctors manager (add, edit, hide; optional referral %)
+- [ ] Doctor picker in checkout and walk-in forms
+- [ ] Referral report by doctor and date range (patients, billed, referral due, paid), print and CSV export; record payouts
+
+**Done when:** the report for last month matches the paid invoices of referred bookings, and a customer cannot see any referral %.
+
+### Phase 6C: Google Business profile & reviews
+- [ ] Settings: Google review link, Maps place link
+- [ ] "Rate us on Google" on home, footer, contact page and completed bookings (shown only when the link is set)
+- [ ] "Ask for review" WhatsApp template for the admin; review link in the "Report ready" message
+- [ ] schema.org `MedicalBusiness` JSON-LD built from settings
+- [ ] SETUP.md section: create and verify the free Google Business Profile, copy the review link
+
+**Done when:** a completed booking shows the review button, and Google's Rich Results Test accepts the structured data.
+
 ### Phase 7: Supabase backend ✅
 - [x] Migration `supabase/migrations/20261222000000_init.sql`: tables, sequences (booking and invoice numbers), triggers (auto-create profile, protect role/phone, **server-side price recalculation**), RLS policies, RPCs (`get_coupon`, `slot_counts`, `cancel_booking`, `admin_reset_password`), private storage buckets with type and size limits, and their policies
 - [x] `seed.sql`: catalogue, offers and settings, generated from `seed.js`
@@ -245,7 +307,7 @@ Bugs found and fixed during this phase:
 - [ ] Automated browser tests (Playwright + Edge) on demo mode, covering register → book → admin completes → invoice → customer sees report and invoice; admin price change; offer and coupon maths
 - [ ] Manual check on mobile sizes (360 px) and desktop
 - [ ] Security test in live mode: customer tries to read others' data, change own role, or edit prices (all must fail)
-- [ ] Accessibility basics: labels, contrast, keyboard use
+- [ ] Accessibility basics: labels, contrast, keyboard use (skip link, labels, tap targets and reduced motion are already covered by e2e tests)
 - [ ] Performance: no heavy libraries; page load under 1 s on 4G
 
 ### Phase 9: Go-live & handover
@@ -269,9 +331,7 @@ Done together with the lab owner, using **his** accounts.
 | Automatic WhatsApp messages (booking confirmed, report ready) via the WhatsApp Business API | Per-message fees |
 | SMS OTP login / forgot password | ~₹0.15–0.25 per SMS |
 | Online payment (Razorpay / UPI) | ~2% per transaction |
-| Collector (phlebotomist) app view with an assigned route | Free (more dev work) |
-| Doctor referral commission reports | Free (more dev work) |
-| Google Business profile + reviews link | Free |
+| Live collector GPS tracking for customers ("collector is 5 min away") | Free tier possible, more dev work |
 | Supabase Pro (no pausing, daily backups) once the business grows | $25/month |
 
 ## 6. Risks & how they're handled

@@ -19,6 +19,10 @@ No online payment: customers pay at the visit. Everything runs on free tiers (Gi
 | Book for self or family, home or lab, choose a slot | Walk-in / phone bookings |
 | Prescription upload | Invoices with extra discount; print/PDF; WhatsApp share |
 | Booking history, reports, invoices, book again | Customers list, password reset, lab settings |
+| Free home collection (~~₹100~~ FREE), "Use my location" | **Collector app**: assigned home visits in route order, one-tap Google Maps route |
+| "Rate us on Google" after a completed visit | **Doctor referral** tracking and reports; Google review requests |
+
+Design: Apple-inspired, accessible (skip link, reduced motion, 44 px tap targets). See [PLAN.md](PLAN.md#design-system).
 
 ## Tech
 Plain HTML, CSS and JavaScript (no build step) · Supabase (Postgres, Auth, Storage, Row Level Security) · Cloudflare Pages · GitHub Actions keep-alive.

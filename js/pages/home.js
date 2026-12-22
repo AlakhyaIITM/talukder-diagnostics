@@ -27,7 +27,7 @@ export default function home(root) {
         <p class="hero-lead">${s.tagline}</p>
         <form class="search-box" id="hero-search" role="search">
           ${icon('search')}
-          <input name="q" type="search" placeholder="Search tests — e.g. thyroid, CBC, vitamin D" aria-label="Search tests" autocomplete="off">
+          <input name="q" type="search" placeholder="Search thyroid, CBC, sugar…" aria-label="Search tests" autocomplete="off" spellcheck="false" enterkeyhint="search">
           <button class="btn btn-primary btn-sm" type="submit">Search</button>
         </form>
         <div class="quick-chips">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
@@ -78,7 +78,7 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section" style="background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+  <section class="section section-white">
     <div class="container">
       <div class="section-head"><div><h2>How it works</h2><p>Book in under a minute — no payment needed online</p></div></div>
       <div class="steps">
