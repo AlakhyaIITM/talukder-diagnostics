@@ -24,7 +24,8 @@ export function html(strings, ...vals) {
   return new Raw(out);
 }
 
-export const render = (el, tpl) => { el.innerHTML = tpl instanceof Raw ? tpl.s : String(tpl); };
+// Arrays (e.g. list.map(html`…`)) are joined without the commas String() would add.
+export const render = (el, tpl) => { el.innerHTML = tpl instanceof Raw ? tpl.s : Array.isArray(tpl) ? fmtVal(tpl) : String(tpl); };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

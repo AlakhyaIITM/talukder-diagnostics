@@ -19,6 +19,7 @@ export default async function bookingsPage(root, { query }) {
     when: query.get('when') || 'all',
     type: query.get('type') || 'all',
     q: query.get('q') || '',
+    unbilled: query.get('invoice') === 'none', // from the dashboard: completed but not billed yet
   };
   const today = todayISO();
 
@@ -26,6 +27,7 @@ export default async function bookingsPage(root, { query }) {
   const matches = (b, status = f.status) => {
     if (status === 'remaining' ? !ACTIVE.includes(b.status) : status !== 'all' && b.status !== status) return false;
     if (f.type !== 'all' && b.collection_type !== f.type) return false;
+    if (f.unbilled && b.invoice_id) return false;
     const d = b.slot_date;
     if (f.when === 'today' && d !== today) return false;
     if (f.when === 'tomorrow' && d !== addDays(today, 1)) return false;
@@ -50,6 +52,7 @@ export default async function bookingsPage(root, { query }) {
     if (f.when !== 'all') p.set('when', f.when);
     if (f.type !== 'all') p.set('type', f.type);
     if (f.q) p.set('q', f.q);
+    if (f.unbilled) p.set('invoice', 'none');
     history.replaceState(null, '', `#/admin/bookings${p.toString() ? '?' + p : ''}`); // no re-render
   };
 
@@ -68,6 +71,7 @@ export default async function bookingsPage(root, { query }) {
         ${STATUS_FILTERS.map(([k, t]) => html`<button class="chip ${f.status === k ? 'active' : ''}" data-status="${k}" aria-pressed="${f.status === k}">${t}<span class="chip-count" data-count="${k}"></span></button>`)}
       </div>
     </div>
+    ${f.unbilled ? html`<p class="notice" id="bk-unbilled">${icon('file')} <span>Only bookings without an invoice. <button class="link-btn" data-all-invoices>Show all</button></span></p>` : ''}
     <p class="muted small result-line" id="bk-count" aria-live="polite"></p>
     <div id="bk-list"></div>`, html`<a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New booking</a>`));
 
@@ -92,6 +96,7 @@ export default async function bookingsPage(root, { query }) {
   root.addEventListener('click', async (e) => {
     const st = e.target.closest('[data-status]'); if (st) { f.status = st.dataset.status; draw(); return; }
     const ty = e.target.closest('[data-type]'); if (ty) { f.type = ty.dataset.type; draw(); return; }
+    if (e.target.closest('[data-all-invoices]')) { f.unbilled = false; $('#bk-unbilled', root)?.remove(); draw(); return; }
     const nx = e.target.closest('[data-next]');
     if (nx) {
       nx.disabled = true;

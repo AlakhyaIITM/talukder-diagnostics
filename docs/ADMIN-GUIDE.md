@@ -18,6 +18,7 @@ How to run the lab from the website. You need a phone or computer with a browser
 | After the blood draw | Tap **Sample collected** | Booking, or the quick button in the list |
 | Report ready | Upload the PDF or photo, tick **Mark completed** | Booking → **Report** |
 | Then | Send "report ready". The customer can download it from their account | Booking → **WhatsApp** → *Report ready* |
+| At payment | Create the invoice, mark it paid, print it or send it on WhatsApp | Booking → **Create invoice** |
 | Evening | Check **Remaining**: anything not completed or cancelled | **Bookings** |
 
 A booking moves through: **New → Confirmed → Sample collected → Completed**. It can be **Cancelled** at any time before completion, and restored later.
@@ -50,6 +51,25 @@ A booking moves through: **New → Confirmed → Sample collected → Completed*
 5. Save. You land on the new booking.
 
 Prices on walk-ins are the current site prices; there is no online payment anywhere.
+
+## Invoices
+
+**Create:** open the booking → **Create invoice**.
+- Each test shows the price that will be charged. Change it if needed (e.g. a special rate); the customer's booking keeps its own price.
+- **Add a test done at the visit** by searching for it. Remove a line with the bin icon.
+- **Home collection charge:** usually ₹0 (free).
+- **Extra discount:** tap **₹** or **%**, type the amount and a **reason** (e.g. "Senior citizen"). The reason is printed on the invoice.
+- **Payment:** choose **Paid** and how (cash, UPI, card, bank transfer), or leave **Not paid yet**.
+- The total updates as you type. **Create invoice** opens the printable invoice.
+
+**On the invoice page:**
+- **Print / Save PDF** opens the browser's print window. Choose "Save as PDF" to keep a file, or print on A4.
+- **Send** opens WhatsApp with a summary for the patient (and a link if they have an account).
+- **Mark paid**, **Edit**, and for unpaid invoices made by mistake, **Delete**. Paid invoices can't be deleted; mark them unpaid first if you must. Invoice numbers are never reused.
+
+**Admin → Invoices** lists every invoice with totals for the period: billed, collected, due and discounts given. Filter by this month, last month, last 30 days, all, or your own dates, and by paid/unpaid. **Mark paid** works straight from the list. **Download CSV** gives a spreadsheet for your accountant.
+
+Customers see their invoice in **My bookings** and can print or save it themselves.
 
 ## Tests & packages
 
@@ -93,6 +113,5 @@ A customer's phone number is their login, so only you can change it (ask the dev
 - Customers never pay online. They pay at the visit or at the lab.
 - Prices are checked by the database when a customer books, so nobody can change a price in their browser.
 - Only admins can see other people's bookings, reports and prescriptions.
-- Invoices (with an extra discount section) come in the next update (Phase 6), from the booking page.
 
 **Something wrong?** Note the booking number and what you clicked, and send it to the developer.

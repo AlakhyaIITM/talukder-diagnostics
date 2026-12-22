@@ -108,6 +108,16 @@ try {
   if (wk.error || wk.data.status !== 'sample_collected' || wk.data.source !== 'walkin' || !wk.data.user_id) throw new Error('walk-in not saved as expected: ' + JSON.stringify(wk.data || wk.error));
   step(`walk-in ${wk.data.booking_no} linked to the customer, marked sample collected`);
 
+  // invoice for the walk-in: ₹20 extra discount, paid by UPI; the customer can read it, nobody else
+  await p.click('[data-inv-new]'); await p.waitForSelector('#invoice-form');
+  await p.fill('#inv-disc', '20'); await p.fill('#inv-note', 'Smoke test');
+  await p.selectOption('#inv-mode', 'UPI');
+  await p.click('#invoice-form [type=submit]'); await hash('invoice/'); await p.waitForSelector('.invoice-sheet');
+  const invRow = await service.from('invoices').select('*').eq('booking_id', wk.data.id).single();
+  if (invRow.error || Number(invRow.data.total) !== Number(wk.data.total) - 20 || invRow.data.payment_mode !== 'UPI') throw new Error('invoice not saved as expected: ' + JSON.stringify(invRow.data || invRow.error));
+  if (!/Rupees .* Only/.test(await p.textContent('.invoice-sheet'))) throw new Error('amount in words missing');
+  step(`invoice ${invRow.data.invoice_no} created (${invRow.data.total}), printable page shown`);
+
   // bookings list sees both bookings (paged fetch)
   await p.goto(B + '#/admin/bookings?status=all'); await p.waitForSelector('#bk-q');
   await p.fill('#bk-q', phone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 2, null, { polling: 100, timeout: 15000 });
@@ -132,7 +142,9 @@ try {
   const cust = createClient(env.API_URL, env.ANON_KEY, { auth: { persistSession: false } });
   const li = await cust.auth.signInWithPassword({ email: `91${phone}@phone.talukderdiagnostics.in`, password: 'fresh123' });
   if (li.error) throw new Error('customer could not log in with the reset password: ' + li.error.message);
-  step('admin password reset (RPC) → customer logs in with it');
+  const own = await cust.from('invoices').select('id, invoice_no');
+  if (own.error || own.data.length !== 1 || own.data[0].id !== invRow.data.id) throw new Error('customer should see exactly their one invoice: ' + JSON.stringify(own.data || own.error));
+  step('admin password reset (RPC) → customer logs in with it and sees only their invoice');
 
   if (errs.length) throw new Error('browser errors: ' + errs.join(' | '));
   console.log(`\n${n} passed`);

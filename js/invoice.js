@@ -1,0 +1,75 @@
+// Invoice helpers shared by the admin and customer pages.
+import { money, fmtDate, todayISO, addDays } from './ui.js';
+
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
+  'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+function belowHundred(n) {
+  return n < 20 ? ONES[n] : `${TENS[Math.floor(n / 10)]}${n % 10 ? ' ' + ONES[n % 10] : ''}`;
+}
+function belowThousand(n) {
+  const h = Math.floor(n / 100), r = n % 100;
+  return [h ? `${ONES[h]} Hundred` : '', r ? belowHundred(r) : ''].filter(Boolean).join(' ');
+}
+
+/** Whole number in words with Indian grouping (thousand, lakh, crore). */
+export function numberInWords(n) {
+  n = Math.floor(Math.abs(Number(n) || 0));
+  if (n === 0) return 'Zero';
+  const parts = [];
+  const crore = Math.floor(n / 1e7); n %= 1e7;
+  const lakh = Math.floor(n / 1e5); n %= 1e5;
+  const thousand = Math.floor(n / 1000); n %= 1000;
+  if (crore) parts.push(`${numberInWords(crore)} Crore`);
+  if (lakh) parts.push(`${belowHundred(lakh)} Lakh`);
+  if (thousand) parts.push(`${belowHundred(thousand)} Thousand`);
+  if (n) parts.push(belowThousand(n));
+  return parts.join(' ');
+}
+
+/** "Rupees One Thousand Two Hundred and Fifty Paise Only" style, as printed on Indian bills. */
+export function rupeesInWords(amount) {
+  const v = Math.round((Number(amount) || 0) * 100);
+  const rupees = Math.floor(v / 100), paise = v % 100;
+  return `Rupees ${numberInWords(rupees)}${paise ? ` and ${belowHundred(paise)} Paise` : ''} Only`;
+}
+
+export const PAYMENT_MODES = ['Cash', 'UPI', 'Card', 'Bank transfer'];
+
+/** Text for sharing an invoice on WhatsApp. */
+export function invoiceMessage(inv, settings, link = '') {
+  const lines = (inv.items || []).map((l) => `• ${l.name}: ${money(l.final)}`);
+  const disc = Number(inv.offer_discount || 0) + Number(inv.coupon_discount || 0) + Number(inv.extra_discount || 0);
+  return [
+    `Hello ${inv.patient_name},`,
+    `Invoice ${inv.invoice_no} from ${settings.lab_name} (${fmtDate(inv.created_at)}):`,
+    ...lines,
+    disc ? `Discount: −${money(disc)}` : '',
+    Number(inv.home_charge) ? `Home collection: ${money(inv.home_charge)}` : '',
+    `Total: ${money(inv.total)} (${inv.payment_status === 'paid' ? `paid${inv.payment_mode ? ' by ' + inv.payment_mode : ''}` : 'to be paid'})`,
+    link ? `View or download: ${link}` : '',
+    'Thank you!',
+  ].filter(Boolean).join('\n');
+}
+
+/** Date (YYYY-MM-DD) of a timestamp in the lab's time zone, India (UTC+5:30). */
+export const labDay = (iso) => new Date(new Date(iso).getTime() + 330 * 60000).toISOString().slice(0, 10);
+
+export const PERIODS = [['month', 'This month'], ['last', 'Last month'], ['30', 'Last 30 days'], ['all', 'All time'], ['custom', 'Dates…']];
+
+/** [from, to] (inclusive, YYYY-MM-DD) for a period key; null = no limit. */
+export function periodRange(key, today = todayISO(), from = '', to = '') {
+  const month = today.slice(0, 7);
+  if (key === 'month') return [`${month}-01`, today];
+  if (key === 'last') {
+    const [y, m] = month.split('-').map(Number);
+    const ly = m === 1 ? y - 1 : y, lm = m === 1 ? 12 : m - 1;
+    const last = new Date(Date.UTC(ly, lm, 0)).getUTCDate(); // day 0 of next month = last day of this one
+    const mm = String(lm).padStart(2, '0');
+    return [`${ly}-${mm}-01`, `${ly}-${mm}-${String(last).padStart(2, '0')}`];
+  }
+  if (key === '30') return [addDays(today, -29), today];
+  if (key === 'custom') return [from || null, to || null];
+  return [null, null];
+}

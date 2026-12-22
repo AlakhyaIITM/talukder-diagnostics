@@ -211,7 +211,8 @@ function invoiceModal(inv) {
       ${Number(inv.home_charge) ? html`<div class="summary-line"><span>Home collection</span><span class="num">${money(inv.home_charge)}</span></div>` : ''}
       <div class="summary-line total"><span>Total</span><span class="num">${money(inv.total)}</span></div>
     </div>
-    <p class="small muted">${inv.payment_status === 'paid' ? `Paid${inv.payment_mode ? ' by ' + inv.payment_mode : ''}.` : 'Not paid yet — pay at your visit.'} Diagnostic services are exempt from GST.</p>`);
+    <p class="small muted">${inv.payment_status === 'paid' ? `Paid${inv.payment_mode ? ' by ' + inv.payment_mode : ''}.` : 'Not paid yet — pay at your visit.'} Diagnostic services are exempt from GST.</p>
+    <div class="row-end"><a class="btn btn-primary" href="#/invoice/${inv.id}">${icon('printer')} Open / save as PDF</a></div>`);
 }
 
 // ---------------------------------------------------------------------

@@ -25,6 +25,7 @@ const ROUTES = [
   { path: '/booked/:id', page: () => import('./pages/booked.js'), guard: 'auth' },
   { path: '/account/*', page: () => import('./pages/account.js'), guard: 'auth' },
   { path: '/admin/*', page: () => import('./pages/admin/index.js'), guard: 'admin' },
+  { path: '/invoice/:id', page: () => import('./pages/invoice.js'), guard: 'auth' },
 ];
 
 const NAV = [

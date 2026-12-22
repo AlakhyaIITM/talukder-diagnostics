@@ -38,6 +38,7 @@ const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v1')
 const toastHas = (p, re) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(s).test(t.textContent)), re.source, { polling: 100, timeout: 8000 });
 
 const A = await page();
+const ctx = {};
 console.log('admin panel');
 
 await test('customers cannot open the admin panel', async () => {
@@ -240,10 +241,115 @@ await test('settings: free-above rule and lab name reach the site', async () => 
   assert.equal((await db(A)).settings.free_home_collection_above, 0);
 });
 
+await test('invoice: create from a booking with an edited price, extra discount and payment; print page', async () => {
+  let d = await db(A);
+  const b = d.bookings.find((x) => !x.invoice_id && x.status !== 'cancelled' && x.items.length >= 1 && x.user_id);
+  await nav(A, `#/admin/booking/${b.id}`);
+  await A.click('[data-inv-new]'); await A.waitForSelector('#invoice-form');
+  assert.equal(await A.$$eval('#inv-lines li', (l) => l.length), b.items.length);
+  // charge ₹10 less on the first line; add an ESR done at the visit
+  const first = A.locator('#inv-lines [data-line="0"]');
+  const charged = Number(await first.inputValue()) - 10;
+  await first.fill(String(charged));
+  await A.fill('#inv-q', 'esr'); await A.click('#inv-results [data-add="esr"]');
+  assert.equal(await A.$$eval('#inv-lines li', (l) => l.length), b.items.length + 1);
+  // extra discount needs a reason; "paid" needs a mode
+  await A.fill('#inv-disc', '50');
+  await A.click('#invoice-form [type=submit]');
+  assert.match(await A.textContent('#invoice-form .form-error'), /reason/);
+  await A.fill('#inv-note', 'Regular patient');
+  await A.check('input[name="payment_status"][value="paid"]');
+  await A.click('#invoice-form [type=submit]');
+  assert.match(await A.textContent('#invoice-form .form-error'), /How was it paid/);
+  await A.selectOption('#inv-mode', 'UPI');
+  const shown = await A.textContent('#inv-total');
+  await A.click('#invoice-form [type=submit]');
+  await hashIs(A, /#\/invoice\//); await A.waitForSelector('.invoice-sheet');
+  d = await db(A);
+  const inv = d.invoices.find((i) => i.booking_id === b.id);
+  const esr = d.items.find((i) => i.id === 'esr');
+  const lines = b.items.reduce((s, l) => s + l.final, 0) - 10 + esr.price;
+  const before = lines - Math.min(b.coupon_discount || 0, lines);
+  assert.equal(inv.extra_discount, 50); assert.equal(inv.total, before - 50 + (b.home_charge || 0));
+  assert.equal(inv.payment_status, 'paid'); assert.equal(inv.payment_mode, 'UPI'); assert.equal(inv.discount_note, 'Regular patient');
+  assert.equal(d.bookings.find((x) => x.id === b.id).items.length, b.items.length, 'booking lines unchanged');
+  // the printed page
+  const sheet = await A.textContent('.invoice-sheet');
+  assert.ok(sheet.includes(shown.trim()), `total ${shown} on the sheet`);
+  assert.match(sheet, /Rupees .* Only/); assert.match(sheet, /Regular patient/); assert.match(sheet, new RegExp(inv.invoice_no));
+  assert.match(await A.textContent('.inv-stamp'), /Paid/);
+  assert.ok(await A.isVisible('[data-print]'));
+  assert.match(decodeURIComponent(await A.getAttribute('.invoice-tools .btn-wa', 'href')), new RegExp(`${inv.invoice_no}[\\s\\S]*paid by UPI`));
+  assert.ok(!(await A.$('[data-delete]')), 'paid invoices have no delete button');
+  ctx.inv = inv;
+});
+
+await test('invoices list: filters, totals, mark paid, CSV', async () => {
+  await nav(A, '#/admin/invoices?period=all');
+  await A.waitForSelector('#iv-list tbody tr');
+  const all = (await db(A)).invoices;
+  assert.match(await A.textContent('#iv-count'), new RegExp(`^${all.length} invoice`));
+  await A.click('[data-pay="unpaid"]');
+  const unpaid = all.filter((i) => i.payment_status !== 'paid');
+  await A.waitForFunction((n) => document.querySelectorAll('#iv-list tbody tr').length === n || (n === 0 && document.querySelector('#iv-list .empty')), unpaid.length);
+  assert.match(A.url(), /pay=unpaid/);
+  // make one unpaid invoice for the test if the demo data has none
+  if (!unpaid.length) {
+    await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.invoices[0].payment_status = 'unpaid'; d.invoices[0].payment_mode = ''; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+    await nav(A, '#/admin/invoices?period=all&pay=unpaid');
+  }
+  const id = await A.getAttribute('#iv-list [data-paid] >> nth=0', 'data-paid');
+  await A.click(`[data-paid="${id}"]`); await A.click('.modal [data-mode="Cash"]');
+  await toastHas(A, /paid by Cash/);
+  assert.equal((await db(A)).invoices.find((i) => i.id === id).payment_mode, 'Cash');
+  assert.ok(!(await A.$(`[data-paid="${id}"]`)));
+  // search
+  await A.click('[data-pay="all"]'); await A.fill('#iv-q', ctx.inv.invoice_no);
+  await A.waitForFunction(() => document.querySelectorAll('#iv-list tbody tr').length === 1);
+  // CSV
+  const [dl] = await Promise.all([A.waitForEvent('download'), A.click('[data-csv]')]);
+  const csv = await (await dl.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
+  assert.match(csv, /^\ufeffInvoice,Date,Booking/); assert.match(csv, new RegExp(ctx.inv.invoice_no));
+  // custom dates far in the past: nothing
+  await A.fill('#iv-q', ''); await A.click('[data-period="custom"]');
+  await A.fill('#iv-from', '2001-01-01'); await A.fill('#iv-to', '2001-01-31'); await A.locator('#iv-to').dispatchEvent('change');
+  await A.waitForSelector('#iv-list .empty');
+});
+
+await test('unpaid invoice can be deleted and the booking billed again; customer sees only their own', async () => {
+  const d = await db(A);
+  const b = d.bookings.find((x) => !x.invoice_id && x.status !== 'cancelled' && x.user_id === d.users.find((u) => u.phone === '9876543210').id)
+    || d.bookings.find((x) => !x.invoice_id && x.status !== 'cancelled');
+  await nav(A, `#/admin/booking/${b.id}`);
+  await A.click('[data-inv-new]'); await A.waitForSelector('#invoice-form');
+  await A.click('#invoice-form [type=submit]'); await hashIs(A, /#\/invoice\//); await A.waitForSelector('.invoice-sheet');
+  assert.match(await A.textContent('.inv-stamp'), /Unpaid/);
+  const invId = (await A.evaluate(() => location.hash)).split('/').pop();
+  await A.click('[data-delete]'); await A.click('.modal [data-ok]');
+  await hashIs(A, /#\/admin\/booking\//); await A.waitForSelector('[data-inv-new]');
+  assert.ok(!(await db(A)).invoices.some((i) => i.id === invId));
+  // another customer can't open someone else's invoice
+  const c = await page();
+  await c.goto(BASE); await c.waitForSelector('.hero');
+  await c.evaluate((data) => localStorage.setItem('td_demo_v1', data), JSON.stringify({ ...(await db(A)), session: null }));
+  await c.reload(); await login(c, '9876543210', 'fresh123');
+  const amit = (await db(c)).users.find((u) => u.phone === '9876543210');
+  const others = (await db(c)).invoices.find((i) => i.user_id && i.user_id !== amit.id);
+  await nav(c, `#/invoice/${others.id}`);
+  assert.match(await c.textContent('#app'), /Invoice not found/);
+  const mine = (await db(c)).invoices.find((i) => i.user_id === amit.id);
+  if (mine) {
+    await nav(c, `#/invoice/${mine.id}`); await c.waitForSelector('.invoice-sheet');
+    assert.ok(!(await c.$('[data-edit]')) && !(await c.$('[data-paid]')), 'customers get no admin buttons');
+    assert.ok(await c.isVisible('[data-print]'));
+  }
+  await c.context().close();
+});
+
 await test('admin pages fit a phone screen', async () => {
   const p = await page({ width: 375, height: 760 }, { isMobile: true, hasTouch: true });
   await login(p, '9999999999', 'admin123');
-  for (const h of ['#/admin', '#/admin/bookings', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/settings']) {
+  for (const h of ['#/admin', '#/admin/bookings', '#/admin/invoices?period=all', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/settings']) {
     await nav(p, h);
     const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 1, `${h} overflows by ${overflow}px`);

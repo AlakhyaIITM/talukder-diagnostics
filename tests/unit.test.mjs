@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
 
-const { priceOf, cartTotals, applyCoupon, invoiceTotals, offerIsLive } = await import('../js/pricing.js');
+const { priceOf, cartTotals, applyCoupon, invoiceTotals, invoiceLines, offerIsLive } = await import('../js/pricing.js');
 const { demoApi: api } = await import('../js/api/demo.js');
 const { todayISO, addDays } = await import('../js/ui.js');
 
@@ -163,6 +163,75 @@ await test('admin: walk-in booking → complete → invoice with discount', asyn
   await assert.rejects(api.createInvoice(b.id, {}), /already/);
   const upd = await api.updateInvoice(inv.id, { extra_discount_type: 'percent', extra_discount_value: 10 });
   assert.equal(upd.total, t.total - Math.round(t.total * 0.1));
+});
+await test('invoice keeps its own lines: edited prices and an added test leave the booking alone', async () => {
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const catalog = await api.listItems();
+  const [cbc, lipid] = ['cbc', 'lipid'].map((id) => catalog.find((i) => i.id === id));
+  const b = await api.createBooking({ patient_name: 'Bill Me', phone: '9000000002', collection_type: 'home', address: '1 Road', slot_date: T, slot_time: '', items: [{ id: cbc.id, name: cbc.name, price: cbc.price, final: cbc.price }], home_charge: 0 });
+  const inv = await api.createInvoice(b.id, {
+    items: [{ id: cbc.id, name: cbc.name, price: cbc.price, final: 150 }, { id: lipid.id, name: lipid.name, price: lipid.price, final: lipid.price }],
+    home_charge: 50, extra_discount_type: 'percent', extra_discount_value: 10, discount_note: 'Senior', payment_status: 'unpaid',
+  });
+  assert.equal(inv.subtotal, cbc.price + lipid.price);
+  assert.equal(inv.offer_discount, cbc.price - 150);
+  const before = 150 + lipid.price;
+  assert.equal(inv.extra_discount, Math.round(before * 0.1));
+  assert.equal(inv.total, before - Math.round(before * 0.1) + 50);
+  const after = await api.getBooking(b.id);
+  assert.equal(after.items.length, 1, 'booking lines unchanged'); assert.equal(after.total, b.total);
+  assert.equal(after.invoice_id, inv.id);
+  // editing lines later recomputes
+  const up = await api.updateInvoice(inv.id, { items: [{ id: cbc.id, name: cbc.name, price: cbc.price, final: cbc.price }] });
+  assert.equal(up.subtotal, cbc.price); assert.equal(up.offer_discount, 0);
+  // paid invoices can't be deleted; unpaid ones can, and the booking can be billed again
+  await api.updateInvoice(inv.id, { payment_status: 'paid', payment_mode: 'Cash' });
+  await assert.rejects(api.deleteInvoice(inv.id), /paid/);
+  await api.updateInvoice(inv.id, { payment_status: 'unpaid', payment_mode: '' });
+  await api.deleteInvoice(inv.id);
+  assert.equal((await api.getBooking(b.id)).invoice_id, null);
+  const again = await api.createInvoice(b.id, {});
+  assert.notEqual(again.invoice_no, inv.invoice_no, 'invoice numbers are never reused');
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await assert.rejects(api.deleteInvoice(again.id));
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+});
+await test('render() joins arrays without commas and escapes plain strings in them', async () => {
+  const { render, html } = await import('../js/ui.js');
+  const el = { innerHTML: '' };
+  render(el, ['<b>', html`<i>a</i>`, html`<i>b</i>`]);
+  assert.equal(el.innerHTML, '&lt;b&gt;<i>a</i><i>b</i>');
+});
+await test('invoice maths: lines, totals never negative', () => {
+  const { items, subtotal, offer_discount } = invoiceLines([{ name: 'A', price: 100, final: 120 }, { name: 'B', price: 200, final: -5 }]);
+  assert.equal(items[0].price, 120, 'charged above list raises the list price');
+  assert.equal(items[1].final, 0);
+  assert.equal(subtotal, 320); assert.equal(offer_discount, 200);
+  assert.equal(invoiceTotals({ subtotal: 100, offer_discount: 0, coupon_discount: 500, home_charge: 0 }).total, 0);
+});
+await test('amount in words (Indian numbering)', async () => {
+  const { rupeesInWords, numberInWords } = await import('../js/invoice.js');
+  assert.equal(numberInWords(0), 'Zero');
+  assert.equal(rupeesInWords(15), 'Rupees Fifteen Only');
+  assert.equal(rupeesInWords(1549), 'Rupees One Thousand Five Hundred Forty Nine Only');
+  assert.equal(rupeesInWords(100000), 'Rupees One Lakh Only');
+  assert.equal(rupeesInWords(1234567), 'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven Only');
+  assert.equal(rupeesInWords(25000000), 'Rupees Two Crore Fifty Lakh Only');
+  assert.equal(rupeesInWords(12.5), 'Rupees Twelve and Fifty Paise Only');
+});
+await test('invoice periods and WhatsApp text', async () => {
+  const { periodRange, invoiceMessage } = await import('../js/invoice.js');
+  assert.deepEqual(periodRange('month', '2026-12-23'), ['2026-12-01', '2026-12-23']);
+  assert.deepEqual(periodRange('last', '2027-01-05'), ['2026-12-01', '2026-12-31']);
+  assert.deepEqual(periodRange('last', '2028-03-10'), ['2028-02-01', '2028-02-29']);
+  assert.deepEqual(periodRange('30', '2026-12-23'), ['2026-11-24', '2026-12-23']);
+  assert.deepEqual(periodRange('all', '2026-12-23'), [null, null]);
+  const { labDay } = await import('../js/invoice.js');
+  assert.equal(labDay('2026-11-30T19:00:00Z'), '2026-12-01', '00:30 in India on 1 Dec is December');
+  assert.equal(labDay('2026-12-01T18:00:00Z'), '2026-12-01');
+  const msg = invoiceMessage({ patient_name: 'Asha', invoice_no: 'INV-2612-0001', created_at: '2026-12-23T05:00:00Z', items: [{ name: 'CBC', final: 190 }],
+    offer_discount: 0, coupon_discount: 0, extra_discount: 20, home_charge: 0, total: 170, payment_status: 'paid', payment_mode: 'UPI' }, { lab_name: 'Lab' }, 'https://x/#/invoice/1');
+  assert.match(msg, /INV-2612-0001/); assert.match(msg, /Discount: −₹20/); assert.match(msg, /paid by UPI/); assert.match(msg, /#\/invoice\/1/);
 });
 await test('slot counts only count home, non-cancelled', async () => {
   const counts = await api.slotCounts(T);

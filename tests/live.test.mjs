@@ -253,6 +253,23 @@ await test('invoices: create with extra discount, no duplicates, update recomput
   assert.equal(Number(w.total), 350); assert.equal(w.user_id, null);
   assert.ok((await admin.listInvoices()).length >= 2);
 });
+await test('invoices keep their own lines; delete rules; customers cannot delete', async () => {
+  const walkInv = (await admin.listInvoices()).find((i) => i.booking_id === ctx.walk.id);
+  const walk = await admin.getBooking(ctx.walk.id);
+  assert.equal(Number(walk.total), 300, 'booking keeps its own price after invoicing at 350');
+  assert.equal(walk.items[0].final, 300);
+  const up = await admin.updateInvoice(walkInv.id, { items: [{ id: 'cbc', name: 'CBC', price: 350, final: 200 }, { id: 'esr', name: 'ESR', price: 200, final: 200 }] });
+  assert.equal(Number(up.subtotal), 550); assert.equal(Number(up.offer_discount), 150); assert.equal(Number(up.total), 400);
+  await rejects(A.deleteInvoice(walkInv.id));
+  await admin.updateInvoice(walkInv.id, { payment_status: 'paid', payment_mode: 'Cash' });
+  await rejects(admin.deleteInvoice(walkInv.id), /paid/);
+  await admin.updateInvoice(walkInv.id, { payment_status: 'unpaid', payment_mode: '' });
+  await admin.deleteInvoice(walkInv.id);
+  assert.equal((await admin.getBooking(ctx.walk.id)).invoice_id, null);
+  const again = await admin.createInvoice(ctx.walk.id, {});
+  assert.notEqual(again.invoice_no, walkInv.invoice_no, 'invoice numbers are never reused');
+  assert.equal(Number(again.total), 300);
+});
 await test('customer sees own invoice only; cannot create/edit invoices', async () => {
   assert.equal((await A.getInvoice(ctx.inv.id)).id, ctx.inv.id);
   assert.equal((await A.listMyInvoices()).length, 1);

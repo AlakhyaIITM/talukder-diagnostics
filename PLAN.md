@@ -259,14 +259,19 @@ Code review (engineering plugin) found and fixed: a retry after "slot is full" s
 ✔ `tests/admin.test.mjs` (11 browser tests, demo mode) covers each screen end to end, including the customer side (a hidden test disappears, a new coupon works at checkout, a reset password logs in). `npm run test:local-ui` now also runs the admin against the **real local Supabase** (12 flows): admin login, walk-in linked to the customer, status change, bookings search, price edit saved through RLS, password reset RPC. GitHub Actions (`.github/workflows/tests.yml`) runs every suite on each push, including a Supabase in Docker.
 Code review and tech-debt pass (engineering plugins) found and fixed: hosted Supabase returns at most 1000 rows per request, so admin lists would silently drop older bookings (now paged with `fetchAll`, unit tested); dialogs stayed open after navigating and blocked clicks; a test could be added twice under the same name; "No fasting needed" showed a Fasting tag (`needsFasting`, in `js/items.js`); report upload and "mark completed" were two separate saves; settings accepted an invalid email; the status filter changed shared state while counting. Noted for later: admin lists load all rows into the browser (fine for many thousands of bookings; move counts to SQL if it ever gets slow).
 
-### Phase 6: Invoices
-- [ ] "Generate invoice" dialog: editable line prices, home charge, extra discount (₹ or %) with a reason, payment status and mode
-- [ ] Printable invoice page (A4, letterhead) that saves as PDF via the browser
-- [ ] WhatsApp share of the invoice summary
-- [ ] Invoices list with date range, paid/unpaid filter and totals; mark as paid
-- [ ] Customer can view their own invoice
+### Phase 6: Invoices ✅
+- [x] "Create invoice" dialog on the booking page: charged price per line, add tests done at the visit, home charge, extra discount (₹ or %) with a required reason, payment status and mode (required when paid), live total
+- [x] The invoice keeps its own copy of the lines, so editing prices never changes the customer's booking
+- [x] Printable invoice page `#/invoice/:id` (A4 letterhead, amount in words in Indian numbering, paid/unpaid stamp) that saves as PDF via the browser
+- [x] WhatsApp share of the invoice summary (with a link when the patient has an account)
+- [x] Invoices list: this month / last month / 30 days / all / custom dates, paid/unpaid filter, search, totals (billed, collected, due, discounts), mark paid, CSV export for the accountant
+- [x] Edit an invoice; delete an unpaid one made by mistake (paid invoices can't be deleted; numbers are never reused)
+- [x] Dashboard: "completed bookings without an invoice" and "unpaid invoices" under Needs attention
+- [x] Customer can view and print their own invoice
 
 **Done when:** an invoice with an extra discount prints correctly on A4 and on a phone.
+✔ Checked with a printed A4 PDF and a 375 px phone screenshot. Tests: unit (amount in words, invoice lines, periods, India-time dates, WhatsApp text, demo create/edit/delete rules), `admin.test.mjs` (create with an edited price, an added test, discount and payment; list filters, mark paid, CSV; delete and re-bill; another customer can't open it), `test:local` (same rules against Postgres + RLS) and `test:local-ui` (invoice made in the browser on the real database; the customer sees only their own).
+Review fixes: `render()` printed commas between list items (also visible in the walk-in search results); invoice totals could go negative with a large coupon; "collected this month" used UTC instead of India dates; two admins creating the same invoice now get a clear message.
 
 ### Phase 6A: Collector app & routes
 - [ ] Migration: `collector` role, booking columns (collector_id, route_order, lat/lng, collected_at, amount_collected), RLS and a trigger so collectors can only mark their own stops collected

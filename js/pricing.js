@@ -100,7 +100,23 @@ export function homeIsFree(settings, amount) {
 
 /** Invoice totals: booking amounts + an optional extra discount chosen by the admin. */
 export function invoiceTotals({ subtotal, offer_discount, coupon_discount, home_charge, extra_discount_type, extra_discount_value }) {
-  const before = r2((subtotal || 0) - (offer_discount || 0) - (coupon_discount || 0));
+  const before = Math.max(0, r2((subtotal || 0) - (offer_discount || 0) - (coupon_discount || 0)));
   const extra = extra_discount_value ? discountOn(before, extra_discount_type || 'flat', extra_discount_value) : 0;
   return { extra_discount: extra, total: r2(before - extra + (Number(home_charge) || 0)) };
+}
+
+/**
+ * Invoice lines → list total and offer discount. Each line has `price` (list price)
+ * and `final` (what is charged). A charged price above the list price raises the list price.
+ */
+export function invoiceLines(items = []) {
+  const lines = items.map((l) => {
+    const final = Math.max(0, r2(l.final ?? l.price));
+    return { ...l, final, price: Math.max(r2(l.price), final) };
+  });
+  return {
+    items: lines,
+    subtotal: r2(lines.reduce((s, l) => s + l.price, 0)),
+    offer_discount: r2(lines.reduce((s, l) => s + (l.price - l.final), 0)),
+  };
 }

@@ -1,7 +1,7 @@
 // LIVE backend — Supabase (free tier). Database rules live in supabase/migrations/.
 // makeSupabaseApi(client, config) builds the API around a supabase-js client.
 import { normalizePhone } from '../ui.js';
-import { invoiceTotals } from '../pricing.js';
+import { invoiceTotals, invoiceLines } from '../pricing.js';
 
 function chk({ data, error }) {
   if (error) {
@@ -172,39 +172,45 @@ export function makeSupabaseApi(sb, CONFIG) {
     },
 
     // ---------- invoices ----------
-    async createInvoice(bookingId, opts) {
-      let b = await this.getBooking(bookingId);
+    // The invoice keeps its own copy of the lines: editing a price here doesn't change the booking.
+    async createInvoice(bookingId, opts = {}) {
+      const b = await this.getBooking(bookingId);
       if (b.invoice_id) throw new Error('Invoice already exists for this booking');
-      if (opts.items || opts.home_charge != null) {
-        const patch = {};
-        if (opts.items) {
-          patch.items = opts.items;
-          patch.subtotal = opts.items.reduce((s, l) => s + Number(l.price), 0);
-          patch.offer_discount = opts.items.reduce((s, l) => s + (Number(l.price) - Number(l.final)), 0);
-        }
-        if (opts.home_charge != null) patch.home_charge = opts.home_charge;
-        b = await this.updateBooking(b.id, patch);
-      }
+      const lines = invoiceLines(opts.items || b.items);
       const base = {
-        subtotal: b.subtotal, offer_discount: b.offer_discount, coupon_discount: b.coupon_discount, home_charge: b.home_charge,
+        subtotal: lines.subtotal, offer_discount: lines.offer_discount,
+        coupon_discount: Math.min(Number(b.coupon_discount) || 0, lines.subtotal - lines.offer_discount),
+        home_charge: opts.home_charge ?? b.home_charge ?? 0,
         extra_discount_type: opts.extra_discount_type || 'flat', extra_discount_value: opts.extra_discount_value || 0,
       };
       const t = invoiceTotals(base);
-      const inv = chk(await sb.from('invoices').insert({
+      const res = await sb.from('invoices').insert({
         booking_id: b.id, booking_no: b.booking_no, user_id: b.user_id,
         patient_name: b.patient_name, patient_age: b.patient_age, patient_gender: b.patient_gender, phone: b.phone, address: b.address,
         collection_type: b.collection_type, slot_date: b.slot_date, referred_by: b.referred_by,
-        items: b.items, ...base, coupon_code: b.coupon_code, extra_discount: t.extra_discount, discount_note: opts.discount_note || '',
+        items: lines.items, ...base, coupon_code: b.coupon_code, extra_discount: t.extra_discount, discount_note: opts.discount_note || '',
         total: t.total, payment_status: opts.payment_status || 'unpaid', payment_mode: opts.payment_mode || '',
-      }).select().single());
+      }).select().single();
+      if (res.error?.code === '23505') throw new Error('Invoice already exists for this booking'); // created at the same moment elsewhere
+      const inv = chk(res);
       await this.updateBooking(b.id, { invoice_id: inv.id });
       return inv;
     },
     async updateInvoice(id, patch) {
       const cur = chk(await sb.from('invoices').select('*').eq('id', id).single());
-      const merged = { ...cur, ...patch };
+      const p = { ...patch };
+      if (p.items) Object.assign(p, invoiceLines(p.items));
+      const merged = { ...cur, ...p };
+      merged.coupon_discount = Math.min(Number(merged.coupon_discount) || 0, merged.subtotal - merged.offer_discount);
       const t = invoiceTotals(merged);
-      return chk(await sb.from('invoices').update({ ...patch, ...t }).eq('id', id).select().single());
+      return chk(await sb.from('invoices').update({ ...p, coupon_discount: merged.coupon_discount, ...t }).eq('id', id).select().single());
+    },
+    /** Only unpaid invoices can be deleted (e.g. made by mistake); the booking can then be billed again. */
+    async deleteInvoice(id) {
+      const inv = chk(await sb.from('invoices').select('id, booking_id, payment_status').eq('id', id).single());
+      if (inv.payment_status === 'paid') throw new Error('This invoice is paid. Mark it unpaid first if you really need to delete it.');
+      chk(await sb.from('invoices').delete().eq('id', id).select('id').single());
+      if (inv.booking_id) await this.updateBooking(inv.booking_id, { invoice_id: null });
     },
     async getInvoice(id) { return chk(await sb.from('invoices').select('*').eq('id', id).single()); },
     async listInvoices() { return fetchAll(() => sb.from('invoices').select('*').order('created_at', { ascending: false }).order('id')); },

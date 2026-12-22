@@ -1,10 +1,11 @@
-// Admin booking detail: status steps, WhatsApp/call templates, report upload, notes, price-change warning.
+// Admin booking detail: status steps, WhatsApp/call templates, report upload, notes, price-change warning, invoice.
 import { html, render, $, money, fmtDate, fmtDateTime, toast, busy, confirmBox, statusBadge, STATUS } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
 import { GENDER } from '../../people.js';
 import { shell, NEXT, waTemplates, priceChanges, whenText } from './shared.js';
+import { invoiceDialog, markPaidDialog } from './invoice-form.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
 
@@ -93,8 +94,17 @@ export default async function bookingAdmin(root, { id }) {
             ${home ? html`<div class="summary-line"><span>Home collection</span><span>${Number(b.home_charge) ? money(b.home_charge) : html`<span class="free-tag">FREE</span>`}</span></div>` : ''}
             <div class="summary-line total"><span>Total</span><span class="num">${money(b.total)}</span></div>
           </div>
-          ${inv ? html`<p class="small" style="margin:0">${icon('file')} Invoice <b translate="no">${inv.invoice_no}</b> · ${inv.payment_status === 'paid' ? `Paid${inv.payment_mode ? ' · ' + inv.payment_mode : ''}` : 'Unpaid'} · ${money(inv.total)}</p>`
-            : html`<p class="small muted" style="margin:0">No invoice yet. Invoices are created from here in the next update.</p>`}
+          <div class="inv-box" id="inv-box">
+          ${inv ? html`<p class="small" style="margin:0">${icon('file')} Invoice <b translate="no">${inv.invoice_no}</b> · ${money(inv.total)} ·
+              ${inv.payment_status === 'paid' ? html`<span class="badge st-completed">Paid${inv.payment_mode ? ` · ${inv.payment_mode}` : ''}</span>` : html`<span class="badge st-pending">Unpaid</span>`}</p>
+            <div class="row" style="gap:8px;margin-top:10px">
+              <a class="btn btn-outline btn-sm" href="#/invoice/${inv.id}">${icon('printer')} Open / print</a>
+              ${inv.payment_status === 'paid' ? '' : html`<button class="btn btn-primary btn-sm" data-inv-paid>${icon('check')} Mark paid</button>`}
+            </div>`
+            : b.status === 'cancelled' ? html`<p class="small muted" style="margin:0">Cancelled bookings aren’t billed.</p>`
+            : html`<p class="small muted" style="margin:0 0 10px">No invoice yet. Check the prices, add any extra tests or a discount, then print or send it.</p>
+              <button class="btn btn-primary btn-block" data-inv-new>${icon('file')} Create invoice</button>`}
+          </div>
         </section>
       </aside>
     </div>`));
@@ -116,6 +126,12 @@ export default async function bookingAdmin(root, { id }) {
     const s = e.target.closest('[data-status]'); if (s) setStatus(s.dataset.status, s);
     if (e.target.closest('[data-report]')) openFile(() => api.reportUrl(b));
     if (e.target.closest('[data-rx]')) openFile(() => api.prescriptionUrl(b.prescription_path));
+    if (e.target.closest('[data-inv-new]')) {
+      invoiceDialog({ booking: b }).then((saved) => { if (saved) go(`#/invoice/${saved.id}`); });
+    }
+    if (e.target.closest('[data-inv-paid]')) {
+      markPaidDialog(inv).then((saved) => { if (saved) go(`#/admin/booking/${b.id}`); });
+    }
   });
 
   $('#report-form', root).addEventListener('submit', async (e) => {

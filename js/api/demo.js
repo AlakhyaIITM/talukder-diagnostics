@@ -1,7 +1,7 @@
 // DEMO backend — everything stored in this browser's localStorage.
 // Same interface as supabase.js so pages don't care which one runs.
 import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_PEOPLE, DEMO_DOCTORS } from '../seed.js';
-import { cartTotals, invoiceTotals, offerIsLive } from '../pricing.js';
+import { cartTotals, invoiceTotals, invoiceLines, offerIsLive } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
 const KEY = 'td_demo_v1';
@@ -325,20 +325,35 @@ export const demoApi = {
   async prescriptionUrl(path) { return load().files[path] || null; },
 
   // ---------- invoices ----------
-  async createInvoice(bookingId, { extra_discount_type, extra_discount_value, discount_note, payment_status, payment_mode, items, home_charge }) {
+  async createInvoice(bookingId, { extra_discount_type, extra_discount_value, discount_note, payment_status, payment_mode, items, home_charge } = {}) {
     requireAdmin(); const d = load();
     const b = d.bookings.find((x) => x.id === bookingId);
+    if (!b) throw new Error('Booking not found');
     if (b.invoice_id) throw new Error('Invoice already exists for this booking');
-    if (items) { b.items = items; b.subtotal = items.reduce((s, l) => s + l.price, 0); b.offer_discount = items.reduce((s, l) => s + (l.price - l.final), 0); }
-    if (home_charge != null) b.home_charge = home_charge;
-    const inv = makeInvoice(d, b, { type: extra_discount_type, value: extra_discount_value, note: discount_note }, { payment_status, payment_mode });
+    const lines = invoiceLines(items || b.items);
+    const inv = makeInvoice(d, { ...b, ...lines, coupon_discount: Math.min(Number(b.coupon_discount) || 0, lines.subtotal - lines.offer_discount), home_charge: home_charge ?? b.home_charge },
+      { type: extra_discount_type, value: extra_discount_value, note: discount_note }, { payment_status: payment_status || 'unpaid', payment_mode: payment_mode || '' });
+    b.invoice_id = inv.id;
     d.invoices.push(inv); save(); return clone(inv);
   },
   async updateInvoice(id, patch) {
     requireAdmin(); const inv = load().invoices.find((i) => i.id === id);
-    Object.assign(inv, patch);
+    if (!inv) throw new Error('Invoice not found');
+    const p = { ...patch };
+    if (p.items) Object.assign(p, invoiceLines(p.items));
+    Object.assign(inv, p);
+    inv.coupon_discount = Math.min(Number(inv.coupon_discount) || 0, inv.subtotal - inv.offer_discount);
     Object.assign(inv, invoiceTotals(inv));
     save(); return clone(inv);
+  },
+  async deleteInvoice(id) {
+    requireAdmin(); const d = load();
+    const inv = d.invoices.find((i) => i.id === id);
+    if (!inv) throw new Error('Invoice not found');
+    if (inv.payment_status === 'paid') throw new Error('This invoice is paid. Mark it unpaid first if you really need to delete it.');
+    d.invoices = d.invoices.filter((i) => i.id !== id);
+    const b = d.bookings.find((x) => x.id === inv.booking_id); if (b) b.invoice_id = null;
+    save();
   },
   async getInvoice(id) {
     const u = requireUser(); const inv = load().invoices.find((i) => i.id === id);
