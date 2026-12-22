@@ -150,7 +150,7 @@ tools/serve.mjs          tiny local web server (npm start)
 tools/screenshots.mjs    phone screenshots for design review
 .github/workflows/       keep-alive cron
 docs/SETUP.md            step-by-step go-live guide (Supabase + Cloudflare) for the lab owner
-docs/ADMIN-GUIDE.md      how to use the admin panel
+docs/ADMIN-GUIDE.md      how to use the admin panel (written)
 ```
 
 ### Data model (Supabase)
@@ -243,18 +243,21 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 ✔ `npm run test:e2e` (21 tests) covers tabs, report download, invoice, cancel, book again, family CRUD, profile and password. `npm run test:local-ui` (new) runs the customer flows in a real browser against the **local Supabase**: register → hidden coupon → checkout priced by the server (₹425) with prescription upload → dashboard → cancel → family → profile → password change → login with the new password.
 Code review (engineering plugin) found and fixed: a retry after "slot is full" saved the new family member twice and re-uploaded the prescription; stale unconfirmed bookings stayed under "Upcoming"; the report tab kept a link back to the site (`window.opener`); an invalid coupon could only be removed from the cart; duplicated patient helpers (now `js/people.js`). Noted for later: only the browser blocks booking a time slot that has already passed today.
 
-### Phase 5: Admin panel
-- [ ] Admin-only route guard
-- [ ] Dashboard with stats and today's list
-- [ ] Bookings list with filters, search, quick status change and the "Remaining" filter
-- [ ] Booking detail: status buttons, call/WhatsApp templates (confirmation, collector on the way, report ready), report upload, prescription view, admin notes, price-mismatch warning
-- [ ] New walk-in / phone booking form
-- [ ] Tests & packages manager: table with inline price edit, add/edit form (packages pick their included tests), show/hide, delete, bulk % price change
-- [ ] Offers & coupons manager
-- [ ] Customers list with search, booking counts and password reset
-- [ ] Settings editor (lab info, fees, slots, testimonials)
+### Phase 5: Admin panel ✅
+- [x] Admin-only route guard (`#/admin/*`; the database enforces the same rules through RLS)
+- [x] Dashboard: stats, "Needs attention" (to confirm, waiting for report, missed), today's visits, latest bookings with one-tap next step
+- [x] Bookings list: status chips with counts (incl. "Remaining" = not completed or cancelled), when / type filters, search by name, phone or booking no., quick status change, filters kept in the URL
+- [x] Booking detail: status steps and buttons (restore, undo completed, cancel with confirmation), WhatsApp templates (confirmation, collector on the way, report ready), report upload with "mark completed" in the same save, prescription view, admin notes, price-change warning, Google Maps link
+- [x] New walk-in / phone booking: phone lookup fills the customer's details and links the booking to their dashboard; "Walk-in" time
+- [x] Tests & packages manager: inline price/MRP edit, show/hide, popular, add/edit form (packages pick their included tests and show what they cost separately), duplicate-name check, delete blocked while a test is in a package, bulk % price change with rounding
+- [x] Offers & coupons manager: live / scheduled / expired badges, on/off switch, validation (code format, unique code, ≤ 100 %, end after start)
+- [x] Customers list: search, booking counts and value, WhatsApp, new booking, password reset (random temporary password sent by WhatsApp)
+- [x] Settings editor: lab info, home collection fee and free rule, slots, optional slot limit (0 = no limit), days ahead, pathologist, report footer, testimonials
+- [x] How-to for the lab: [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md)
 
 **Done when:** the admin can change a price, launch an offer, take a walk-in booking and mark it completed.
+✔ `tests/admin.test.mjs` (11 browser tests, demo mode) covers each screen end to end, including the customer side (a hidden test disappears, a new coupon works at checkout, a reset password logs in). `npm run test:local-ui` now also runs the admin against the **real local Supabase** (12 flows): admin login, walk-in linked to the customer, status change, bookings search, price edit saved through RLS, password reset RPC. GitHub Actions (`.github/workflows/tests.yml`) runs every suite on each push, including a Supabase in Docker.
+Code review and tech-debt pass (engineering plugins) found and fixed: hosted Supabase returns at most 1000 rows per request, so admin lists would silently drop older bookings (now paged with `fetchAll`, unit tested); dialogs stayed open after navigating and blocked clicks; a test could be added twice under the same name; "No fasting needed" showed a Fasting tag (`needsFasting`, in `js/items.js`); report upload and "mark completed" were two separate saves; settings accepted an invalid email; the status filter changed shared state while counting. Noted for later: admin lists load all rows into the browser (fine for many thousands of bookings; move counts to SQL if it ever gets slow).
 
 ### Phase 6: Invoices
 - [ ] "Generate invoice" dialog: editable line prices, home charge, extra discount (₹ or %) with a reason, payment status and mode
@@ -323,7 +326,7 @@ Done together with the lab owner, using **his** accounts.
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**
   6. Cloudflare Pages → connect the GitHub repo → deploy (no build command)
   7. GitHub → Settings → Secrets → add `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the keep-alive job
-- [ ] `docs/ADMIN-GUIDE.md`: daily workflow (morning: confirm bookings → collect → upload report → invoice)
+- [x] `docs/ADMIN-GUIDE.md`: daily workflow (written with Phase 5; add the invoice and collector steps when Phases 6/6A land)
 - [ ] Replace placeholders: real lab name, logo, address, phone, prices, pathologist
 - [ ] Go-live checklist and a test booking end to end
 

@@ -1,0 +1,61 @@
+// Admin dashboard: today at a glance, what needs attention, recent bookings.
+import { html, render, money, todayISO, toast } from '../../ui.js';
+import { icon } from '../../icons.js';
+import { api } from '../../api/index.js';
+import { setTitle, go } from '../../nav.js';
+import { shell, ACTIVE, bookingTable, statTile } from './shared.js';
+
+export default async function dashboard(root) {
+  setTitle('Admin');
+  const [bookings, invoices] = await Promise.all([api.listBookings(), api.listInvoices().catch(() => [])]);
+  const today = todayISO();
+  const month = today.slice(0, 7);
+  const live = bookings.filter((b) => b.status !== 'cancelled');
+  const todays = live.filter((b) => b.slot_date === today).sort((a, b) => (a.slot_time || '').localeCompare(b.slot_time || ''));
+  const remaining = bookings.filter((b) => ACTIVE.includes(b.status));
+  const completedMonth = bookings.filter((b) => b.status === 'completed' && (b.report_uploaded_at || b.updated_at || '').startsWith(month));
+  const revenue = invoices.filter((i) => i.payment_status === 'paid' && (i.created_at || '').startsWith(month)).reduce((s, i) => s + Number(i.total || 0), 0);
+  const unconfirmed = bookings.filter((b) => b.status === 'pending' && b.slot_date >= today);
+  const waitingReport = bookings.filter((b) => b.status === 'sample_collected' && !b.report_path);
+  const missed = bookings.filter((b) => ['pending', 'confirmed'].includes(b.status) && b.slot_date < today);
+  const recent = [...bookings].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
+
+  const attention = [
+    [unconfirmed.length, 'new bookings to confirm', '#/admin/bookings?status=pending&when=upcoming', 'calendar'],
+    [waitingReport.length, 'samples waiting for a report', '#/admin/bookings?status=sample_collected&when=all', 'file'],
+    [missed.length, 'past bookings never collected', '#/admin/bookings?status=remaining&when=past', 'clock'],
+  ].filter(([n]) => n);
+
+  render(root, shell('', 'Dashboard', html`
+    <div class="admin-stats">
+      ${statTile('Today’s visits', todays.length, '#/admin/bookings?when=today&status=all')}
+      ${statTile('Home collections today', todays.filter((b) => b.collection_type === 'home').length, '#/admin/bookings?when=today&type=home&status=all')}
+      ${statTile('Remaining', remaining.length, '#/admin/bookings', remaining.length ? 'warn' : '')}
+      ${statTile('Completed this month', completedMonth.length, '#/admin/bookings?status=completed&when=all')}
+      ${statTile('Collected this month', money(revenue), '', 'ok')}
+    </div>
+
+    ${attention.length ? html`<section class="attention card card-pad" aria-label="Needs attention">
+      <h2 class="side-title">Needs attention</h2>
+      <ul>${attention.map(([n, t, href, ic]) => html`<li><a href="${href}">${icon(ic)}<b class="num">${n}</b> ${t}<span class="go">${icon('chevron')}</span></a></li>`)}</ul>
+    </section>` : ''}
+
+    <section class="admin-section">
+      <div class="row-between"><h2 class="section-sub">Today · ${todays.length} visit${todays.length === 1 ? '' : 's'}</h2>
+        <a class="btn btn-sm btn-ghost" href="#/admin/bookings?when=today&status=all">See all</a></div>
+      ${todays.length ? bookingTable(todays) : html`<div class="empty card card-pad"><p>No visits booked for today.</p><a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New walk-in booking</a></div>`}
+    </section>
+
+    <section class="admin-section">
+      <div class="row-between"><h2 class="section-sub">Latest bookings</h2><a class="btn btn-sm btn-ghost" href="#/admin/bookings?status=all&when=all">All bookings</a></div>
+      ${bookingTable(recent)}
+    </section>`, html`<a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New booking</a>`));
+
+  root.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-next]');
+    if (!btn) return;
+    btn.disabled = true;
+    try { await api.updateBooking(btn.dataset.next, { status: btn.dataset.to }); toast('Status updated'); go('#/admin'); }
+    catch (ex) { btn.disabled = false; toast(ex.message, 'error'); }
+  });
+}

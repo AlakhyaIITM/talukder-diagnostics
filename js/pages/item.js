@@ -1,4 +1,5 @@
 import { html, render, money, waLink } from '../ui.js';
+import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
 import { store, itemById } from '../store.js';
 import { itemCard, cartButton, priceBlock, itemUrl } from '../components.js';
@@ -41,7 +42,7 @@ export default function itemPage(root, { params }) {
           <div class="fact"><span>Preparation</span><b>${it.preparation || 'None'}</b></div>
           <div class="fact"><span>${isPkg ? 'Tests included' : 'Parameters'}</span><b>${isPkg ? tests.length : (it.parameters || 1)}</b></div>
         </div>
-        ${/fast/i.test(it.preparation || '') ? html`<div class="notice notice-warn">${icon('drop')} <b>Fasting needed:</b> ${it.preparation}. Book an early-morning slot so you don’t stay hungry for long.</div>` : ''}
+        ${needsFasting(it) ? html`<div class="notice notice-warn">${icon('drop')} <b>Fasting needed:</b> ${it.preparation}. Book an early-morning slot so you don’t stay hungry for long.</div>` : ''}
 
         ${isPkg ? html`
           <h2 class="subhead">What’s included (${tests.length} tests)</h2>

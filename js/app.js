@@ -1,7 +1,7 @@
 // App shell: router, header, footer, floating buttons.
 import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, inCart } from './store.js';
-import { html, render, $, money, toast, waLink, esc } from './ui.js';
+import { html, render, $, money, toast, waLink, esc, closeAllModals } from './ui.js';
 import { icon } from './icons.js';
 import { refreshCartButtons } from './components.js';
 import { cartTotals, homeIsFree } from './pricing.js';
@@ -24,7 +24,7 @@ const ROUTES = [
   { path: '/checkout', page: () => import('./pages/checkout.js'), guard: 'auth' },
   { path: '/booked/:id', page: () => import('./pages/booked.js'), guard: 'auth' },
   { path: '/account/*', page: () => import('./pages/account.js'), guard: 'auth' },
-  { path: '/admin/*', page: () => import('./pages/soon.js'), guard: 'admin' },
+  { path: '/admin/*', page: () => import('./pages/admin/index.js'), guard: 'admin' },
 ];
 
 const NAV = [
@@ -66,6 +66,7 @@ async function router() {
   const { path, query } = parseHash();
   const root = $('#app');
   closeMenus();
+  closeAllModals(); // a dialog must not outlive its page
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
   cleanup = null;
 
@@ -256,7 +257,7 @@ async function boot() {
   renderDemoBanner();
   renderHeader();
   renderFooter();
-  subscribe(() => { renderHeader(); renderFloating(); refreshCartButtons(); });
+  subscribe(() => { renderHeader(); renderFooter(); renderFloating(); refreshCartButtons(); });
   api.onAuthChange((p) => { store.profile = p; notify(); });
   window.addEventListener('hashchange', router);
   router();

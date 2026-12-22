@@ -1,0 +1,42 @@
+# Runs every test on each push and pull request (free on public repos).
+#  - site:    unit tests + browser tests of the demo site (customer + admin)
+#  - backend: real Supabase in Docker — database rules, RPCs, storage, and the
+#             customer + admin flows in a browser against it
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Browser tests (demo mode, uses the runner's Google Chrome)
+        run: npm run test:e2e
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.7.0 }
+      - name: Start local Supabase
+        run: supabase start
+      - name: Backend tests (fresh database)
+        run: npm run test:local
+      - name: Browser tests against the real backend
+        run: npm run test:local-ui

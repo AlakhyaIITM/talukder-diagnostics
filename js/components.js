@@ -1,5 +1,6 @@
 // Reusable view pieces shared by several pages.
 import { html, raw, money, fmtDate, waLink } from './ui.js';
+import { needsFasting } from './items.js';
 import { icon } from './icons.js';
 import { priceOf, offerIsLive, homeIsFree } from './pricing.js';
 import { store, inCart, itemById } from './store.js';
@@ -49,7 +50,7 @@ export function itemCard(it) {
         ? html`<span>${icon('flask')} ${it.includes.length} tests</span>`
         : it.parameters ? html`<span>${icon('flask')} ${it.parameters} parameter${it.parameters > 1 ? 's' : ''}</span>` : ''}
       <span>${icon('clock')} ${it.report_time}</span>
-      ${/fast/i.test(it.preparation) ? html`<span>${icon('drop')} Fasting</span>` : ''}
+      ${needsFasting(it) ? html`<span>${icon('drop')} Fasting</span>` : ''}
     </div>
     ${p.offer ? html`<div class="offer-note">${icon('tag')} ${p.offer.title.split('—')[0].trim()}</div>` : ''}
     <div class="item-foot">${priceBlock(it)}${cartButton(it.id)}</div>

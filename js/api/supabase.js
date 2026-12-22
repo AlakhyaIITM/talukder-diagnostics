@@ -14,6 +14,18 @@ function chk({ data, error }) {
   }
   return data;
 }
+// Hosted Supabase returns at most 1000 rows per request (max_rows), however large
+// the .limit(). fetchAll pages through with .range() so admin lists and stats see
+// every row. `build` must return a fresh, ordered query each time.
+export const PAGE = 1000;
+export async function fetchAll(build, page = PAGE) {
+  const rows = [];
+  for (let from = 0; ; from += page) {
+    const chunk = chk(await build().range(from, from + page - 1)) || [];
+    rows.push(...chunk);
+    if (chunk.length < page) return rows;
+  }
+}
 const clean = (o) => { const c = { ...o }; for (const k in c) if (c[k] === undefined) delete c[k]; return c; };
 
 export function makeSupabaseApi(sb, CONFIG) {
@@ -128,7 +140,7 @@ export function makeSupabaseApi(sb, CONFIG) {
       return chk(await sb.from('bookings').select('*').eq('user_id', id).order('created_at', { ascending: false }));
     },
     async listBookings() {
-      return chk(await sb.from('bookings').select('*').order('created_at', { ascending: false }).limit(5000));
+      return fetchAll(() => sb.from('bookings').select('*').order('created_at', { ascending: false }).order('id'));
     },
     async getBooking(id) { return chk(await sb.from('bookings').select('*').eq('id', id).single()); },
     async updateBooking(id, patch) {
@@ -137,10 +149,11 @@ export function makeSupabaseApi(sb, CONFIG) {
     async cancelBooking(id) { chk(await sb.rpc('cancel_booking', { bid: id })); },
 
     // ---------- files ----------
-    async uploadReport(booking, file) {
+    // patch (e.g. { status: 'completed' }) is saved in the same update as the report path
+    async uploadReport(booking, file, patch = {}) {
       const path = `${booking.user_id || 'walkin'}/${booking.id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
       chk(await sb.storage.from('reports').upload(path, file, { upsert: true, contentType: file.type || 'application/pdf' }));
-      return this.updateBooking(booking.id, { report_path: path, report_uploaded_at: new Date().toISOString() });
+      return this.updateBooking(booking.id, { ...patch, report_path: path, report_uploaded_at: new Date().toISOString() });
     },
     async reportUrl(booking) {
       if (!booking.report_path) return null;
@@ -194,11 +207,11 @@ export function makeSupabaseApi(sb, CONFIG) {
       return chk(await sb.from('invoices').update({ ...patch, ...t }).eq('id', id).select().single());
     },
     async getInvoice(id) { return chk(await sb.from('invoices').select('*').eq('id', id).single()); },
-    async listInvoices() { return chk(await sb.from('invoices').select('*').order('created_at', { ascending: false }).limit(5000)); },
+    async listInvoices() { return fetchAll(() => sb.from('invoices').select('*').order('created_at', { ascending: false }).order('id')); },
     async listMyInvoices() { const id = await requireUid(); return chk(await sb.from('invoices').select('*').eq('user_id', id)); },
 
     // ---------- customers ----------
-    async listCustomers() { return chk(await sb.from('profiles').select('*').eq('role', 'customer').order('created_at', { ascending: false })); },
+    async listCustomers() { return fetchAll(() => sb.from('profiles').select('*').eq('role', 'customer').order('created_at', { ascending: false }).order('id')); },
     async adminResetPassword(userId, newPassword) { chk(await sb.rpc('admin_reset_password', { target_user: userId, new_password: newPassword })); },
   };
 }

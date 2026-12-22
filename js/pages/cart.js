@@ -1,5 +1,6 @@
 // Cart: review tests, apply a coupon, then continue to checkout.
 import { html, render, $, money, toast, busy } from '../ui.js';
+import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, subscribe, cartItems, removeFromCart, setCoupon, restoreCoupon, itemById } from '../store.js';
@@ -46,9 +47,9 @@ export default async function cartPage(app) {
                 <div class="cart-line-main">
                   <a href="${itemUrl(it)}" class="cart-line-name">${it.name}</a>
                   <div class="item-meta">
-                    <span>${it.type === 'package' ? `${(it.includes || []).length} tests` : it.sample}</span>
+                    <span>${it.type === 'package' ? `${(it.includes || []).length} tests` : it.sample_type}</span>
                     <span>${icon('clock')} ${it.report_time}</span>
-                    ${/fast/i.test(it.preparation || '') ? html`<span class="warn-text">${icon('drop')} Fasting</span>` : ''}
+                    ${needsFasting(it) ? html`<span class="warn-text">${icon('drop')} Fasting</span>` : ''}
                   </div>
                   ${p.offer ? html`<div class="offer-note">${icon('tag')} ${p.offer.title}</div>` : ''}
                 </div>

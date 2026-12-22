@@ -1,5 +1,6 @@
 // Checkout: who is the patient, home or lab, address, date + slot, extras, confirm.
 import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone } from '../ui.js';
+import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, cartItems, clearCart, restoreCoupon, setCoupon, notify } from '../store.js';
@@ -129,7 +130,7 @@ export default async function checkoutPage(app) {
           <p class="small muted step-hint">Taking a sample takes about 5 minutes. Pick the time that suits you best.</p>
           <div class="date-strip" role="radiogroup" aria-label="Date">${dateChips()}</div>
           <div id="slot-box">${slotGrid()}</div>
-          ${cartItems().some((it) => /fast/i.test(it.preparation || '')) ? html`<div class="notice notice-warn" style="margin-top:14px">${icon('drop')} Some tests need <b>8–12 hours of fasting</b> (water is fine). An early-morning slot is easiest.</div>` : ''}
+          ${cartItems().some(needsFasting) ? html`<div class="notice notice-warn" style="margin-top:14px">${icon('drop')} Some tests need <b>8–12 hours of fasting</b> (water is fine). An early-morning slot is easiest.</div>` : ''}
         </section>
 
         <section class="card card-pad" aria-labelledby="h-extra">

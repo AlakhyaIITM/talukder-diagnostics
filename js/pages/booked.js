@@ -1,5 +1,6 @@
 // Booking confirmation, shown right after checkout (#/booked/:id).
 import { html, render, money, fmtDate, waLink } from '../ui.js';
+import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, itemById } from '../store.js';
@@ -14,7 +15,7 @@ export default async function bookedPage(root, { params }) {
   }
   const s = store.settings;
   const home = b.collection_type === 'home';
-  const fasting = b.items.some((l) => /fast/i.test(itemById(l.id)?.preparation || ''));
+  const fasting = b.items.some((l) => needsFasting(itemById(l.id)));
   const msg = [
     `Hello ${s.lab_name}, I just booked on your website.`,
     `Booking: ${b.booking_no}`,

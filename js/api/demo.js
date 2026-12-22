@@ -303,12 +303,12 @@ export const demoApi = {
   },
 
   // ---------- files ----------
-  async uploadReport(booking, file) {
+  async uploadReport(booking, file, patch = {}) {
     requireAdmin();
     if (file.size > 3 * 1024 * 1024) throw new Error('Demo mode stores files in the browser; please use a file under 3 MB.');
     const path = `${booking.user_id || 'walkin'}/${booking.id}/${Date.now()}-${file.name}`;
     load().files[path] = await readFileAsDataURL(file);
-    return this.updateBooking(booking.id, { report_path: path, report_uploaded_at: nowISO() });
+    return this.updateBooking(booking.id, { ...patch, report_path: path, report_uploaded_at: nowISO() });
   },
   async reportUrl(booking) {
     if (!booking.report_path) return null;

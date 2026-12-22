@@ -1,4 +1,4 @@
-// Browser smoke test of the real customer flows against a LOCAL Supabase (Docker).
+// Browser smoke test of the real customer and admin flows against a LOCAL Supabase (Docker).
 // Needs `npx supabase start` first. Run: npm run test:local-ui
 // The site is served with the local URL + anon key injected in place of js/config.js,
 // so no keys are ever written to the repo.
@@ -81,6 +81,58 @@ try {
   await p.goto(B + '#/login'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret2'); await p.click('#auth-form [type=submit]');
   await p.waitForSelector('.user-chip');
   step('profile save, wrong-password check, password change, login with the new one');
+
+  // ---------- admin panel against the real database (RLS + RPCs) ----------
+  // The admin is made the same way SETUP.md says: sign up, then promote with SQL (here: service key).
+  const { createClient } = await import('@supabase/supabase-js');
+  const adminPhone = '7' + String(Date.now()).slice(-9);
+  const anonSb = createClient(env.API_URL, env.ANON_KEY, { auth: { persistSession: false } });
+  const su = await anonSb.auth.signUp({ email: `91${adminPhone}@phone.talukderdiagnostics.in`, password: 'adminX1', options: { data: { name: 'Smoke Admin', phone: adminPhone } } });
+  if (su.error) throw su.error;
+  const service = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const pr = await service.from('profiles').update({ role: 'admin' }).eq('id', su.data.user.id);
+  if (pr.error) throw pr.error;
+  await p.goto(B + '#/account/profile'); await p.click('.profile-grid [data-logout]'); await p.waitForSelector('.header-login');
+  await p.goto(B + '#/login'); await p.waitForSelector('#f-phone');
+  await p.fill('#f-phone', adminPhone); await p.fill('#f-pass', 'adminX1'); await p.click('#auth-form [type=submit]');
+  await hash('admin$'); await p.waitForSelector('.admin-stats');
+  step('admin login → dashboard');
+
+  // walk-in for the smoke customer → linked to their account; then move it along
+  await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
+  await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
+  await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');
+  await p.click('#walkin [type=submit]'); await hash('admin/booking/');
+  await p.click('[data-status="sample_collected"]'); await p.waitForFunction(() => /Sample/i.test(document.querySelector('.steps li.current')?.textContent || ''), null, { polling: 100, timeout: 15000 });
+  const wk = await service.from('bookings').select('*').eq('id', decodeURIComponent((await p.evaluate(() => location.hash)).split('/').pop())).single();
+  if (wk.error || wk.data.status !== 'sample_collected' || wk.data.source !== 'walkin' || !wk.data.user_id) throw new Error('walk-in not saved as expected: ' + JSON.stringify(wk.data || wk.error));
+  step(`walk-in ${wk.data.booking_no} linked to the customer, marked sample collected`);
+
+  // bookings list sees both bookings (paged fetch)
+  await p.goto(B + '#/admin/bookings?status=all'); await p.waitForSelector('#bk-q');
+  await p.fill('#bk-q', phone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 2, null, { polling: 100, timeout: 15000 });
+  step('bookings list + search');
+
+  // catalogue price edit goes through RLS and back
+  await p.goto(B + '#/admin/tests'); await p.waitForSelector('#ct-q');
+  const row = p.locator('tr[data-row="esr"]');
+  const old = await row.locator('[data-field="price"]').inputValue();
+  await row.locator('[data-field="price"]').fill(String(Number(old) + 1)); await row.locator('[data-field="price"]').press('Enter');
+  await p.waitForFunction(() => /saved/.test(document.querySelector('.toast-wrap')?.textContent || document.body.textContent), null, { polling: 100, timeout: 15000 });
+  const esr = await service.from('items').select('price').eq('id', 'esr').single();
+  if (esr.data?.price !== Number(old) + 1) throw new Error(`price not saved: ${JSON.stringify(esr.data)}`);
+  await row.locator('[data-field="price"]').fill(old); await row.locator('[data-field="price"]').press('Enter');
+  for (let i = 0; i < 50 && (await service.from('items').select('price').eq('id', 'esr').single()).data?.price !== Number(old); i++) await p.waitForTimeout(100);
+  step('catalogue inline price edit saved in the database');
+
+  // reset the customer's password (RPC), then the customer logs in with it
+  await p.goto(B + '#/admin/customers'); await p.waitForSelector('#cu-q');
+  await p.fill('#cu-q', phone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 1, null, { polling: 100, timeout: 15000 });
+  await p.click('[data-reset]'); await p.fill('#rp-pass', 'fresh123'); await p.click('.modal [data-do]'); await p.waitForSelector('.modal .btn-wa');
+  const cust = createClient(env.API_URL, env.ANON_KEY, { auth: { persistSession: false } });
+  const li = await cust.auth.signInWithPassword({ email: `91${phone}@phone.talukderdiagnostics.in`, password: 'fresh123' });
+  if (li.error) throw new Error('customer could not log in with the reset password: ' + li.error.message);
+  step('admin password reset (RPC) → customer logs in with it');
 
   if (errs.length) throw new Error('browser errors: ' + errs.join(' | '));
   console.log(`\n${n} passed`);

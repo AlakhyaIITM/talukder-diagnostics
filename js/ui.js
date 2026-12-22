@@ -90,6 +90,10 @@ export function toast(msg, type = 'ok') {
 /** Opens a modal. Returns {el, close}. onClose fires when dismissed. */
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
+const openModals = new Set();
+/** Close every open dialog (the router calls this on navigation). */
+export const closeAllModals = () => [...openModals].forEach((close) => close());
+
 export function modal(content, { wide = false, onClose } = {}) {
   const opener = document.activeElement;
   const wrap = document.createElement('div');
@@ -100,12 +104,14 @@ export function modal(content, { wide = false, onClose } = {}) {
   document.body.appendChild(wrap);
   document.body.classList.add('no-scroll');
   const close = () => {
+    if (!openModals.delete(close)) return; // already closed
     wrap.remove();
     if (!$('.modal-backdrop')) document.body.classList.remove('no-scroll');
     document.removeEventListener('keydown', onKey);
     if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus({ preventScroll: true });
     onClose && onClose();
   };
+  openModals.add(close);
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   wrap.addEventListener('click', (e) => {

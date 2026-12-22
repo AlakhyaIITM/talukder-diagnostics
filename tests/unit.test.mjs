@@ -199,6 +199,16 @@ await test('no slot limit by default; the optional limit works when set', async 
   await api.signOut(); await api.signIn({ phone: '9999999999', password: 'admin123' });
   await api.saveSettings({ slot_capacity: 0 }); await api.signOut();
 });
+await test('fasting is read from the preparation note, including negatives', async () => {
+  const { needsFasting } = await import('../js/items.js');
+  const f = (preparation) => needsFasting({ preparation });
+  for (const yes of ['Fasting 10–12 hours (water allowed)', '8 hours fasting required', 'Overnight fast']) assert.equal(f(yes), true, yes);
+  for (const no of ['No fasting needed', 'Fasting not required', 'Non-fasting sample', 'No special preparation', 'Without fasting', '', undefined]) assert.equal(f(no), false, String(no));
+  const { CATALOG } = await import('../js/seed.js');
+  // HbA1c says "No fasting needed" and was wrongly tagged "Fasting" by the old word match
+  assert.equal(needsFasting(CATALOG.find((i) => i.id === 'hba1c')), false);
+  assert.equal(needsFasting(CATALOG.find((i) => i.id === 'fbs')), true);
+});
 await test('age from date of birth (birthday not yet reached this year)', async () => {
   const { ageFromDob } = await import('../js/people.js');
   const now = new Date(2026, 11, 22);
@@ -206,6 +216,19 @@ await test('age from date of birth (birthday not yet reached this year)', async 
   assert.equal(ageFromDob('1990-12-23', now), 35);
   assert.equal(ageFromDob('', now), '');
   assert.equal(ageFromDob('garbage', now), '');
+});
+
+await test('live lists page past the 1000-row server cap', async () => {
+  const { fetchAll } = await import('../js/api/supabase.js');
+  const all = Array.from({ length: 2345 }, (_, i) => ({ id: i }));
+  const calls = [];
+  const build = () => ({ range: async (a, b) => { calls.push([a, b]); return { data: all.slice(a, Math.min(b + 1, a + 1000)), error: null }; } });
+  const rows = await fetchAll(build);
+  assert.equal(rows.length, 2345);
+  assert.deepEqual(calls, [[0, 999], [1000, 1999], [2000, 2999]]);
+  const exact = await fetchAll(() => ({ range: async (a) => ({ data: a < 1000 ? all.slice(0, 1000) : [], error: null }) }));
+  assert.equal(exact.length, 1000);
+  await assert.rejects(fetchAll(() => ({ range: async () => ({ data: null, error: { message: 'boom' } }) })), /boom/);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

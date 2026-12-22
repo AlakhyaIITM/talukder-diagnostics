@@ -40,9 +40,14 @@ Demo logins are shown in the yellow banner.
 | Command | What it checks |
 |---------|----------------|
 | `npm test` | Price maths + demo backend (no setup needed) |
-| `npm run test:e2e` | Every page in a real browser (needs Edge or Chrome) |
+| `npm run test:e2e` | Every customer and admin page in a real browser (needs Edge or Chrome) |
 | `npm run test:local` | Full backend against a local Supabase (needs Docker: `npx supabase start`) |
-| `npm run test:local-ui` | Customer flows in a real browser against the local Supabase |
+| `npm run test:local-ui` | Customer and admin flows in a real browser against the local Supabase |
+
+GitHub Actions runs all of these on every push ([tests.yml](.github/workflows/tests.yml)).
+
+## Using the admin panel
+See [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md): the lab's daily workflow, bookings, prices, offers, customers and settings.
 
 ## Go live
 Follow [docs/SETUP.md](docs/SETUP.md) (written in Phase 9).
