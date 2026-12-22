@@ -1,0 +1,208 @@
+// LIVE backend — Supabase (free tier). Database rules live in supabase/schema.sql.
+import { CONFIG } from '../config.js';
+import { normalizePhone } from '../ui.js';
+
+const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true },
+});
+
+const phoneEmail = (phone) => `${CONFIG.COUNTRY_CODE}${normalizePhone(phone)}@${CONFIG.PHONE_LOGIN_DOMAIN}`;
+
+function chk({ data, error }) {
+  if (error) {
+    const msg = error.message || String(error);
+    if (/Invalid login credentials/i.test(msg)) throw new Error('Wrong phone number or password');
+    if (/already registered|already been registered/i.test(msg)) throw new Error('This phone number is already registered. Please log in.');
+    if (/row-level security/i.test(msg)) throw new Error('You are not allowed to do that');
+    throw new Error(msg);
+  }
+  return data;
+}
+
+let profileCache = null;
+async function loadProfile() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { profileCache = null; return null; }
+  const data = chk(await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle());
+  profileCache = data;
+  return data;
+}
+async function requireUid() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('Please log in first');
+  return session.user.id;
+}
+const clean = (o) => { const c = { ...o }; for (const k in c) if (c[k] === undefined) delete c[k]; return c; };
+
+export const supabaseApi = {
+  mode: 'live',
+
+  // ---------- auth ----------
+  async getProfile() { return profileCache ?? loadProfile(); },
+  onAuthChange(cb) {
+    const { data } = sb.auth.onAuthStateChange((event) => {
+      if (event === 'TOKEN_REFRESHED') return;
+      setTimeout(async () => cb(await loadProfile()), 0);
+    });
+    return () => data.subscription.unsubscribe();
+  },
+  async signUp({ name, phone, password }) {
+    phone = normalizePhone(phone);
+    const data = chk(await sb.auth.signUp({ email: phoneEmail(phone), password, options: { data: { name, phone } } }));
+    if (!data.session) throw new Error('Account created, but auto-login failed. In Supabase → Authentication → Providers → Email, turn OFF "Confirm email".');
+    return loadProfile();
+  },
+  async signIn({ phone, password }) {
+    chk(await sb.auth.signInWithPassword({ email: phoneEmail(phone), password }));
+    return loadProfile();
+  },
+  async signOut() { await sb.auth.signOut(); profileCache = null; },
+  async changePassword(newPassword) { chk(await sb.auth.updateUser({ password: newPassword })); },
+  async updateProfile(patch) {
+    const id = await requireUid();
+    const { role, phone, id: _i, created_at, ...safe } = patch;
+    if (safe.dob === '') safe.dob = null;
+    profileCache = chk(await sb.from('profiles').update(safe).eq('id', id).select().single());
+    return profileCache;
+  },
+
+  // ---------- settings ----------
+  async getSettings() { const d = chk(await sb.from('settings').select('data').eq('id', 1).maybeSingle()); return d?.data || {}; },
+  async saveSettings(patch) {
+    const cur = await this.getSettings();
+    const data = { ...cur, ...patch };
+    chk(await sb.from('settings').upsert({ id: 1, data }));
+    return data;
+  },
+
+  // ---------- catalog ----------
+  async listItems({ includeInactive = false } = {}) {
+    let q = sb.from('items').select('*').order('sort').order('name');
+    if (!includeInactive) q = q.eq('active', true);
+    return chk(await q);
+  },
+  async saveItem(item) {
+    const row = clean({ ...item }); if (!row.id) delete row.id;
+    return chk(await sb.from('items').upsert(row).select().single());
+  },
+  async saveItemsBulk(list) { chk(await sb.from('items').upsert(list.map(clean))); },
+  async deleteItem(id) { chk(await sb.from('items').delete().eq('id', id)); },
+
+  // ---------- offers ----------
+  async listOffers({ includeAll = false } = {}) {
+    let q = sb.from('offers').select('*').order('created_at', { ascending: false });
+    if (!includeAll) q = q.eq('active', true);
+    return chk(await q);
+  },
+  async getCoupon(code) {
+    const data = chk(await sb.rpc('get_coupon', { code: String(code || '').trim() }));
+    return (Array.isArray(data) ? data[0] : data) || null;
+  },
+  async saveOffer(o) {
+    const row = clean({ ...o, coupon_code: o.coupon_code ? o.coupon_code.toUpperCase() : null });
+    if (!row.id) delete row.id;
+    chk(await sb.from('offers').upsert(row));
+  },
+  async deleteOffer(id) { chk(await sb.from('offers').delete().eq('id', id)); },
+
+  // ---------- family ----------
+  async listFamily() { const id = await requireUid(); return chk(await sb.from('family_members').select('*').eq('user_id', id).order('created_at')); },
+  async saveFamily(m) {
+    const user_id = await requireUid(); const row = clean({ ...m, user_id }); if (!row.id) delete row.id;
+    chk(await sb.from('family_members').upsert(row));
+  },
+  async deleteFamily(id) { chk(await sb.from('family_members').delete().eq('id', id)); },
+
+  // ---------- bookings ----------
+  async slotCounts(date) {
+    const rows = chk(await sb.rpc('slot_counts', { d: date })) || [];
+    return Object.fromEntries(rows.map((r) => [r.slot_time, Number(r.n)]));
+  },
+  async createBooking(payload) {
+    const uidNow = await requireUid();
+    const isAdmin = profileCache?.role === 'admin';
+    const row = clean({ ...payload, user_id: isAdmin ? (payload.user_id || null) : uidNow, source: isAdmin ? (payload.source || 'walkin') : 'online' });
+    if (!isAdmin) { row.status = 'pending'; delete row.report_path; delete row.invoice_id; delete row.admin_notes; } // RLS enforces this too
+    return chk(await sb.from('bookings').insert(row).select().single());
+  },
+  async listMyBookings() {
+    const id = await requireUid();
+    return chk(await sb.from('bookings').select('*').eq('user_id', id).order('created_at', { ascending: false }));
+  },
+  async listBookings() {
+    return chk(await sb.from('bookings').select('*').order('created_at', { ascending: false }).limit(5000));
+  },
+  async getBooking(id) { return chk(await sb.from('bookings').select('*').eq('id', id).single()); },
+  async updateBooking(id, patch) {
+    return chk(await sb.from('bookings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select().single());
+  },
+  async cancelBooking(id) { chk(await sb.rpc('cancel_booking', { bid: id })); },
+
+  // ---------- files ----------
+  async uploadReport(booking, file) {
+    const path = `${booking.user_id || 'walkin'}/${booking.id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
+    chk(await sb.storage.from('reports').upload(path, file, { upsert: true, contentType: file.type || 'application/pdf' }));
+    return this.updateBooking(booking.id, { report_path: path, report_uploaded_at: new Date().toISOString() });
+  },
+  async reportUrl(booking) {
+    if (!booking.report_path) return null;
+    const d = chk(await sb.storage.from('reports').createSignedUrl(booking.report_path, 600));
+    return d.signedUrl;
+  },
+  async uploadPrescription(file) {
+    const id = await requireUid();
+    const path = `${id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
+    chk(await sb.storage.from('prescriptions').upload(path, file, { contentType: file.type }));
+    return path;
+  },
+  async prescriptionUrl(path) {
+    const d = chk(await sb.storage.from('prescriptions').createSignedUrl(path, 600));
+    return d.signedUrl;
+  },
+
+  // ---------- invoices ----------
+  async createInvoice(bookingId, opts) {
+    const { invoiceTotals } = await import('../pricing.js');
+    let b = await this.getBooking(bookingId);
+    if (b.invoice_id) throw new Error('Invoice already exists for this booking');
+    if (opts.items || opts.home_charge != null) {
+      const patch = {};
+      if (opts.items) {
+        patch.items = opts.items;
+        patch.subtotal = opts.items.reduce((s, l) => s + Number(l.price), 0);
+        patch.offer_discount = opts.items.reduce((s, l) => s + (Number(l.price) - Number(l.final)), 0);
+      }
+      if (opts.home_charge != null) patch.home_charge = opts.home_charge;
+      b = await this.updateBooking(b.id, patch);
+    }
+    const base = {
+      subtotal: b.subtotal, offer_discount: b.offer_discount, coupon_discount: b.coupon_discount, home_charge: b.home_charge,
+      extra_discount_type: opts.extra_discount_type || 'flat', extra_discount_value: opts.extra_discount_value || 0,
+    };
+    const t = invoiceTotals(base);
+    const inv = chk(await sb.from('invoices').insert({
+      booking_id: b.id, booking_no: b.booking_no, user_id: b.user_id,
+      patient_name: b.patient_name, patient_age: b.patient_age, patient_gender: b.patient_gender, phone: b.phone, address: b.address,
+      collection_type: b.collection_type, slot_date: b.slot_date, referred_by: b.referred_by,
+      items: b.items, ...base, coupon_code: b.coupon_code, extra_discount: t.extra_discount, discount_note: opts.discount_note || '',
+      total: t.total, payment_status: opts.payment_status || 'unpaid', payment_mode: opts.payment_mode || '',
+    }).select().single());
+    await this.updateBooking(b.id, { invoice_id: inv.id });
+    return inv;
+  },
+  async updateInvoice(id, patch) {
+    const { invoiceTotals } = await import('../pricing.js');
+    const cur = chk(await sb.from('invoices').select('*').eq('id', id).single());
+    const merged = { ...cur, ...patch };
+    const t = invoiceTotals(merged);
+    return chk(await sb.from('invoices').update({ ...patch, ...t }).eq('id', id).select().single());
+  },
+  async getInvoice(id) { return chk(await sb.from('invoices').select('*').eq('id', id).single()); },
+  async listInvoices() { return chk(await sb.from('invoices').select('*').order('created_at', { ascending: false }).limit(5000)); },
+  async listMyInvoices() { const id = await requireUid(); return chk(await sb.from('invoices').select('*').eq('user_id', id)); },
+
+  // ---------- customers ----------
+  async listCustomers() { return chk(await sb.from('profiles').select('*').eq('role', 'customer').order('created_at', { ascending: false })); },
+  async adminResetPassword(userId, newPassword) { chk(await sb.rpc('admin_reset_password', { uid: userId, new_password: newPassword })); },
+};

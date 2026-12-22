@@ -153,16 +153,17 @@ Each phase ends with a commit to `main` and a short check against its acceptance
 - [x] Write this plan
 - [x] Create the public GitHub repo with description and topics
 
-### Phase 1: Foundation (core code, no UI yet)
-- [ ] `config.js`: demo/live switch
-- [ ] `ui.js`: auto-escaping HTML templates (prevents XSS), currency and date formats, toasts, modals, confirm dialogs
-- [ ] `pricing.js`: automatic offers (best offer wins), coupons (min order, max cap, expiry), home collection fee and free-above amount, invoice extra discount
-- [ ] `seed.js`: ~70 tests across 14 categories with realistic Indian prices, 10 health packages, 5 offers/coupons, lab settings, 11 demo customers, ~40 bookings spread over the last 45 days and the next 6
-- [ ] `api/demo.js`: full demo backend, including generated sample report PDFs
-- [ ] `api/supabase.js`: live backend with the same functions
-- [ ] `store.js`: global state and cart
+### Phase 1: Foundation (core code, no UI yet) ✅
+- [x] `config.js`: demo/live switch
+- [x] `ui.js`: auto-escaping HTML templates (prevents XSS), currency and date formats, toasts, modals, confirm dialogs
+- [x] `pricing.js`: automatic offers (best offer wins), coupons (min order, max cap, expiry), home collection fee and free-above amount, invoice extra discount
+- [x] `seed.js`: ~70 tests across 14 categories with realistic Indian prices, 10 health packages, 5 offers/coupons, lab settings, 11 demo customers, ~40 bookings spread over the last 45 days and the next 6
+- [x] `api/demo.js`: full demo backend, including generated sample report PDFs
+- [x] `api/supabase.js`: live backend with the same functions
+- [x] `store.js`: global state and cart
 
 **Done when:** pricing maths gives the correct totals for sample carts, and the demo backend can create, read and update every object type.
+✔ Verified by `npm test` (15 unit tests covering pricing, permissions, and the booking and invoice flows). The tests caught and fixed one bug: customers could set their own booking status.
 
 ### Phase 2: Public website
 - [ ] App shell: header (logo, nav, cart count, login/account), footer, mobile menu, demo-mode banner, hash router

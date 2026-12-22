@@ -1,0 +1,150 @@
+// Small UI toolkit: safe HTML templating, formatting, toasts, modals.
+
+class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
+
+export const raw = (s) => new Raw(String(s ?? ''));
+
+export function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function fmtVal(v) {
+  if (v === null || v === undefined || v === false) return '';
+  if (v instanceof Raw) return v.s;
+  if (Array.isArray(v)) return v.map(fmtVal).join('');
+  return esc(v);
+}
+
+/** Tagged template: interpolations are HTML-escaped unless wrapped in raw()/html``. */
+export function html(strings, ...vals) {
+  let out = '';
+  strings.forEach((s, i) => { out += s; if (i < vals.length) out += fmtVal(vals[i]); });
+  return new Raw(out);
+}
+
+export const render = (el, tpl) => { el.innerHTML = tpl instanceof Raw ? tpl.s : String(tpl); };
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+// ---------- formatting ----------
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 });
+export const money = (n) => inr.format(Math.round((Number(n) || 0) * 100) / 100);
+
+export const todayISO = () => toISODate(new Date());
+export function toISODate(d) {
+  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return z.toISOString().slice(0, 10);
+}
+export function fmtDate(d, opts = { day: 'numeric', month: 'short', year: 'numeric' }) {
+  if (!d) return '';
+  const dt = typeof d === 'string' && d.length === 10 ? new Date(d + 'T00:00:00') : new Date(d);
+  return dt.toLocaleDateString('en-IN', opts);
+}
+export function fmtDateTime(d) {
+  if (!d) return '';
+  return new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+export function addDays(iso, n) {
+  const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return toISODate(d);
+}
+
+export function normalizePhone(p) {
+  const digits = String(p || '').replace(/\D/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+export const validPhone = (p) => /^[6-9]\d{9}$/.test(normalizePhone(p));
+
+export function waLink(phone, text) {
+  const num = String(phone || '').replace(/\D/g, '');
+  const full = num.length === 10 ? '91' + num : num;
+  return `https://wa.me/${full}?text=${encodeURIComponent(text || '')}`;
+}
+
+export const STATUS = {
+  pending: { label: 'Booked', cls: 'st-pending' },
+  confirmed: { label: 'Confirmed', cls: 'st-confirmed' },
+  sample_collected: { label: 'Sample collected', cls: 'st-collected' },
+  completed: { label: 'Completed', cls: 'st-completed' },
+  cancelled: { label: 'Cancelled', cls: 'st-cancelled' },
+};
+export const statusBadge = (s) => html`<span class="badge ${STATUS[s]?.cls || ''}">${STATUS[s]?.label || s}</span>`;
+
+// ---------- toast ----------
+export function toast(msg, type = 'ok') {
+  let box = $('#toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  t.textContent = msg;
+  box.appendChild(t);
+  setTimeout(() => t.classList.add('out'), 3200);
+  setTimeout(() => t.remove(), 3700);
+}
+
+// ---------- modal ----------
+/** Opens a modal. Returns {el, close}. onClose fires when dismissed. */
+export function modal(content, { wide = false, onClose } = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-backdrop';
+  wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true">
+    <button class="modal-x" aria-label="Close" data-close>&times;</button><div class="modal-body"></div></div>`;
+  render(wrap.querySelector('.modal-body'), content);
+  document.body.appendChild(wrap);
+  document.body.classList.add('no-scroll');
+  const close = () => {
+    wrap.remove();
+    if (!$('.modal-backdrop')) document.body.classList.remove('no-scroll');
+    document.removeEventListener('keydown', onKey);
+    onClose && onClose();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  wrap.addEventListener('click', (e) => {
+    if (e.target === wrap || e.target.closest('[data-close]')) close();
+  });
+  const first = wrap.querySelector('input,select,textarea');
+  if (first) setTimeout(() => first.focus(), 30);
+  return { el: wrap, close };
+}
+
+export function confirmBox(message, { okText = 'Yes', danger = false } = {}) {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal(html`<p class="confirm-msg">${message}</p>
+      <div class="row-end"><button class="btn btn-ghost" data-close>Cancel</button>
+      <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ok>${okText}</button></div>`,
+      { onClose: () => { if (!done) resolve(false); } });
+    m.el.querySelector('[data-ok]').addEventListener('click', () => { done = true; m.close(); resolve(true); });
+  });
+}
+
+/** Read a <form> into a plain object. Checkboxes -> boolean, number inputs -> number. */
+export function formData(form) {
+  const o = {};
+  for (const el of form.elements) {
+    if (!el.name || el.disabled) continue;
+    if (el.type === 'checkbox') {
+      if (el.dataset.multi !== undefined) { (o[el.name] ||= []); if (el.checked) o[el.name].push(el.value); }
+      else o[el.name] = el.checked;
+    } else if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; }
+    else if (el.type === 'number') o[el.name] = el.value === '' ? null : Number(el.value);
+    else if (el.type === 'file') o[el.name] = el.files[0] || null;
+    else o[el.name] = el.value.trim();
+  }
+  return o;
+}
+
+export function busy(btn, on = true, text = 'Please wait…') {
+  if (!btn) return;
+  if (on) { btn.dataset.txt = btn.innerHTML; btn.disabled = true; btn.textContent = text; }
+  else { btn.disabled = false; if (btn.dataset.txt) btn.innerHTML = btn.dataset.txt; }
+}
+
+export const emptyState = (msg, action = '') => html`<div class="empty">${msg}${action ? html`<div>${action}</div>` : ''}</div>`;
+
+export function debounce(fn, ms = 200) {
+  let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}

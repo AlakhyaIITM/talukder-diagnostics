@@ -1,0 +1,45 @@
+// Global app state: logged-in profile, settings, catalog, offers and cart.
+import { api } from './api/index.js';
+
+const CART_KEY = 'td_cart_v1';
+const subs = new Set();
+
+export const store = {
+  profile: null,
+  settings: {},
+  items: [],
+  offers: [],
+  cart: JSON.parse(localStorage.getItem(CART_KEY) || '[]'), // array of item ids
+  coupon: null, // offer object
+};
+
+export const notify = () => subs.forEach((fn) => fn(store));
+export const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
+
+export async function loadBase() {
+  const [profile, settings, items, offers] = await Promise.all([
+    api.getProfile(), api.getSettings(), api.listItems(), api.listOffers(),
+  ]);
+  Object.assign(store, { profile, settings, items, offers });
+  // drop cart entries that no longer exist
+  store.cart = store.cart.filter((id) => items.some((i) => i.id === id));
+  persistCart();
+}
+
+export async function refreshCatalog() {
+  const [items, offers, settings] = await Promise.all([api.listItems(), api.listOffers(), api.getSettings()]);
+  Object.assign(store, { items, offers, settings });
+  notify();
+}
+
+export const itemById = (id) => store.items.find((i) => i.id === id);
+export const isAdmin = () => store.profile?.role === 'admin';
+
+function persistCart() { localStorage.setItem(CART_KEY, JSON.stringify(store.cart)); }
+
+export function inCart(id) { return store.cart.includes(id); }
+export function addToCart(id) { if (!inCart(id)) { store.cart.push(id); persistCart(); notify(); } }
+export function removeFromCart(id) { store.cart = store.cart.filter((x) => x !== id); persistCart(); notify(); }
+export function toggleCart(id) { inCart(id) ? removeFromCart(id) : addToCart(id); }
+export function clearCart() { store.cart = []; store.coupon = null; persistCart(); notify(); }
+export const cartItems = () => store.cart.map(itemById).filter(Boolean);

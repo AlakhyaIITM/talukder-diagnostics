@@ -1,0 +1,333 @@
+// DEMO backend — everything stored in this browser's localStorage.
+// Same interface as supabase.js so pages don't care which one runs.
+import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_PEOPLE, DEMO_DOCTORS } from '../seed.js';
+import { cartTotals, invoiceTotals } from '../pricing.js';
+import { todayISO, addDays, normalizePhone } from '../ui.js';
+
+const KEY = 'td_demo_v1';
+let db = null;
+const listeners = new Set();
+
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const nowISO = () => new Date().toISOString();
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { throw new Error('Browser storage is full (demo mode). Use smaller files or reset demo data.'); }
+}
+function load() {
+  if (db) return db;
+  try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
+  if (!db || !db.items) { db = buildSeed(); save(); }
+  return db;
+}
+
+// ---------- seed ----------
+function rng(seed) { // mulberry32
+  return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function buildSeed() {
+  const today = todayISO();
+  const r = rng(42);
+  const pick = (arr) => arr[Math.floor(r() * arr.length)];
+  const d = {
+    users: [], family: [], items: clone(CATALOG), files: {},
+    offers: OFFERS_REL.map(({ start, end, ...o }) => ({ ...o, start_date: addDays(today, start), end_date: addDays(today, end), created_at: nowISO() })),
+    settings: clone(SETTINGS), bookings: [], invoices: [], seq: { booking: 1000, invoice: 0 }, session: null,
+  };
+  const mkUser = (name, phone, password, role, gender, age, address) => {
+    const u = { id: uid(), name, phone, password, role, gender, dob: addDays(today, -Math.round(age * 365.25)), address, email: '', created_at: new Date(Date.now() - (30 + r() * 300) * 864e5).toISOString() };
+    d.users.push(u); return u;
+  };
+  mkUser(DEMO_ADMIN.name, DEMO_ADMIN.phone, DEMO_ADMIN.password, 'admin', 'M', 40, '');
+  const amit = mkUser(DEMO_CUSTOMER.name, DEMO_CUSTOMER.phone, DEMO_CUSTOMER.password, 'customer', 'M', 34, '21 Rashbehari Avenue, Kolkata 700029');
+  d.family.push({ id: uid(), user_id: amit.id, name: 'Sunita Kumar', relation: 'Mother', gender: 'F', age: 61, created_at: nowISO() });
+  d.family.push({ id: uid(), user_id: amit.id, name: 'Rakesh Kumar', relation: 'Father', gender: 'M', age: 66, created_at: nowISO() });
+  const customers = [amit, ...DEMO_PEOPLE.map(([n, p, g, a, addr]) => mkUser(n, p, 'demo123', 'customer', g, a, addr))];
+
+  const items = d.items;
+  const popular = items.filter((i) => i.popular);
+  const slots = SETTINGS.slots;
+  const amitFam = d.family.filter((f) => f.user_id === amit.id);
+
+  // ~40 bookings from 45 days ago up to 6 days ahead
+  for (let n = 0; n < 42; n++) {
+    const offset = n < 4 ? 0 : n < 8 ? Math.ceil(r() * 6) : -Math.ceil(r() * 45);
+    const date = addDays(today, offset);
+    const cust = n % 5 === 0 ? amit : pick(customers);
+    let patient = { name: cust.name, gender: cust.gender, age: Math.floor((Date.now() - new Date(cust.dob)) / 31557600000), fam: null };
+    if (cust === amit && r() < 0.4) { const f = pick(amitFam); patient = { name: f.name, gender: f.gender, age: f.age, fam: f.id }; }
+    const count = 1 + Math.floor(r() * 3);
+    const chosen = [...new Set(Array.from({ length: count }, () => pick(r() < 0.35 ? items.filter((i) => i.type === 'package') : popular)))];
+    const home = r() < 0.65;
+    const walkin = !home && r() < 0.4;
+    const t = cartTotals(chosen, d.offers, null, d.settings, home ? 'home' : 'lab');
+    let status;
+    if (offset > 0) status = r() < 0.5 ? 'pending' : 'confirmed';
+    else if (offset === 0) status = ['pending', 'confirmed', 'sample_collected', 'sample_collected'][n % 4];
+    else status = r() < 0.08 ? 'cancelled' : (offset > -3 && r() < 0.5 ? 'sample_collected' : 'completed');
+    const created = new Date(new Date(date + 'T08:00:00').getTime() - (r() * 3 + (offset > 0 ? 0 : 0.2)) * 864e5);
+    const b = {
+      id: uid(), booking_no: 'TD' + (++d.seq.booking), user_id: walkin ? null : cust.id, source: walkin ? 'walkin' : 'online',
+      patient_name: patient.name, patient_age: patient.age, patient_gender: patient.gender, family_member_id: patient.fam,
+      phone: cust.phone, collection_type: home ? 'home' : 'lab', address: home ? cust.address : '',
+      slot_date: date, slot_time: pick(slots), items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
+      coupon_code: null, coupon_discount: 0, home_charge: t.homeCharge, total: t.total, status,
+      referred_by: pick(DEMO_DOCTORS), notes: r() < 0.2 ? 'Please call before coming' : '', admin_notes: '',
+      prescription_path: null, report_path: null, report_uploaded_at: null, invoice_id: null,
+      created_at: (created > new Date() ? new Date() : created).toISOString(), updated_at: nowISO(),
+    };
+    if (status === 'completed') {
+      b.report_path = 'demo:sample'; b.report_uploaded_at = new Date(date + 'T18:00:00').toISOString();
+      const extra = r() < 0.25 ? { type: 'flat', value: [50, 100, 150][Math.floor(r() * 3)], note: 'Regular patient' } : null;
+      d.invoices.push(makeInvoice(d, b, extra, { payment_status: 'paid', payment_mode: pick(['Cash', 'UPI', 'UPI', 'Card']), created_at: b.report_uploaded_at }));
+    }
+    d.bookings.push(b);
+  }
+  d.bookings.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  // renumber in creation order
+  d.bookings.forEach((b, i) => { b.booking_no = 'TD' + (1001 + i); });
+  d.invoices.forEach((inv) => { inv.booking_no = d.bookings.find((b) => b.id === inv.booking_id).booking_no; });
+  d.invoices.sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach((inv, i) => { inv.invoice_no = invNo(inv.created_at, i + 1); });
+  d.seq.booking = 1000 + d.bookings.length; d.seq.invoice = d.invoices.length;
+  return d;
+}
+
+const invNo = (dateISO, n) => `INV-${dateISO.slice(2, 4)}${dateISO.slice(5, 7)}-${String(n).padStart(4, '0')}`;
+
+function makeInvoice(d, b, extra, more = {}) {
+  const base = {
+    subtotal: b.subtotal, offer_discount: b.offer_discount, coupon_discount: b.coupon_discount, home_charge: b.home_charge,
+    extra_discount_type: extra?.type || 'flat', extra_discount_value: extra?.value || 0,
+  };
+  const t = invoiceTotals(base);
+  const inv = {
+    id: uid(), invoice_no: invNo(more.created_at || nowISO(), ++d.seq.invoice), booking_id: b.id, booking_no: b.booking_no, user_id: b.user_id,
+    patient_name: b.patient_name, patient_age: b.patient_age, patient_gender: b.patient_gender, phone: b.phone, address: b.address,
+    collection_type: b.collection_type, slot_date: b.slot_date, referred_by: b.referred_by,
+    items: clone(b.items), ...base, coupon_code: b.coupon_code, extra_discount: t.extra_discount, discount_note: extra?.note || '',
+    total: t.total, payment_status: 'unpaid', payment_mode: '', created_at: nowISO(), ...more,
+  };
+  b.invoice_id = inv.id;
+  return inv;
+}
+
+// ---------- helpers ----------
+function me() { const d = load(); return d.users.find((u) => u.id === d.session) || null; }
+function requireUser() { const u = me(); if (!u) throw new Error('Please log in first'); return u; }
+function requireAdmin() { const u = requireUser(); if (u.role !== 'admin') throw new Error('Admin access only'); return u; }
+const profileOf = (u) => { if (!u) return null; const { password, ...p } = u; return clone(p); };
+const emit = () => { const p = profileOf(me()); listeners.forEach((cb) => cb(p)); };
+
+function readFileAsDataURL(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
+}
+
+function demoReportPdf(b) {
+  const pe = (s) => String(s).replace(/[^\x20-\x7E]/g, '-').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const s = load().settings;
+  const lines = [
+    `${s.lab_name}`.toUpperCase(), s.address, '', 'LABORATORY REPORT  (SAMPLE / DEMO DATA)', '',
+    `Patient: ${b.patient_name}   Age/Sex: ${b.patient_age || '-'} / ${b.patient_gender || '-'}`,
+    `Booking: ${b.booking_no}   Sample date: ${b.slot_date}   Ref. by: ${b.referred_by || 'Self'}`, '',
+    '-------------------------------------------------------------------------',
+    ...b.items.map((i) => `${i.name}  ......  Within reference range`),
+    '-------------------------------------------------------------------------', '',
+    'This is a placeholder report generated in demo mode.',
+    'In the live site, the lab uploads the real PDF report here.', '', s.pathologist,
+  ];
+  const content = `BT /F1 11 Tf 50 800 Td 16 TL\n${lines.map((l) => `(${pe(l)}) '`).join('\n')}\nET`;
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n'; const offs = [];
+  objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}`;
+  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+}
+
+// =====================================================================
+export const demoApi = {
+  mode: 'demo',
+
+  // ---------- auth ----------
+  async getProfile() { return profileOf(me()); },
+  onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+
+  async signUp({ name, phone, password }) {
+    const d = load(); phone = normalizePhone(phone);
+    if (d.users.some((u) => u.phone === phone)) throw new Error('This phone number is already registered. Please log in.');
+    const u = { id: uid(), name, phone, password, role: 'customer', gender: '', dob: '', address: '', email: '', created_at: nowISO() };
+    d.users.push(u); d.session = u.id; save(); emit();
+    return profileOf(u);
+  },
+  async signIn({ phone, password }) {
+    const d = load(); phone = normalizePhone(phone);
+    const u = d.users.find((x) => x.phone === phone && x.password === password);
+    if (!u) throw new Error('Wrong phone number or password');
+    d.session = u.id; save(); emit();
+    return profileOf(u);
+  },
+  async signOut() { load().session = null; save(); emit(); },
+  async changePassword(newPassword) { const u = requireUser(); u.password = newPassword; save(); },
+  async updateProfile(patch) {
+    const u = requireUser(); const { role, id, phone, ...safe } = patch;
+    Object.assign(u, safe); save(); emit(); return profileOf(u);
+  },
+
+  // ---------- settings ----------
+  async getSettings() { return clone(load().settings); },
+  async saveSettings(patch) { requireAdmin(); Object.assign(load().settings, patch); save(); return clone(load().settings); },
+
+  // ---------- catalog ----------
+  async listItems({ includeInactive = false } = {}) {
+    const items = load().items.filter((i) => includeInactive || i.active);
+    return clone(items).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  },
+  async saveItem(item) {
+    requireAdmin(); const d = load();
+    if (item.id && d.items.some((i) => i.id === item.id)) {
+      Object.assign(d.items.find((i) => i.id === item.id), item);
+    } else {
+      item = { ...item, id: item.id || uid(), sort: d.items.length };
+      d.items.push(item);
+    }
+    save(); return clone(d.items.find((i) => i.id === item.id));
+  },
+  async saveItemsBulk(list) { requireAdmin(); const d = load(); for (const it of list) Object.assign(d.items.find((i) => i.id === it.id) || {}, it); save(); },
+  async deleteItem(id) { requireAdmin(); const d = load(); d.items = d.items.filter((i) => i.id !== id); save(); },
+
+  // ---------- offers ----------
+  async listOffers({ includeAll = false } = {}) {
+    const all = load().offers;
+    // public: auto-offers + coupons flagged show_banner (code shown on site)
+    return clone(includeAll ? all : all.filter((o) => o.active && (!o.coupon_code || o.show_banner)));
+  },
+  async getCoupon(code) {
+    code = String(code || '').trim().toUpperCase();
+    return clone(load().offers.find((o) => o.coupon_code && o.coupon_code.toUpperCase() === code) || null);
+  },
+  async saveOffer(o) {
+    requireAdmin(); const d = load();
+    if (o.coupon_code) o.coupon_code = o.coupon_code.toUpperCase();
+    const ex = o.id && d.offers.find((x) => x.id === o.id);
+    if (ex) Object.assign(ex, o); else d.offers.unshift({ ...o, id: uid(), created_at: nowISO() });
+    save();
+  },
+  async deleteOffer(id) { requireAdmin(); const d = load(); d.offers = d.offers.filter((o) => o.id !== id); save(); },
+
+  // ---------- family ----------
+  async listFamily() { const u = requireUser(); return clone(load().family.filter((f) => f.user_id === u.id)); },
+  async saveFamily(m) {
+    const u = requireUser(); const d = load();
+    const ex = m.id && d.family.find((f) => f.id === m.id && f.user_id === u.id);
+    if (ex) Object.assign(ex, m); else d.family.push({ ...m, id: uid(), user_id: u.id, created_at: nowISO() });
+    save();
+  },
+  async deleteFamily(id) { const u = requireUser(); const d = load(); d.family = d.family.filter((f) => !(f.id === id && f.user_id === u.id)); save(); },
+
+  // ---------- bookings ----------
+  async slotCounts(date) {
+    const counts = {};
+    load().bookings.filter((b) => b.slot_date === date && b.status !== 'cancelled' && b.collection_type === 'home')
+      .forEach((b) => { counts[b.slot_time] = (counts[b.slot_time] || 0) + 1; });
+    return counts;
+  },
+  async createBooking(payload) {
+    const u = requireUser(); const d = load();
+    const isAdmin = u.role === 'admin';
+    const b = {
+      id: uid(), booking_no: 'TD' + (++d.seq.booking), status: 'pending', admin_notes: '', report_path: null,
+      report_uploaded_at: null, invoice_id: null, created_at: nowISO(), updated_at: nowISO(),
+      coupon_code: null, coupon_discount: 0, prescription_path: null, notes: '', referred_by: '',
+      ...payload,
+      user_id: isAdmin ? (payload.user_id || null) : u.id,
+      source: isAdmin ? (payload.source || 'walkin') : 'online',
+    };
+    if (!isAdmin) Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '' });
+    d.bookings.push(b); save(); return clone(b);
+  },
+  async listMyBookings() {
+    const u = requireUser();
+    return clone(load().bookings.filter((b) => b.user_id === u.id)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+  async listBookings() { requireAdmin(); return clone(load().bookings).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  async getBooking(id) {
+    const u = requireUser(); const b = load().bookings.find((x) => x.id === id);
+    if (!b || (u.role !== 'admin' && b.user_id !== u.id)) throw new Error('Booking not found');
+    return clone(b);
+  },
+  async updateBooking(id, patch) {
+    requireAdmin(); const b = load().bookings.find((x) => x.id === id);
+    Object.assign(b, patch, { updated_at: nowISO() }); save(); return clone(b);
+  },
+  async cancelBooking(id) {
+    const u = requireUser(); const b = load().bookings.find((x) => x.id === id && x.user_id === u.id);
+    if (!b || !['pending', 'confirmed'].includes(b.status)) throw new Error('This booking can no longer be cancelled');
+    b.status = 'cancelled'; b.updated_at = nowISO(); save();
+  },
+
+  // ---------- files ----------
+  async uploadReport(booking, file) {
+    requireAdmin();
+    if (file.size > 3 * 1024 * 1024) throw new Error('Demo mode stores files in the browser; please use a file under 3 MB.');
+    const path = `${booking.user_id || 'walkin'}/${booking.id}/${Date.now()}-${file.name}`;
+    load().files[path] = await readFileAsDataURL(file);
+    return this.updateBooking(booking.id, { report_path: path, report_uploaded_at: nowISO() });
+  },
+  async reportUrl(booking) {
+    if (!booking.report_path) return null;
+    if (booking.report_path === 'demo:sample') return demoReportPdf(booking);
+    return load().files[booking.report_path] || null;
+  },
+  async uploadPrescription(file) {
+    const u = requireUser();
+    if (file.size > 3 * 1024 * 1024) throw new Error('Please use an image under 3 MB.');
+    const path = `${u.id}/${Date.now()}-${file.name}`;
+    load().files[path] = await readFileAsDataURL(file); save();
+    return path;
+  },
+  async prescriptionUrl(path) { return load().files[path] || null; },
+
+  // ---------- invoices ----------
+  async createInvoice(bookingId, { extra_discount_type, extra_discount_value, discount_note, payment_status, payment_mode, items, home_charge }) {
+    requireAdmin(); const d = load();
+    const b = d.bookings.find((x) => x.id === bookingId);
+    if (b.invoice_id) throw new Error('Invoice already exists for this booking');
+    if (items) { b.items = items; b.subtotal = items.reduce((s, l) => s + l.price, 0); b.offer_discount = items.reduce((s, l) => s + (l.price - l.final), 0); }
+    if (home_charge != null) b.home_charge = home_charge;
+    const inv = makeInvoice(d, b, { type: extra_discount_type, value: extra_discount_value, note: discount_note }, { payment_status, payment_mode });
+    d.invoices.push(inv); save(); return clone(inv);
+  },
+  async updateInvoice(id, patch) {
+    requireAdmin(); const inv = load().invoices.find((i) => i.id === id);
+    Object.assign(inv, patch);
+    Object.assign(inv, invoiceTotals(inv));
+    save(); return clone(inv);
+  },
+  async getInvoice(id) {
+    const u = requireUser(); const inv = load().invoices.find((i) => i.id === id);
+    if (!inv || (u.role !== 'admin' && inv.user_id !== u.id)) throw new Error('Invoice not found');
+    return clone(inv);
+  },
+  async listInvoices() { requireAdmin(); return clone(load().invoices).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  async listMyInvoices() { const u = requireUser(); return clone(load().invoices.filter((i) => i.user_id === u.id)); },
+
+  // ---------- customers ----------
+  async listCustomers() { requireAdmin(); return load().users.filter((u) => u.role === 'customer').map(profileOf); },
+  async adminResetPassword(userId, newPassword) {
+    requireAdmin(); const u = load().users.find((x) => x.id === userId);
+    if (!u) throw new Error('Customer not found'); u.password = newPassword; save();
+  },
+
+  // ---------- demo only ----------
+  resetDemo() { localStorage.removeItem(KEY); db = null; load(); },
+};

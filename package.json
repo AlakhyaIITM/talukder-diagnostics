@@ -1,0 +1,9 @@
+{
+  "name": "talukder-diagnostics",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx serve .",
+    "test": "node tests/unit.test.mjs"
+  }
+}

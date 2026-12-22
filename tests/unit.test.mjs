@@ -1,0 +1,135 @@
+// Unit tests for pricing + demo backend. Run: node tests/unit.test.mjs
+import assert from 'node:assert/strict';
+
+// minimal browser shims
+const mem = {};
+globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+
+const { priceOf, cartTotals, applyCoupon, invoiceTotals, offerIsLive } = await import('../js/pricing.js');
+const { demoApi: api } = await import('../js/api/demo.js');
+const { todayISO, addDays } = await import('../js/ui.js');
+
+let passed = 0;
+const test = async (name, fn) => { try { await fn(); passed++; console.log('  ✓', name); } catch (e) { console.error('  ✗', name, '\n   ', e.message); process.exitCode = 1; } };
+const T = todayISO();
+
+console.log('pricing');
+await test('no offer → base price', () => {
+  const p = priceOf({ id: 'x', type: 'test', price: 500, mrp: 800 }, []);
+  assert.equal(p.final, 500); assert.equal(p.pctOff, 38);
+});
+await test('best automatic offer wins, expired/inactive/coupon ignored', () => {
+  const offers = [
+    { active: true, discount_type: 'percent', value: 10, applies_to: 'all' },
+    { active: true, discount_type: 'flat', value: 120, applies_to: 'tests' },
+    { active: false, discount_type: 'percent', value: 90, applies_to: 'all' },
+    { active: true, discount_type: 'percent', value: 80, applies_to: 'all', end_date: addDays(T, -1) },
+    { active: true, discount_type: 'percent', value: 70, applies_to: 'all', coupon_code: 'X' },
+    { active: true, discount_type: 'percent', value: 50, applies_to: 'packages' },
+  ];
+  assert.equal(priceOf({ id: 'a', type: 'test', price: 1000 }, offers).final, 880);
+  assert.equal(priceOf({ id: 'b', type: 'package', price: 1000 }, offers).final, 500);
+});
+await test('selected-items offer + max cap', () => {
+  const o = [{ active: true, discount_type: 'percent', value: 50, applies_to: 'selected', item_ids: ['v'], max_discount: 200 }];
+  assert.equal(priceOf({ id: 'v', type: 'test', price: 1000 }, o).final, 800);
+  assert.equal(priceOf({ id: 'w', type: 'test', price: 1000 }, o).final, 1000);
+});
+await test('flat discount never makes price negative', () => {
+  assert.equal(priceOf({ id: 'a', type: 'test', price: 80 }, [{ active: true, discount_type: 'flat', value: 100, applies_to: 'all' }]).final, 0);
+});
+await test('coupon min order / expiry', () => {
+  const c = { active: true, coupon_code: 'F', discount_type: 'flat', value: 100, min_order: 500 };
+  assert.equal(applyCoupon(c, 400).ok, false);
+  assert.equal(applyCoupon(c, 600).discount, 100);
+  assert.equal(applyCoupon({ ...c, start_date: addDays(T, 1) }, 600).ok, false);
+  assert.equal(offerIsLive({ active: true, start_date: T, end_date: T }), true);
+});
+await test('cart totals with home charge and free-above', () => {
+  const items = [{ id: 'a', type: 'test', price: 400 }, { id: 'b', type: 'test', price: 300 }];
+  const s = { home_collection_fee: 100, free_home_collection_above: 999 };
+  let t = cartTotals(items, [], null, s, 'home');
+  assert.deepEqual([t.subtotal, t.homeCharge, t.total], [700, 100, 800]);
+  t = cartTotals(items, [], null, s, 'lab'); assert.equal(t.total, 700);
+  t = cartTotals([...items, { id: 'c', type: 'test', price: 300 }], [], null, s, 'home'); assert.equal(t.homeCharge, 0);
+  const coupon = { active: true, coupon_code: 'P', discount_type: 'percent', value: 10 };
+  t = cartTotals(items, [{ active: true, discount_type: 'flat', value: 50, applies_to: 'all' }], coupon, s, 'home');
+  // 700 - 100 offer = 600, -10% = 540, +100 home = 640
+  assert.deepEqual([t.offerDiscount, t.couponDiscount, t.total], [100, 60, 640]);
+});
+await test('invoice extra discount (flat & percent)', () => {
+  const base = { subtotal: 1000, offer_discount: 100, coupon_discount: 0, home_charge: 100 };
+  assert.deepEqual(invoiceTotals({ ...base, extra_discount_type: 'flat', extra_discount_value: 150 }), { extra_discount: 150, total: 850 });
+  assert.deepEqual(invoiceTotals({ ...base, extra_discount_type: 'percent', extra_discount_value: 10 }), { extra_discount: 90, total: 910 });
+  assert.deepEqual(invoiceTotals(base), { extra_discount: 0, total: 1000 });
+});
+
+console.log('demo backend');
+await test('seed data present', async () => {
+  const items = await api.listItems();
+  assert.ok(items.filter((i) => i.type === 'test').length >= 60);
+  assert.equal(items.filter((i) => i.type === 'package').length, 10);
+  const pk = items.find((i) => i.type === 'package');
+  assert.ok(pk.includes.every((id) => items.some((i) => i.id === id)), 'package includes unknown test');
+});
+await test('public offers hide secret coupons', async () => {
+  const pub = await api.listOffers();
+  assert.ok(!pub.some((o) => o.coupon_code === 'SENIOR15'));
+  assert.equal((await api.getCoupon('senior15')).coupon_code, 'SENIOR15');
+});
+await test('admin-only actions blocked for guests/customers', async () => {
+  await assert.rejects(api.saveItem({ name: 'x' }), /log in/);
+  await api.signIn({ phone: '9876543210', password: 'demo123' });
+  await assert.rejects(api.listBookings(), /Admin/);
+  await assert.rejects(api.saveSettings({ lab_name: 'hack' }), /Admin/);
+  const p = await api.updateProfile({ role: 'admin', name: 'Amit K' });
+  assert.equal(p.role, 'customer'); assert.equal(p.name, 'Amit K');
+});
+await test('register → book → cancel', async () => {
+  await api.signOut();
+  await assert.rejects(api.signUp({ name: 'Dup', phone: '9876543210', password: 'x12345' }), /already/);
+  const me = await api.signUp({ name: 'Test User', phone: '+91 91234 56789', password: 'pass123' });
+  assert.equal(me.phone, '9123456789');
+  const items = (await api.listItems()).slice(0, 2);
+  const t = cartTotals(items, await api.listOffers(), null, await api.getSettings(), 'home');
+  const b = await api.createBooking({ patient_name: 'Test User', collection_type: 'home', slot_date: addDays(T, 1), slot_time: '07:30 – 08:30 AM', items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, home_charge: t.homeCharge, total: t.total, status: 'completed' });
+  assert.equal(b.user_id, me.id); assert.match(b.booking_no, /^TD\d+$/);
+  assert.equal(b.status, 'pending', 'customer must not be able to set status');
+  assert.equal((await api.listMyBookings()).length, 1);
+  await api.cancelBooking(b.id);
+  assert.equal((await api.getBooking(b.id)).status, 'cancelled');
+  await assert.rejects(api.cancelBooking(b.id), /no longer/);
+});
+await test('customer cannot read others\' bookings', async () => {
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const other = (await api.listBookings()).find((b) => b.user_id && b.patient_name !== 'Test User');
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await assert.rejects(api.getBooking(other.id), /not found/);
+});
+await test('admin: walk-in booking → complete → invoice with discount', async () => {
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const items = (await api.listItems()).slice(0, 3);
+  const t = cartTotals(items, [], null, await api.getSettings(), 'lab');
+  const b = await api.createBooking({ patient_name: 'Walk In', phone: '9000000001', collection_type: 'lab', slot_date: T, slot_time: '', items: t.lines, subtotal: t.subtotal, offer_discount: 0, home_charge: 0, total: t.total });
+  assert.equal(b.source, 'walkin'); assert.equal(b.user_id, null);
+  await api.updateBooking(b.id, { status: 'completed' });
+  const inv = await api.createInvoice(b.id, { extra_discount_type: 'flat', extra_discount_value: 50, discount_note: 'Staff', payment_status: 'paid', payment_mode: 'UPI' });
+  assert.equal(inv.total, t.total - 50); assert.match(inv.invoice_no, /^INV-\d{4}-\d{4}$/);
+  await assert.rejects(api.createInvoice(b.id, {}), /already/);
+  const upd = await api.updateInvoice(inv.id, { extra_discount_type: 'percent', extra_discount_value: 10 });
+  assert.equal(upd.total, Math.round(t.total * 0.9 * 100) / 100);
+});
+await test('slot counts only count home, non-cancelled', async () => {
+  const counts = await api.slotCounts(T);
+  const all = (await api.listBookings()).filter((b) => b.slot_date === T && b.collection_type === 'home' && b.status !== 'cancelled');
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), all.length);
+});
+await test('seeded completed bookings have invoices + sample report', async () => {
+  const done = (await api.listBookings()).filter((b) => b.status === 'completed' && b.source !== 'walkin' || b.status === 'completed');
+  assert.ok(done.length > 10);
+  assert.ok(done.filter((b) => b.report_path === 'demo:sample').every((b) => b.invoice_id));
+  const url = await api.reportUrl(done.find((b) => b.report_path === 'demo:sample'));
+  assert.ok(url.startsWith('blob:'));
+});
+
+console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
