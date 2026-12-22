@@ -6,4 +6,3 @@ node_modules/
 Thumbs.db
 test-results/
 playwright-report/
-.claude/settings.local.json
