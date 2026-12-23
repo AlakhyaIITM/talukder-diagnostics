@@ -120,7 +120,9 @@ await test('reports page: waiting list, upload from the list, balance reminder, 
   await A.setInputFiles(`#rp-${b.id} input[name="file"]`, { name: 'cbc-report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   assert.match(await A.textContent(`#rp-${b.id} [data-fname]`), /cbc-report/);
   await A.click(`#rp-${b.id} [type=submit]`);
-  await toastHas(A, due > 0 ? /Report uploaded\. Collect ₹/ : /Report uploaded/);
+  // wait for the save itself: the previous test's "Report uploaded" toast can still be on screen
+  await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.report_path, b.id, { polling: 100, timeout: 8000 });
+  await toastHas(A, due > 0 ? /Report uploaded\. Collect ₹/ : /Report uploaded for/);
   d = await db(A);
   const after = d.bookings.find((x) => x.id === b.id);
   assert.equal(after.status, 'completed'); assert.ok(after.report_path);
@@ -224,9 +226,12 @@ await test('catalogue: add a test and a package, delete rules, bulk % change', a
 });
 
 await test('offers: create a secret coupon, use it, switch it off', async () => {
-  await nav(A, '#/admin/offers');
+  await nav(A, '#/admin/offers'); await A.waitForSelector('.offer-admin-list');
   await A.click('[data-new="coupon"]'); await A.waitForSelector('#offer-form');
+  // let the dialog finish opening (it moves focus into itself) before typing, or CI can type into a field that is then reset
+  await A.waitForFunction(() => document.activeElement?.closest('.modal'), null, { polling: 50, timeout: 5000 });
   await A.fill('#of-title', 'Staff family 30%'); await A.fill('#of-code', 'first100'); await A.fill('#of-value', '30');
+  assert.equal(await A.inputValue('#of-code'), 'first100');
   await A.click('#offer-form [type=submit]');
   assert.match(await A.textContent('#offer-form .form-error'), /already used/);
   await A.fill('#of-code', 'staff30'); await A.fill('#of-max', '300');
