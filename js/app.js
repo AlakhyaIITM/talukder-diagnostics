@@ -3,7 +3,7 @@ import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
 import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone } from './ui.js';
 import { icon } from './icons.js';
-import { labsOf } from './labs.js';
+import { labsOf, labPlace, mapsDirections } from './labs.js';
 import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
 import { refreshCartButtons } from './components.js';
 import { cartTotals, homeIsFree } from './pricing.js';
@@ -37,6 +37,7 @@ const NAV = [
   ['#/offers', 'Offers'],
   ['#/contact', 'Contact'],
 ];
+const NAV_ICON = { '#/tests': 'flask', '#/packages': 'heart', '#/offers': 'tag', '#/contact': 'pin' };
 
 function parseHash() {
   const h = location.hash.replace(/^#/, '') || '/';
@@ -112,6 +113,7 @@ const initials = (n) => (n || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).joi
 
 function renderHeader() {
   const s = store.settings; const p = store.profile; const n = store.cart.length;
+  const phone = phonesOf(s)[0];
   const userArea = p
     ? html`<div class="user-menu" id="user-menu">
         <button class="user-chip" data-toggle-user aria-expanded="false"><span class="avatar" aria-hidden="true">${initials(p.name)}</span><span class="user-first">${p.name.split(' ')[0] || 'Account'}</span><span class="sr-only"> – account menu</span></button>
@@ -124,7 +126,7 @@ function renderHeader() {
           <a href="#/account/profile">${icon('user')} Profile</a>
           <button data-logout>${icon('logout')} Log out</button>
         </div></div>`
-    : html`<a class="btn btn-outline btn-sm header-login" href="#/login">Log in</a>`;
+    : html`<a class="header-login" href="#/login">Log in</a>`;
   render($('#site-header'), html`
     <div class="container header-inner">
       <a class="brand" href="#/">
@@ -133,63 +135,95 @@ function renderHeader() {
       </a>
       <nav class="nav" aria-label="Main">${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}</nav>
       <div class="header-actions">
-        ${isAdmin() ? html`<a class="btn btn-primary btn-sm header-admin" href="#/admin" aria-label="Admin panel">${icon('grid')}<span> Admin panel</span></a>`
-          : html`<a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>`}
+        ${phone ? html`<a class="header-call" href="tel:+91${phone}">${icon('phone')}<span>${fmtPhone(phone)}</span></a>` : ''}
+        ${isAdmin() ? '' : html`<a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>`}
         ${userArea}
+        ${isAdmin() ? html`<a class="btn btn-primary btn-sm header-cta header-admin" href="#/admin" aria-label="Admin panel">${icon('grid')}<span>Admin panel</span></a>`
+          : html`<a class="btn btn-primary btn-sm header-cta" href="#/tests">Book a test</a>`}
         <button class="menu-btn" data-open-menu aria-label="Open menu">${icon('menu')}</button>
       </div>
     </div>
     <div class="mobile-nav" id="mobile-nav" data-close-menu>
       <div class="mobile-nav-panel" role="dialog" aria-label="Menu">
-        <a href="#/">Home</a>
-        ${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}
-        ${isAdmin() ? '' : html`<a href="#/cart">Cart ${n ? `(${n})` : ''}</a>`}
-        <hr>
-        ${p ? html`
-          ${isAdmin() ? html`<a href="#/admin">Admin panel</a><a href="#/admin/new">New booking</a>` : ''}
-          ${isCollector() ? html`<a href="#/collector">My route</a>` : ''}
-          ${isAdmin() ? '' : html`<a href="#/account">My bookings</a>
-          <a href="#/account/tests">My tests & reports</a>
-          <a href="#/account/family">Family members</a>`}
-          <a href="#/account/profile">Profile</a>
-          <a href="#/" data-logout>Log out</a>`
-        : html`<a href="#/login">Log in</a><a href="#/register">Create account</a>`}
-        <hr>
-        ${phonesOf(s).map((p) => html`<a href="tel:+91${p}">${icon('phone')} Call ${fmtPhone(p)}</a>`)}
+        <div class="mnav-head"><span>Menu</span><button class="mnav-close" data-close-btn aria-label="Close menu">${icon('x')}</button></div>
+        <nav class="mnav-links" aria-label="Menu">
+          <a href="#/">${icon('home')}<span>Home</span></a>
+          ${NAV.map(([h, t]) => html`<a href="${h}">${icon(NAV_ICON[h] || 'chevron')}<span>${t}</span></a>`)}
+          ${isAdmin() ? '' : html`<a href="#/cart">${icon('cart')}<span>Cart</span>${n ? html`<b class="mnav-count">${n}</b>` : ''}</a>`}
+        </nav>
+        <div class="mnav-group">
+          <span class="mnav-label">${p ? `Signed in as ${p.name.split(' ')[0] || 'you'}` : 'Your account'}</span>
+          ${p ? html`
+            ${isAdmin() ? html`<a href="#/admin">Admin panel</a><a href="#/admin/new">New booking</a>` : ''}
+            ${isCollector() ? html`<a href="#/collector">My route</a>` : ''}
+            ${isAdmin() ? '' : html`<a href="#/account">My bookings</a>
+            <a href="#/account/tests">My tests & reports</a>
+            <a href="#/account/family">Family members</a>`}
+            <a href="#/account/profile">Profile</a>
+            <a href="#/" data-logout>Log out</a>`
+          : html`<a href="#/login">Log in</a><a href="#/register">Create account</a>`}
+        </div>
+        <div class="mnav-contact">
+          ${phonesOf(s).map((ph) => html`<a class="btn btn-ghost" href="tel:+91${ph}">${icon('phone')} ${fmtPhone(ph)}</a>`)}
+          <a class="btn btn-wa" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`)}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a>
+        </div>
       </div>
     </div>`);
   highlightNav(parseHash().path);
 }
 
 function highlightNav(path) {
-  document.querySelectorAll('.nav a, .mobile-nav-panel a').forEach((a) => {
+  document.querySelectorAll('.nav a, .mnav-links a').forEach((a) => {
     const h = a.getAttribute('href')?.replace(/^#/, '');
     a.classList.toggle('active', h && h !== '/' && (path === h || path.startsWith(h + '/')));
   });
 }
 
 function renderFooter() {
-  const s = store.settings;
+  const s = store.settings; const labs = labsOf(s); const p = store.profile;
+  const wa = waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`);
   render($('#site-footer'), html`
-    <div class="container footer-grid">
-      <div>
-        <div class="brand"><img src="assets/logo.svg" alt="" width="58" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>${s.accreditation || 'Pathology & Blood Tests'}</small></span></div>
-        ${labsOf(s).map((l) => html`<p><b>${l.name}</b> · ${l.address}<br><span class="small">${l.timings}</span></p>`)}
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-about">
+          <a class="brand" href="#/"><img src="assets/logo.svg" alt="" width="58" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>Pathology & Blood Tests</small></span></a>
+          <p>${s.tagline}</p>
+          ${s.accreditation ? html`<p class="footer-accr">${icon('shield')}<span>${s.accreditation}</span></p>` : ''}
+          <div class="footer-ctas">
+            ${phonesOf(s)[0] ? html`<a class="btn btn-light btn-sm" href="tel:+91${phonesOf(s)[0]}">${icon('phone')} Call us</a>` : ''}
+            <a class="btn btn-wa btn-sm" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
+          </div>
+        </div>
+        <div class="footer-col"><h2 class="footer-title">Explore</h2><ul>
+          ${NAV.map(([h, t]) => html`<li><a href="${h}">${t}</a></li>`)}
+        </ul></div>
+        <div class="footer-col"><h2 class="footer-title">Your account</h2><ul>
+          ${isAdmin() ? html`<li><a href="#/admin">Admin panel</a></li>` : html`
+          <li><a href="#/account">My bookings</a></li>
+          <li><a href="#/account/tests">My tests & reports</a></li>
+          <li><a href="#/account/family">Family members</a></li>`}
+          ${p ? '' : html`<li><a href="#/login">Log in</a></li>`}
+        </ul></div>
+        <div class="footer-col"><h2 class="footer-title">Contact</h2><ul>
+          ${phonesOf(s).map((ph) => html`<li><a href="tel:+91${ph}">${fmtPhone(ph)}</a></li>`)}
+          <li><a href="${wa}" target="_blank" rel="noopener">WhatsApp us</a></li>
+          ${s.email ? html`<li><a href="mailto:${s.email}">${s.email}</a></li>` : ''}
+          ${reviewLabs(s).map((l) => html`<li><a href="${httpsUrl(l.review_url)}" target="_blank" rel="noopener" data-review>${reviewLabs(s).length > 1 ? `Rate ${l.name} on Google` : 'Rate us on Google'}</a></li>`)}
+        </ul></div>
       </div>
-      <div><h2 class="footer-title">Quick links</h2><ul>
-        ${NAV.map(([h, t]) => html`<li><a href="${h}">${t}</a></li>`)}
-        <li><a href="#/account">My bookings</a></li>
-        <li><a href="#/account/tests">My tests & reports</a></li>
-      </ul></div>
-      <div><h2 class="footer-title">Contact</h2><ul>
-        ${phonesOf(s).map((p) => html`<li><a href="tel:+91${p}">${icon('phone')} ${fmtPhone(p)}</a></li>`)}
-        <li><a href="${waLink(s.whatsapp, 'Hello, I want to book a test.')}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a></li>
-        ${s.email ? html`<li><a href="mailto:${s.email}">${s.email}</a></li>` : ''}
-        ${reviewLabs(s).map((l) => html`<li><a href="${httpsUrl(l.review_url)}" target="_blank" rel="noopener" data-review>${icon('star')} ${reviewLabs(s).length > 1 ? `Rate ${l.name} on Google` : 'Rate us on Google'}</a></li>`)}
-        ${s.reg_no ? html`<li class="small">${s.reg_no}</li>` : ''}
-      </ul></div>
-    </div>
-    <div class="container footer-bottom"><span>© ${new Date().getFullYear()} ${s.lab_name}. All rights reserved.</span><span>Pay at visit · No online payment needed</span></div>`);
+      <div class="footer-labs">${labs.map((l) => html`
+        <div class="footer-lab">
+          ${icon('pin')}
+          <div><b>${l.name}${labs.length > 1 ? ' lab' : ''}</b><span>${l.address}</span>${l.timings ? html`<span>${l.timings}</span>` : ''}</div>
+          <a href="${mapsDirections(labPlace(l))}" target="_blank" rel="noopener">Directions<span class="sr-only"> to our ${l.name} lab</span></a>
+        </div>`)}
+      </div>
+      <div class="footer-bottom">
+        <span>© ${new Date().getFullYear()} ${s.lab_name}</span>
+        ${s.reg_no ? html`<span>${s.reg_no}</span>` : ''}
+        <span>Pay at visit · No online payment needed</span>
+      </div>
+    </div>`);
   applyJsonLd(s); // schema.org data for Google, kept in step with the settings
 }
 
@@ -245,7 +279,8 @@ document.addEventListener('click', async (e) => {
     toast(adding ? 'Added to cart' : 'Removed from cart');
     return;
   }
-  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.remove('closing'); $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mobile-nav-panel a')?.focus({ preventScroll: true }); return; }
+  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.remove('closing'); $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mnav-links a')?.focus({ preventScroll: true }); return; }
+  if (t.closest('[data-close-btn]')) { closeMenus(); $('[data-open-menu]')?.focus(); return; }
   if (t.closest('[data-close-menu]') && (t.id === 'mobile-nav' || t.closest('.mobile-nav-panel a'))) { closeMenus(); }
   if (t.closest('[data-toggle-user]')) { const open = $('#user-menu').classList.toggle('open'); t.closest('[data-toggle-user]').setAttribute('aria-expanded', open); return; }
   if (!t.closest('#user-menu')) $('#user-menu')?.classList.remove('open');
