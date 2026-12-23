@@ -33,9 +33,12 @@ export default async function adminPage(app, ctx) {
   let pageCleanup = await mod.default(root, { ...ctx, id });
   if (!LIVE.has(section) || typeof api.watch !== 'function') return pageCleanup;
 
-  let alive = true, running = false, again = false, timer = null, pill = null;
+  let alive = true, running = false, again = false, timer = null, pill = null, dirty = false;
+  // a form with unsaved edits must never be redrawn under the user
+  const watchEdits = (el) => { const mark = (e) => { if (e.target.closest('form')) dirty = true; }; el.addEventListener('input', mark); el.addEventListener('change', mark); };
+  watchEdits(root);
   const typing = () => { const a = document.activeElement; return !!a && root.contains(a) && TYPING.test(`${a.tagName.toLowerCase()}${a.tagName === 'INPUT' ? `:${a.type}` : ''}`); };
-  const busy = () => !!document.querySelector('.modal') || typing();
+  const busy = () => dirty || !!document.querySelector('.modal-backdrop:not(.closing)') || typing();
   const hidePill = () => { pill?.remove(); pill = null; };
   const showPill = () => {
     if (pill) return;
@@ -63,7 +66,7 @@ export default async function adminPage(app, ctx) {
       const c = await mod.default(next, { ...ctx, id, query });
       if (!alive) { next.remove(); if (typeof c === 'function') c(); return; }
       if (typeof pageCleanup === 'function') pageCleanup();
-      root.remove(); next.hidden = false; root = next; pageCleanup = c;
+      root.remove(); next.hidden = false; root = next; pageCleanup = c; dirty = false; watchEdits(root);
       window.scrollTo(0, y);
       if (focusId) root.querySelector(`#${CSS.escape(focusId)}`)?.focus({ preventScroll: true });
       document.body.dataset.live = String(Date.now()); // for automated tests

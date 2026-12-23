@@ -70,7 +70,30 @@ await test('home on mobile: no horizontal overflow, menu opens', async () => {
   assert.ok(await mobile.isVisible('.mobile-nav-panel'));
   await mobile.click('.mobile-nav-panel a[href="#/packages"]');
   await mobile.waitForSelector('.pkg-card');
-  assert.ok(!(await mobile.isVisible('.mobile-nav-panel')));
+  await mobile.waitForSelector('.mobile-nav-panel', { state: 'hidden', timeout: 2000 }); // it slides out first
+});
+await test('phone dialogs: drag the handle down a little and it springs back; flick it and it closes', async () => {
+  await go(mobile, '#/');
+  const open = () => mobile.evaluate(() => { window.__res = undefined; import('./js/ui.js').then(({ confirmBox }) => confirmBox('Swipe test?').then((r) => { window.__res = r; })); });
+  const drag = (dy, ms) => mobile.evaluate(async ([dy, ms]) => {
+    const h = document.querySelector('.modal-backdrop:not(.closing) .sheet-handle'); const r = h.getBoundingClientRect();
+    const x = r.left + r.width / 2, y0 = r.top + 8; const at = (type, y) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, isPrimary: true }));
+    at('pointerdown', y0);
+    for (let i = 1; i <= 6; i++) { await new Promise((res) => setTimeout(res, ms / 6)); at('pointermove', y0 + (dy * i) / 6); }
+    at('pointerup', y0 + dy);
+  }, [dy, ms]);
+  await open(); await mobile.waitForSelector('.modal .sheet-handle', { state: 'visible' });
+  await mobile.waitForTimeout(350);
+  await drag(40, 600); // slow, short: stays open and returns to its place
+  await mobile.waitForTimeout(500);
+  assert.ok(await mobile.$('.modal-backdrop:not(.closing)'), 'a small drag does not close');
+  assert.match(await mobile.$eval('.modal', (m) => m.style.transform), /translate3d\(0px, 0px, 0px\)/);
+  await drag(-80, 300); await mobile.waitForTimeout(500); // pulled up: resists, then settles back
+  assert.ok(await mobile.$('.modal-backdrop:not(.closing)'));
+  await drag(120, 90); // quick flick: momentum carries it shut
+  await mobile.waitForFunction(() => !document.querySelector('.modal-backdrop'), null, { timeout: 2000 });
+  assert.equal(await mobile.evaluate(() => window.__res), false, 'swiping away = Cancel');
+  assert.ok(!(await mobile.evaluate(() => document.body.classList.contains('no-scroll'))), 'page scrolls again');
 });
 await test('hero search goes to tests page with results', async () => {
   await go(desktop, '#/');

@@ -220,7 +220,12 @@ function renderDemoBanner() {
 }
 
 function closeMenus() {
-  $('#mobile-nav')?.classList.remove('open');
+  const nav = $('#mobile-nav');
+  if (nav?.classList.contains('open')) { // slide back out to the right, where it came from
+    nav.classList.add('closing');
+    clearTimeout(nav._closing); nav._closing = setTimeout(() => nav.classList.remove('closing'), 200);
+  }
+  nav?.classList.remove('open');
   $('#user-menu')?.classList.remove('open');
   document.body.classList.remove('no-scroll');
 }
@@ -240,7 +245,7 @@ document.addEventListener('click', async (e) => {
     toast(adding ? 'Added to cart' : 'Removed from cart');
     return;
   }
-  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mobile-nav-panel a')?.focus({ preventScroll: true }); return; }
+  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.remove('closing'); $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mobile-nav-panel a')?.focus({ preventScroll: true }); return; }
   if (t.closest('[data-close-menu]') && (t.id === 'mobile-nav' || t.closest('.mobile-nav-panel a'))) { closeMenus(); }
   if (t.closest('[data-toggle-user]')) { const open = $('#user-menu').classList.toggle('open'); t.closest('[data-toggle-user]').setAttribute('aria-expanded', open); return; }
   if (!t.closest('#user-menu')) $('#user-menu')?.classList.remove('open');
@@ -283,6 +288,9 @@ async function boot() {
   renderFooter();
   subscribe(() => { renderHeader(); renderFooter(); renderFloating(); refreshCartButtons(); });
   api.onAuthChange((p) => { store.profile = p; notify(); });
+  // the header's edge shows only when content is under it (Apple's scroll edge, not a fixed divider)
+  const edge = () => document.body.classList.toggle('scrolled', window.scrollY > 2);
+  window.addEventListener('scroll', edge, { passive: true }); edge();
   window.addEventListener('hashchange', router);
   router();
 }

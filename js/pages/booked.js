@@ -27,6 +27,8 @@ export default async function bookedPage(root, { params }) {
     `Total: ${money(b.total)} (pay at visit)`,
   ].filter(Boolean).join('\n');
 
+  // a short tap of haptics with the tick (Android; iPhones ignore it), only for a moment that matters
+  if ('vibrate' in navigator && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { navigator.vibrate(12); } catch { /* not allowed */ } }
   render(root, html`<div class="container narrow">
     <div class="card card-pad booked">
       <div class="booked-check" aria-hidden="true">${icon('check')}</div>

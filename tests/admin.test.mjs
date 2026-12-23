@@ -614,8 +614,15 @@ await test('live admin lists: a change in another tab shows up without reloading
   assert.equal(await A.inputValue('#bk-q'), 'Live Upd', 'what was typed is kept');
   await A.click('.live-pill button');
   await A.waitForFunction(() => !document.querySelector('.live-pill') && /Live Update Renamed/.test(document.querySelector('.admin-table')?.textContent || ''));
+  // a half-filled form is never redrawn away, even after focus has left it
+  await nav(A, '#/admin/booking/live-test-1');
+  await A.fill('#adm-notes', 'Unsaved note'); await A.click('.admin-head h1');
+  await other.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.bookings.find((x) => x.id === 'live-test-1').status = 'confirmed'; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await A.waitForSelector('.live-pill');
+  assert.equal(await A.inputValue('#adm-notes'), 'Unsaved note');
   await other.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.bookings = d.bookings.filter((x) => x.id !== 'live-test-1'); localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
   await other.close();
+  await nav(A, '#/admin');
 });
 
 await test('settings: the partner-lab section on the home page can be hidden and shown again', async () => {

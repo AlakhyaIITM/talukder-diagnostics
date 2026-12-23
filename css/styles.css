@@ -188,8 +188,11 @@ small, .small { font-size: .86rem; }
 #site-header {
   position: sticky; top: 0; z-index: var(--z-header);
   background: rgba(255, 255, 255, .74); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, .08); padding-top: env(safe-area-inset-top);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0); padding-top: env(safe-area-inset-top);
+  transition: box-shadow 200ms ease;
 }
+/* the edge appears only once content scrolls under the header */
+body.scrolled #site-header { box-shadow: 0 1px 0 rgba(0, 0, 0, .08); }
 .header-inner { height: var(--header-h); display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none !important; min-width: 0; }
 .brand img { width: 58px; height: 36px; flex: none; object-fit: contain; }
@@ -224,6 +227,11 @@ small, .small { font-size: .86rem; }
   animation: drawer-in var(--med) var(--ease-out);
 }
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
+/* closing leaves the way it came: back out to the right */
+.mobile-nav.closing { display: block; pointer-events: none; animation: fade-out 200ms var(--ease-out) forwards; }
+.mobile-nav.closing .mobile-nav-panel { animation: drawer-out 200ms var(--ease-out) forwards; }
+@keyframes drawer-out { to { transform: translateX(100%); } }
+@keyframes fade-out { to { opacity: 0; } }
 .mobile-nav-panel a { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 14px; border-radius: 12px; color: var(--ink); font-weight: var(--w-medium); font-size: 1.02rem; text-decoration: none; }
 .mobile-nav-panel a.active { background: var(--fill-2); }
 .mobile-nav-panel a:active { background: var(--fill); }
@@ -235,7 +243,7 @@ small, .small { font-size: .86rem; }
 @media (hover: hover) and (pointer: fine) { .user-chip:hover { background: var(--fill-2); } }
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: var(--w-semibold); font-size: .82rem; flex: none; }
 .user-dropdown { position: absolute; right: 0; top: calc(100% + 8px); background: rgba(255, 255, 255, .96); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-radius: 16px; box-shadow: var(--shadow-lg); min-width: 220px; padding: 6px; display: none; transform-origin: top right; }
-.user-menu.open .user-dropdown { display: block; animation: pop-in var(--fast) var(--ease-out); }
+.user-menu.open .user-dropdown { display: block; transform-origin: top right; animation: pop-in var(--fast) var(--ease-out); } /* grows from the button that opened it */
 @keyframes pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
 .user-dropdown a, .user-dropdown button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 40px; padding: 8px 10px; border-radius: 10px; color: var(--ink); background: none; border: 0; font: inherit; cursor: pointer; text-decoration: none; }
 .user-dropdown a:hover, .user-dropdown button:hover, .user-dropdown a:focus-visible { background: var(--fill-2); text-decoration: none; }
@@ -899,6 +907,11 @@ body.has-cart-bar main { padding-bottom: 84px; }
 @starting-style { .toast { opacity: 0; transform: translateY(100%); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
+/* press feedback: instant on touch-down, for every pressable thing (big rows tint, small ones shrink) */
+.option-card, .date-chip, .slot-chip, .seg-links a, .segmented button, .user-chip { transition-property: background-color, color, box-shadow, transform; }
+.option-card:active, .date-chip:active, .slot-chip:active, .user-chip:active, .segmented button:active, .seg-links a:active { transform: scale(.97); transition-duration: 100ms; }
+.admin-nav a:active, .invoice-row:active, .included-list li a:active, .user-dropdown a:active, .user-dropdown button:active, .nav a:active { background: var(--fill); }
+
 /* modal / sheet */
 .modal-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: rgba(0, 0, 0, .32); display: flex; align-items: flex-end; justify-content: center; padding: 0; animation: fade var(--fast) var(--ease-out); overscroll-behavior: contain; }
 @media (min-width: 640px) { .modal-backdrop { align-items: center; padding: 20px; } }
@@ -906,6 +919,19 @@ body.has-cart-bar main { padding-bottom: 84px; }
 @media (min-width: 640px) { .modal { border-radius: 24px; padding: 26px; animation-name: modal-in; animation-duration: var(--med); } }
 @keyframes sheet-in { from { transform: translateY(32px); opacity: .6; } }
 @keyframes modal-in { from { transform: scale(.96); opacity: 0; } }
+/* exits retrace the entrance: the phone sheet slides down, the desktop dialog shrinks back */
+.modal-backdrop.closing { pointer-events: none; animation: fade-out 200ms var(--ease-out) forwards; }
+.modal-backdrop.closing .modal { animation: sheet-out 200ms var(--ease-out) forwards; }
+@media (min-width: 640px) { .modal-backdrop.closing .modal { animation-name: modal-out; } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes modal-out { to { transform: scale(.96); opacity: 0; } }
+/* phone sheets: a grab handle; the handle and the title can be dragged down to close */
+.sheet-handle { display: none; }
+@media (max-width: 639px) {
+  .sheet-handle { display: block; position: relative; height: 22px; margin: -18px -20px 0; touch-action: none; cursor: grab; }
+  .sheet-handle::before { content: ""; position: absolute; left: 50%; top: 8px; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(0, 0, 0, .18); }
+  .modal-body > h2:first-child { touch-action: none; }
+}
 .modal-wide { max-width: 840px; }
 .modal-x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--fill); font-size: 1.3rem; line-height: 1; cursor: pointer; color: var(--ink-2); display: grid; place-items: center; }
 .modal-x::after { content: ""; position: absolute; inset: -4px; }
@@ -916,6 +942,18 @@ body.has-cart-bar main { padding-bottom: 84px; }
 /* ---------------------------------------------------------------------
    Reduced motion — keep it calm
    --------------------------------------------------------------------- */
+/* reduce transparency: translucent layers become solid */
+@media (prefers-reduced-transparency: reduce) {
+  #site-header, .mobile-nav-panel, .user-dropdown { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .cart-bar, .toast { background: #1d1d1f; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* more contrast: solid surfaces with a real edge */
+@media (prefers-contrast: more) {
+  #site-header, body.scrolled #site-header { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 1px 0 #1d1d1f; }
+  .card, .modal, .user-dropdown, .mobile-nav-panel { box-shadow: 0 0 0 1px #1d1d1f; }
+  :root { --muted: #3a3a3c; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   /* fewer and gentler, not none: everything that moved now only fades; the spinner keeps turning */
@@ -930,6 +968,9 @@ body.has-cart-bar main { padding-bottom: 84px; }
   @keyframes modal-in { from { opacity: 0; } }
   @keyframes bar-in { from { opacity: 0; } }
   @keyframes toast-in { from { opacity: 0; } }
+  @keyframes drawer-out { to { opacity: 0; } }
+  @keyframes sheet-out { to { opacity: 0; } }
+  @keyframes modal-out { to { opacity: 0; } }
   *, *::before, *::after { animation-delay: 0ms !important; }
   .toast { transform: none !important; }
   .item-card:hover, .pkg-card:hover, .cat-tile:hover { transform: none !important; }

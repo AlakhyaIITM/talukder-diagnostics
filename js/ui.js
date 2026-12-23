@@ -99,7 +99,7 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 const openModals = new Set();
 /** Close every open dialog (the router calls this on navigation). */
-export const closeAllModals = () => [...openModals].forEach((close) => close());
+export const closeAllModals = () => [...openModals].forEach((close) => close({ instant: true })); // the page is changing: no exit
 
 /** Keep Tab / Shift+Tab inside `box` (dialogs, the phone menu). */
 export function trapTab(e, box) {
@@ -116,14 +116,18 @@ export function modal(content, { wide = false, onClose } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'modal-backdrop';
   wrap.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true">
+    <div class="sheet-handle" aria-hidden="true"></div>
     <button class="modal-x" aria-label="Close" data-close>&times;</button><div class="modal-body"></div></div>`;
   render(wrap.querySelector('.modal-body'), content);
   document.body.appendChild(wrap);
   document.body.classList.add('no-scroll');
-  const close = () => {
+  // Leaves the way it came (the phone sheet slides back down, the desktop dialog shrinks back), then is removed.
+  // It stops taking input at once, so closing never blocks the next action.
+  const close = ({ instant = false } = {}) => {
     if (!openModals.delete(close)) return; // already closed
-    wrap.remove();
-    if (!$('.modal-backdrop')) document.body.classList.remove('no-scroll');
+    if (instant) wrap.remove();
+    else { wrap.classList.add('closing'); wrap.inert = true; setTimeout(() => wrap.remove(), 200); }
+    if (!$('.modal-backdrop:not(.closing)')) document.body.classList.remove('no-scroll');
     document.removeEventListener('keydown', onKey);
     if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus({ preventScroll: true });
     onClose && onClose();
@@ -145,7 +149,60 @@ export function modal(content, { wide = false, onClose } = {}) {
   const heading = dialog.querySelector('h1, h2, h3');
   if (heading) { heading.id ||= `dlg-${Date.now().toString(36)}`; dialog.setAttribute('aria-labelledby', heading.id); }
   setTimeout(() => (first || dialog).focus({ preventScroll: true }), 30);
+  sheetDrag(wrap, dialog, () => close({ instant: true }));
   return { el: wrap, close };
+}
+
+// ---------- swipe a phone sheet down to close ----------
+// Apple-style: the sheet follows the finger 1:1 from where it was grabbed, resists being pulled up
+// (rubber band), and on release projects the flick's momentum to decide close or stay. The release
+// keeps the finger's speed, so there's no seam between dragging and animating.
+const SHEET_EASE = 'cubic-bezier(.32, .72, 0, 1)'; // iOS sheet curve
+const rubberband = (over, dim, c = 0.55) => (over * dim * c) / (dim + c * Math.abs(over));
+const project = (v, d = 0.99) => ((v / 1000) * d) / (1 - d); // px/s → px the flick would still travel (0.99: snappier than scrolling)
+
+function sheetDrag(wrap, sheet, dismiss) {
+  const handle = sheet.querySelector('.sheet-handle');
+  if (!handle || !window.PointerEvent) return;
+  let start = null, history = [], y = 0;
+  const set = (v) => {
+    y = v;
+    sheet.style.transform = `translate3d(0, ${v}px, 0)`;
+    wrap.style.backgroundColor = `rgba(0, 0, 0, ${0.32 * Math.max(0, 1 - Math.max(0, v) / sheet.offsetHeight)})`;
+  };
+  // grab the top strip (handle + title), anywhere that isn't a control
+  sheet.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || !matchMedia('(max-width: 639px)').matches) return;
+    if (!handle.contains(e.target) && !(e.clientY - sheet.getBoundingClientRect().top < 56 && !e.target.closest('button, a, input, select, textarea, label'))) return;
+    start = { y: e.clientY, from: y }; history = [{ y: e.clientY, t: e.timeStamp }];
+    try { sheet.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    sheet.style.transition = 'none'; wrap.style.transition = 'none';
+    sheet.style.animation = 'none'; // a sheet still sliding in can be caught mid-way
+  });
+  sheet.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    const dy = start.from + e.clientY - start.y;
+    set(dy >= 0 ? dy : rubberband(dy, sheet.offsetHeight));
+    history.push({ y: e.clientY, t: e.timeStamp });
+    while (history.length > 2 && e.timeStamp - history[0].t > 100) history.shift();
+  });
+  const end = (e) => {
+    if (!start) return;
+    start = null;
+    const first = history[0], last = history[history.length - 1];
+    const v = last && last.t > first.t ? ((last.y - first.y) / (last.t - first.t)) * 1000 : 0; // px/s
+    const h = sheet.offsetHeight;
+    const close = e.type !== 'pointercancel' && (y + project(v) > h * 0.5 || v > 900);
+    const target = close ? h : 0;
+    const speed = Math.max(Math.abs(v), 600); // carry the finger's speed into the animation
+    const ms = Math.round(Math.min(420, Math.max(180, (Math.abs(target - y) / speed) * 1000)));
+    sheet.style.transition = `transform ${ms}ms ${SHEET_EASE}`;
+    wrap.style.transition = `background-color ${ms}ms ${SHEET_EASE}`;
+    set(target);
+    if (close) setTimeout(dismiss, ms);
+  };
+  sheet.addEventListener('pointerup', end);
+  sheet.addEventListener('pointercancel', end);
 }
 
 export function confirmBox(message, { okText = 'Yes', danger = false } = {}) {
