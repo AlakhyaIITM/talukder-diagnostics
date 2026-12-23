@@ -3,6 +3,7 @@ const SECTIONS = {
   '': () => import('./dashboard.js'),
   bookings: () => import('./bookings.js'),
   booking: () => import('./booking.js'),
+  reports: () => import('./reports.js'),
   invoices: () => import('./invoices.js'),
   routes: () => import('./routes.js'),
   new: () => import('./walkin.js'),

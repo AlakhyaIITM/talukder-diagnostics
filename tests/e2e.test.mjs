@@ -130,7 +130,7 @@ await test('package detail: no test list yet -> ask on WhatsApp; with a list -> 
   assert.match(await desktop.textContent('.detail-grid'), /full list of tests/);
   assert.match(decodeURIComponent(await desktop.getAttribute('.detail-grid .notice a[href*="wa.me"]', 'href')), /Comprehensive Full Body Checkup/);
   // once the lab lists the tests, the page shows them and the saving
-  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v4')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'lft', 'kft', 'thy', 'vitd', 'b12', 'hba1c']; localStorage.setItem('td_demo_v4', JSON.stringify(d)); });
+  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'lft', 'kft', 'thy', 'vitd', 'b12', 'hba1c']; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
   await desktop.reload(); await desktop.waitForSelector('.included-list li');
   assert.equal((await desktop.$$('.included-list li')).length, 8);
   assert.match(await desktop.textContent('.notice-ok'), /you save/i);
@@ -138,7 +138,7 @@ await test('package detail: no test list yet -> ask on WhatsApp; with a list -> 
   await desktop.waitForURL(/#\/test\/cbc/);
   // the old page's h1 is still there until the new one renders
   await desktop.waitForFunction(() => /Complete Blood Count/.test(document.querySelector('h1')?.textContent || ''), null, { polling: 100, timeout: 10000 });
-  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v4')); d.items.find((i) => i.id === 'pkg-full').includes = []; localStorage.setItem('td_demo_v4', JSON.stringify(d)); });
+  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.items.find((i) => i.id === 'pkg-full').includes = []; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
   await go(mobile, '#/test/pkg-full');
   await shot(mobile, 'package-mobile');
 });
@@ -254,7 +254,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
 
   // cart: a package plus a test it already includes (the lab adds a package's tests in the admin panel)
   await nav('#/test/pkg-full');
-  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v4')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'fbs']; localStorage.setItem('td_demo_v4', JSON.stringify(d)); });
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'fbs']; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
   await p.reload(); await p.waitForSelector('.mobile-buy [data-cart-id="pkg-full"]'); await p.click('.mobile-buy [data-cart-id="pkg-full"]');
   await nav('#/test/cbc'); await p.click('.mobile-buy [data-cart-id="cbc"]');
   await nav('#/cart');
@@ -312,7 +312,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   const no = await p.textContent('.booking-no');
   assert.match(no, /^TD\d+$/);
   assert.match(await p.textContent('.booked-facts'), /Sunita Das/);
-  const made = (await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v4')))).bookings.find((b) => b.booking_no === no);
+  const made = (await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')))).bookings.find((b) => b.booking_no === no);
   assert.equal(made.lab_id, 'jateswar');
   assert.equal(made.referred_by, 'Dr. R. Basu'); assert.ok(made.referrer_id);
   assert.match(await p.textContent('.booked-facts'), /₹2,(3|2)\d\d|₹1,\d{3}/, 'total shown');
@@ -323,7 +323,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
 
   // stored with server-side rules: pending, coupon applied, family member saved and linked
   const saved = await p.evaluate((n) => {
-    const d = JSON.parse(localStorage.getItem('td_demo_v4'));
+    const d = JSON.parse(localStorage.getItem('td_demo_v5'));
     const b = d.bookings.find((x) => x.booking_no === n);
     return { status: b.status, coupon: b.coupon_code, home: b.home_charge, fam: d.family.find((f) => f.id === b.family_member_id)?.name, addr: d.users.find((u) => u.id === b.user_id)?.address };
   }, no);
@@ -344,7 +344,7 @@ await test('checkout with an empty cart goes to the cart; booking page is privat
   await desktop.evaluate(() => localStorage.setItem('td_cart_v1', '[]'));
   await desktop.goto(BASE + '#/checkout'); await desktop.reload();
   await hashIs(desktop, /#\/cart$/); await desktop.waitForSelector('.empty h2');
-  const other = await desktop.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v4')).bookings.find((b) => b.user_id !== JSON.parse(localStorage.getItem('td_demo_v4')).session).id);
+  const other = await desktop.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((b) => b.user_id !== JSON.parse(localStorage.getItem('td_demo_v5')).session).id);
   await go(desktop, `#/booked/${other}`);
   assert.match(await desktop.textContent('#app'), /Booking not found/);
   await desktop.evaluate(() => document.querySelector('[data-logout]').click());
@@ -395,6 +395,42 @@ await test('dashboard: bookings tabs, report download, invoice, cancel, book aga
   await ctx.close();
 });
 
+await test('My tests: every past test with its report, invoice and prescription; add a prescription', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/login?next=' + encodeURIComponent('#/account/tests'));
+  await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await hashIs(p, /#\/account\/tests$/); await p.waitForSelector('.order-card');
+  assert.equal(await p.getAttribute('.seg-links a[href="#/account/tests"]', 'aria-current'), 'page');
+  const d = await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')));
+  const me = d.users.find((u) => u.phone === '9876543210');
+  const mine = d.bookings.filter((b) => b.user_id === me.id && ['sample_collected', 'completed'].includes(b.status));
+  assert.equal(await p.locator('.order-card').count(), mine.length, 'one card per test visit');
+  assert.equal(await p.locator('.order-card [data-dl]').count(), mine.filter((b) => b.report_path).length, 'a download button for every report');
+  const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 1, `My tests overflows by ${overflow}px`);
+  await shot(p, 'my-tests');
+  // the report opens
+  const [popup] = await Promise.all([p.waitForEvent('popup'), p.click('.order-card [data-dl] >> nth=0')]);
+  await popup.waitForURL(/^blob:/); await popup.close();
+  // attach a prescription to a test that has none, then open it
+  const card = p.locator('.order-card', { has: p.locator('text=No prescription attached') }).first();
+  const id = await card.locator('[data-rx-up]').getAttribute('data-rx-up');
+  await card.locator('[data-rx-up]').setInputFiles({ name: 'rx.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
+  await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /Prescription attached/.test(t.textContent)));
+  assert.ok((await p.evaluate((x) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((b) => b.id === x).prescription_path, id)));
+  const [rx] = await Promise.all([p.waitForEvent('popup'), p.click(`[data-rx="${id}"]`)]);
+  await rx.waitForURL(/^blob:/); await rx.close();
+  // the invoice opens from its card
+  const inv = mine.find((b) => d.invoices.some((i) => i.booking_id === b.id));
+  if (inv) {
+    await p.click('.order-card a[href^="#/invoice/"] >> nth=0');
+    await hashIs(p, /#\/invoice\//); await p.waitForSelector('.invoice-sheet');
+  }
+  await ctx.close();
+});
+
 await test('dashboard: family add/edit/remove, profile save, password change', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
   const p = await ctx.newPage();
@@ -421,7 +457,7 @@ await test('dashboard: family add/edit/remove, profile save, password change', a
   assert.match(await p.textContent('#profile-form .form-error'), /valid email/);
   await p.fill('#p-email', 'amit@example.com'); await p.fill('#p-name', 'Amit K Kumar');
   await p.click('#profile-form [type=submit]');
-  await p.waitForFunction(() => document.querySelector('.account-head h1')?.textContent.includes('Amit') && JSON.parse(localStorage.getItem('td_demo_v4')).users.some((u) => u.name === 'Amit K Kumar'));
+  await p.waitForFunction(() => document.querySelector('.account-head h1')?.textContent.includes('Amit') && JSON.parse(localStorage.getItem('td_demo_v5')).users.some((u) => u.name === 'Amit K Kumar'));
   await shot(p, 'm-profile');
 
   await p.fill('#pw-cur', 'wrong-one'); await p.fill('#pw-new', 'newpass1'); await p.click('#pass-form [type=submit]');
@@ -444,7 +480,7 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   await p.goto(BASE + '#/'); await p.waitForSelector('.hero');
   // the slot limit is off by default (0 = no limit); switch it on for this test
-  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v4')); d.settings.slot_capacity = 4; localStorage.setItem('td_demo_v4', JSON.stringify(d)); });
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.settings.slot_capacity = 4; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
   await p.reload(); await p.waitForSelector('.hero');
   await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
   await p.waitForSelector('.user-chip');
@@ -471,7 +507,7 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   await p.click('.slot-chip:not(.disabled) >> nth=0');
   await p.click('#checkout [type=submit]');
   await hashIs(p, /#\/booked\//);
-  const count = await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v4')).family.filter((f) => f.name === 'Retry Person').length);
+  const count = await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')).family.filter((f) => f.name === 'Retry Person').length);
   assert.equal(count, 1, 'family member saved once');
   await ctx.close();
 });

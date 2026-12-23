@@ -3,13 +3,14 @@ import { html, raw, money, fmtDate, waLink, statusBadge } from '../../ui.js';
 import { needsFasting } from '../../items.js';
 import { icon } from '../../icons.js';
 import { store, itemById } from '../../store.js';
-import { priceOf } from '../../pricing.js';
+import { priceOf, dueOf } from '../../pricing.js';
 import { reviewUrlFor, reviewMessage } from '../../reviews.js';
 
 export const NAV = [
   ['', 'Dashboard', 'grid'],
   ['bookings', 'Bookings', 'calendar'],
-  ['invoices', 'Invoices', 'file'],
+  ['reports', 'Reports', 'file'],
+  ['invoices', 'Invoices', 'rupee'],
   ['routes', 'Routes', 'pin'],
   ['new', 'New booking', 'plus'],
   ['tests', 'Tests & packages', 'flask'],
@@ -59,17 +60,18 @@ export function priceChanges(b) {
   }).filter(Boolean);
 }
 
-/** Pre-written WhatsApp messages for a booking. */
-export function waTemplates(b) {
+/** Pre-written WhatsApp messages for a booking; pass its invoice so the report message can mention a balance. */
+export function waTemplates(b, inv = null) {
   const s = store.settings;
   const fasting = b.items.some((l) => needsFasting(itemById(l.id)));
   const when = `${fmtDate(b.slot_date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${b.slot_time}`;
   const site = location.origin + location.pathname;
   const review = reviewUrlFor(s, b.lab_id);
+  const due = inv ? dueOf(inv) : 0;
   return [
     ['confirm', 'Booking confirmed', `Hello ${b.patient_name}, your booking ${b.booking_no} at ${s.lab_name} is confirmed for ${when}${b.collection_type === 'home' ? ' (home collection)' : ' at our lab'}.\nTests: ${b.items.map((l) => l.name).join(', ')}.${fasting ? '\nPlease fast for 8–12 hours before the test (water is fine).' : ''}\nTotal: ${money(b.total)}, pay at the visit.`],
     ['onway', 'Collector on the way', `Hello ${b.patient_name}, our sample collector is on the way for booking ${b.booking_no}. See you shortly!`],
-    ['report', 'Report ready', `Hello ${b.patient_name}, the report for booking ${b.booking_no} is ready.${b.user_id ? `\nDownload it from your account: ${site}#/account/booking/${b.id}` : '\nPlease collect it from the lab or reply here and we will send it.'}\nThank you for choosing ${s.lab_name}.${review ? `\nIf we looked after you well, please rate us on Google: ${review}` : ''}`],
+    ['report', 'Report ready', `Hello ${b.patient_name}, the report for booking ${b.booking_no} is ready.${due > 0 ? `\nBalance to pay: ${money(due)} (cash, UPI or card) when you collect it.` : ''}${b.user_id ? `\nDownload it from your account: ${site}#/account/booking/${b.id}` : '\nPlease collect it from the lab or reply here and we will send it.'}\nThank you for choosing ${s.lab_name}.${review ? `\nIf we looked after you well, please rate us on Google: ${review}` : ''}`],
     ...(review && b.status === 'completed' ? [['review', 'Ask for a Google review', reviewMessage(s, b, review)]] : []),
   ].map(([k, label, text]) => ({ k, label, href: waLink(b.phone, text) }));
 }

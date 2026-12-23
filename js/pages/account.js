@@ -1,4 +1,5 @@
-// Customer dashboard: #/account (bookings), #/account/booking/:id, #/account/family, #/account/profile
+// Customer dashboard: #/account (bookings), #/account/booking/:id, #/account/tests (past tests with reports,
+// invoices and prescriptions), #/account/family, #/account/profile
 import { html, raw, render, $, money, toast, busy, formData, fmtDate, fmtDateTime, statusBadge, modal, confirmBox, waLink, todayISO } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
@@ -7,8 +8,10 @@ import { go, setTitle } from '../nav.js';
 import { RELATIONS, GENDER } from '../people.js';
 import { reviewButtons } from '../reviews.js';
 import { labsOf, labById } from '../labs.js';
+import { payBadge, paymentRows, payLine } from '../invoice.js';
+import { paidOf, dueOf } from '../pricing.js';
 
-const TABS = [['', 'Bookings'], ['family', 'Family'], ['profile', 'Profile']];
+const TABS = [['', 'Bookings'], ['tests', 'My tests'], ['family', 'Family'], ['profile', 'Profile']];
 const ACTIVE = ['pending', 'confirmed', 'sample_collected'];
 
 export default async function accountPage(app, { params, query }) {
@@ -28,6 +31,7 @@ export default async function accountPage(app, { params, query }) {
   </div>`;
 
   if (section === 'booking' && id) return bookingDetail(root, id, shell);
+  if (section === 'tests' || section === 'reports') return testsView(root, shell);
   if (section === 'family') return familyView(root, shell);
   if (section === 'profile') return profileView(root, shell);
   return bookingsList(root, shell, query);
@@ -52,7 +56,7 @@ async function bookingsList(root, shell, query) {
   render(root, shell(html`
     ${all.length ? html`<div class="stat-row">
       <div class="stat-tile"><b class="num">${upcoming.length}</b><span>Upcoming</span></div>
-      <div class="stat-tile"><b class="num">${reports}</b><span>Reports ready</span></div>
+      <a class="stat-tile" href="#/account/tests"><b class="num">${reports}</b><span>Reports ready</span></a>
       <div class="stat-tile"><b class="num">${all.length}</b><span>Total bookings</span></div>
     </div>` : ''}
     <div class="row-between list-head">
@@ -89,6 +93,96 @@ function bookingCard(b) {
       ${b.report_path ? html`<span class="pill-ok">${icon('file')} Report ready</span>` : html`<span class="muted small">View details ${icon('chevron')}</span>`}
     </div>
   </a></li>`;
+}
+
+// ---------------------------------------------------------------------
+// My tests: past tests as an order history, each with its report, invoice and prescription
+// ---------------------------------------------------------------------
+async function testsView(root, shell) {
+  setTitle('My tests');
+  let [all, invoices] = await Promise.all([api.listMyBookings(), api.listMyInvoices().catch(() => [])]);
+  const done = () => all.filter((b) => ['sample_collected', 'completed'].includes(b.status))
+    .sort((a, b) => (b.slot_date + (b.slot_time || '')).localeCompare(a.slot_date + (a.slot_time || '')));
+  const invOf = (b) => invoices.find((i) => i.booking_id === b.id || i.id === b.invoice_id);
+  let who = '';
+
+  const card = (b) => {
+    const inv = invOf(b); const due = inv ? dueOf(inv) : 0;
+    return html`<li class="card order-card">
+      <div class="order-head">
+        <dl>
+          <div><dt>Sample taken</dt><dd>${fmtDate(b.slot_date)}</dd></div>
+          <div><dt>Total</dt><dd class="num">${money(inv ? inv.total : b.total)}</dd></div>
+          <div><dt>Patient</dt><dd>${b.patient_name}</dd></div>
+        </dl>
+        <span class="order-no">Booking <a href="#/account/booking/${b.id}" translate="no">${b.booking_no}</a></span>
+      </div>
+      <div class="order-body">
+        <div class="order-main">
+          <p class="order-state ${b.report_path ? 'ok' : ''}">${b.report_path ? html`${icon('check')} Report ready · ${fmtDate(b.report_uploaded_at)}` : html`${icon('flask')} Sample is being tested`}</p>
+          <ul class="order-tests">${b.items.map((l) => html`<li>${l.name}</li>`)}</ul>
+          ${inv ? html`<p class="small muted order-pay">Invoice <span translate="no">${inv.invoice_no}</span> · ${payBadge(inv)}${due > 0 ? html` <span class="due-tag">Pay ${money(due)} when you collect the report</span>` : ''}</p>` : ''}
+          <p class="small muted order-rx">${b.prescription_path ? html`${icon('file')} Prescription attached` : 'No prescription attached'}</p>
+        </div>
+        <div class="order-actions">
+          ${b.report_path ? html`<button class="btn btn-primary btn-sm btn-block" data-dl="${b.id}">${icon('download')} Download report</button>` : ''}
+          ${inv ? html`<a class="btn btn-outline btn-sm btn-block" href="#/invoice/${inv.id}">${icon('printer')} Invoice</a>` : ''}
+          ${b.prescription_path ? html`<button class="btn btn-outline btn-sm btn-block" data-rx="${b.id}">${icon('file')} Prescription</button>` : ''}
+          <label class="btn btn-ghost btn-sm btn-block rx-upload">${icon('plus')} ${b.prescription_path ? 'Replace prescription' : 'Add prescription'}
+            <input type="file" class="sr-only" accept="image/*,application/pdf" data-rx-up="${b.id}" aria-label="${b.prescription_path ? 'Replace' : 'Add'} prescription for ${b.booking_no}"></label>
+          <a class="btn btn-ghost btn-sm btn-block" href="#/account/booking/${b.id}">Details ${icon('chevron')}</a>
+        </div>
+      </div>
+    </li>`;
+  };
+
+  const draw = () => {
+    const list = done();
+    const people = [...new Set(list.map((b) => b.patient_name))];
+    if (!people.includes(who)) who = '';
+    const shown = list.filter((b) => !who || b.patient_name === who);
+    render(root, shell(html`
+      ${list.length ? html`
+        <div class="row-between list-head">
+          <p class="muted" style="margin:0">${list.length} test visit${list.length === 1 ? '' : 's'} · reports, invoices and prescriptions in one place</p>
+          ${people.length > 1 ? html`<div class="chips" role="group" aria-label="Show tests for">
+            <button class="chip ${who ? '' : 'active'}" data-who="" aria-pressed="${!who}">Everyone</button>
+            ${people.map((p) => html`<button class="chip ${who === p ? 'active' : ''}" data-who="${p}" aria-pressed="${who === p}">${p}</button>`)}</div>` : ''}
+        </div>
+        <ul class="order-list">${shown.map(card)}</ul>`
+      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('file')}</div>
+          <h2>No tests yet</h2>
+          <p>After your sample is taken, the test shows here with its report, invoice and prescription.</p>
+          <div class="row-center"><a class="btn btn-primary" href="#/tests">Book a test</a></div></div>`}
+    `, 'tests'));
+  };
+  draw();
+
+  const openUrl = async (btn, getUrl) => {
+    const w = window.open('', '_blank'); // open now, so pop-up blockers allow it
+    busy(btn, true, 'Opening…');
+    try { const url = await getUrl(); if (w) { w.opener = null; w.location = url; } else location.href = url; }
+    catch (ex) { w?.close(); toast(ex.message, 'error'); }
+    busy(btn, false);
+  };
+  root.addEventListener('click', (e) => {
+    const w = e.target.closest('[data-who]'); if (w) { who = w.dataset.who; draw(); return; }
+    const dl = e.target.closest('[data-dl]'); if (dl) { const b = all.find((x) => x.id === dl.dataset.dl); openUrl(dl, () => api.reportUrl(b)); return; }
+    const rx = e.target.closest('[data-rx]'); if (rx) { const b = all.find((x) => x.id === rx.dataset.rx); openUrl(rx, () => api.prescriptionUrl(b.prescription_path)); }
+  });
+  root.addEventListener('change', async (e) => {
+    const input = e.target.closest('[data-rx-up]'); if (!input) return;
+    const file = input.files[0]; if (!file) return;
+    if (file.size > 3 * 1024 * 1024) { input.value = ''; toast('Please choose a file under 3 MB', 'error'); return; }
+    const b = all.find((x) => x.id === input.dataset.rxUp);
+    const label = input.closest('label'); label.classList.add('is-busy'); label.setAttribute('aria-busy', 'true');
+    try {
+      const path = await api.uploadPrescription(file, b);
+      const saved = await api.attachPrescription(b.id, path);
+      all = all.map((x) => (x.id === b.id ? { ...x, ...saved } : x));
+      toast('Prescription attached'); draw();
+    } catch (ex) { label.classList.remove('is-busy'); label.removeAttribute('aria-busy'); input.value = ''; toast(ex.message, 'error'); }
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -162,11 +256,13 @@ async function bookingDetail(root, id, shell) {
             ${Number(b.offer_discount) ? html`<div class="summary-line discount"><span>Offer discount</span><span class="num">−${money(b.offer_discount)}</span></div>` : ''}
             ${Number(b.coupon_discount) ? html`<div class="summary-line discount"><span>Coupon ${b.coupon_code || ''}</span><span class="num">−${money(b.coupon_discount)}</span></div>` : ''}
             ${home ? html`<div class="summary-line"><span>Home collection</span><span>${Number(b.home_charge) ? money(b.home_charge) : html`<span class="free-tag">FREE</span>`}</span></div>` : ''}
-            <div class="summary-line total"><span>${inv?.payment_status === 'paid' ? 'Total' : 'To pay at visit'}</span><span class="num">${money(inv ? inv.total : b.total)}</span></div>
+            <div class="summary-line total"><span>${!inv ? 'To pay at visit' : 'Total'}</span><span class="num">${money(inv ? inv.total : b.total)}</span></div>
+            ${inv && paidOf(inv) > 0 && dueOf(inv) > 0 ? html`<div class="summary-line"><span>Paid</span><span class="num">${money(paidOf(inv))}</span></div>
+              <div class="summary-line due"><span>Balance · pay when you collect the report</span><span class="num">${money(dueOf(inv))}</span></div>` : ''}
           </div>
           ${inv ? html`<button class="invoice-row" data-invoice>
               <span>${icon('file')} <b translate="no">${inv.invoice_no}</b></span>
-              <span class="badge ${inv.payment_status === 'paid' ? 'st-completed' : 'st-pending'}">${inv.payment_status === 'paid' ? `Paid${inv.payment_mode ? ' · ' + inv.payment_mode : ''}` : 'Unpaid'}</span></button>` : ''}
+              ${payBadge(inv)}</button>` : ''}
         </section>
         <section class="card card-pad stack">
           ${b.items.length > unavailable.length ? html`<button class="btn btn-primary btn-block" data-again>${icon('plus')} Book these tests again</button>` : ''}
@@ -217,8 +313,10 @@ function invoiceModal(inv) {
       ${Number(inv.extra_discount) ? html`<div class="summary-line discount"><span>Extra discount${inv.discount_note ? ` (${inv.discount_note})` : ''}</span><span class="num">−${money(inv.extra_discount)}</span></div>` : ''}
       ${Number(inv.home_charge) ? html`<div class="summary-line"><span>Home collection</span><span class="num">${money(inv.home_charge)}</span></div>` : ''}
       <div class="summary-line total"><span>Total</span><span class="num">${money(inv.total)}</span></div>
+      ${paidOf(inv) > 0 && dueOf(inv) > 0 ? html`<div class="summary-line due"><span>Balance due</span><span class="num">${money(dueOf(inv))}</span></div>` : ''}
     </div>
-    <p class="small muted">${inv.payment_status === 'paid' ? `Paid${inv.payment_mode ? ' by ' + inv.payment_mode : ''}.` : 'Not paid yet — pay at your visit.'} Diagnostic services are exempt from GST.</p>
+    ${paymentRows(inv)}
+    <p class="small muted">${inv.payment_status === 'paid' ? `${payLine(inv)}. Thank you!` : paidOf(inv) > 0 ? `Balance of ${money(dueOf(inv))} is payable when you collect the report.` : 'Not paid yet — pay at your visit.'} Diagnostic services are exempt from GST.</p>
     <div class="row-end"><a class="btn btn-primary" href="#/invoice/${inv.id}">${icon('printer')} Open / save as PDF</a></div>`);
 }
 

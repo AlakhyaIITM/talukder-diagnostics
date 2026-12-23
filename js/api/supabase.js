@@ -161,11 +161,14 @@ export function makeSupabaseApi(sb, CONFIG) {
       const d = chk(await sb.storage.from('reports').createSignedUrl(booking.report_path, 600));
       return d.signedUrl;
     },
-    async uploadPrescription(file) {
+    async uploadPrescription(file, booking = null) {
       const id = await requireUid();
-      const path = `${id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
+      const path = `${booking ? booking.user_id || 'walkin' : id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
       chk(await sb.storage.from('prescriptions').upload(path, file, { contentType: file.type }));
       return path;
+    },
+    async attachPrescription(bookingId, path) {
+      return chk(await sb.rpc('attach_prescription', { bid: bookingId, path }));
     },
     async prescriptionUrl(path) {
       const d = chk(await sb.storage.from('prescriptions').createSignedUrl(path, 600));
@@ -190,7 +193,7 @@ export function makeSupabaseApi(sb, CONFIG) {
         patient_name: b.patient_name, patient_age: b.patient_age, patient_gender: b.patient_gender, phone: b.phone, address: b.address,
         collection_type: b.collection_type, slot_date: b.slot_date, referred_by: b.referred_by,
         items: lines.items, ...base, coupon_code: b.coupon_code, extra_discount: t.extra_discount, discount_note: opts.discount_note || '',
-        total: t.total, payment_status: opts.payment_status || 'unpaid', payment_mode: opts.payment_mode || '',
+        total: t.total, payments: opts.payments || [], // the database works out amount paid and status
       }).select().single();
       if (res.error?.code === '23505') throw new Error('Invoice already exists for this booking'); // created at the same moment elsewhere
       const inv = chk(res);
@@ -199,17 +202,21 @@ export function makeSupabaseApi(sb, CONFIG) {
     },
     async updateInvoice(id, patch) {
       const cur = chk(await sb.from('invoices').select('*').eq('id', id).single());
-      const p = { ...patch };
+      const p = { ...patch }; delete p.payment_status; delete p.payment_mode; delete p.amount_paid; // worked out from the payments
       if (p.items) Object.assign(p, invoiceLines(p.items));
       const merged = { ...cur, ...p };
       merged.coupon_discount = Math.min(Number(merged.coupon_discount) || 0, merged.subtotal - merged.offer_discount);
       const t = invoiceTotals(merged);
       return chk(await sb.from('invoices').update({ ...p, coupon_discount: merged.coupon_discount, ...t }).eq('id', id).select().single());
     },
-    /** Only unpaid invoices can be deleted (e.g. made by mistake); the booking can then be billed again. */
+    /** Add one payment (advance, balance…) without overwriting one saved at the same moment. */
+    async addPayment(id, { amount, mode, paid_on, note = '' }) {
+      return chk(await sb.rpc('add_invoice_payment', { inv: id, amount: Math.round(Number(amount) * 100) / 100, mode: mode || '', paid_on: paid_on || null, note: note || '' }));
+    },
+    /** Only invoices without payments can be deleted (e.g. made by mistake); the booking can then be billed again. */
     async deleteInvoice(id) {
-      const inv = chk(await sb.from('invoices').select('id, booking_id, payment_status').eq('id', id).single());
-      if (inv.payment_status === 'paid') throw new Error('This invoice is paid. Mark it unpaid first if you really need to delete it.');
+      const inv = chk(await sb.from('invoices').select('id, booking_id, amount_paid').eq('id', id).single());
+      if (Number(inv.amount_paid) > 0) throw new Error('This invoice has payments. Remove them first (Edit) if you really need to delete it.');
       chk(await sb.from('invoices').delete().eq('id', id).select('id').single());
       if (inv.booking_id) await this.updateBooking(inv.booking_id, { invoice_id: null });
     },

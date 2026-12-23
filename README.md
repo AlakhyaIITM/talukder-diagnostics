@@ -2,7 +2,7 @@
 
 A free-to-host website for a blood test lab:
 
-- **Customers** browse tests and health packages, apply offers and coupons, and book a **home sample collection** or a **lab visit** with a time slot. They track bookings, download reports and view invoices from their dashboard.
+- **Customers** browse tests and health packages, apply offers and coupons, and book a **home sample collection** or a **lab visit** with a time slot. They track bookings, and under **My tests** see every past test with its report, invoice and prescription.
 - **The lab admin** edits prices, adds tests and packages, runs offers and coupons, manages bookings (completed or remaining), uploads reports, and generates **printable invoices with a discount section**.
 
 Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: customers pay at the visit. Everything runs on free tiers (GitHub, Cloudflare Pages, Supabase).
@@ -15,10 +15,10 @@ Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: custom
 | Search the lab's ~400 tests in 22 categories, each with a short description | Dashboard: today's bookings, pending work, revenue |
 | Health packages showing the savings | Add, edit or hide tests and packages; bulk price change |
 | Automatic offers and coupon codes | Offers (%, flat, by item) and coupons (min order, cap, expiry) |
-| Phone + password login | Bookings: status flow, call/WhatsApp, report upload |
+| Phone + password login | Bookings: status flow, call/WhatsApp; **Reports** page to upload from a waiting list |
 | Book for self or family, home or lab (Falakata or Jateswar), choose a slot | Walk-in / phone bookings |
-| Prescription upload | Invoices with extra discount; print/PDF; WhatsApp share |
-| Booking history, reports, invoices, book again | Customers list, password reset, lab settings |
+| Prescription upload, at checkout or later | Invoices with extra discount; **advance + balance payments**; print/PDF; WhatsApp share |
+| **My tests**: every past test with its report, invoice and prescription; book again | Customers list, password reset, lab settings |
 | Free home collection (~~₹100~~ FREE), "Use my location" | **Collector app**: assigned home visits in route order, one-tap Google Maps route |
 | Pick who referred you (doctor, pharmacy or lab) | **Referrals**: report by doctor, pharmacy or lab, optional incentive %, payments; **staff incentive** per sample drawn |
 | "Rate us on Google" for each lab, after a completed visit | Google review links per lab, "Ask for a review" on WhatsApp, schema.org data for Google |

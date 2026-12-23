@@ -184,16 +184,68 @@ await test('invoice keeps its own lines: edited prices and an added test leave t
   // editing lines later recomputes
   const up = await api.updateInvoice(inv.id, { items: [{ id: cbc.id, name: cbc.name, price: cbc.price, final: cbc.price }] });
   assert.equal(up.subtotal, cbc.price); assert.equal(up.offer_discount, 0);
-  // paid invoices can't be deleted; unpaid ones can, and the booking can be billed again
-  await api.updateInvoice(inv.id, { payment_status: 'paid', payment_mode: 'Cash' });
-  await assert.rejects(api.deleteInvoice(inv.id), /paid/);
-  await api.updateInvoice(inv.id, { payment_status: 'unpaid', payment_mode: '' });
+  // invoices with payments can't be deleted; once the payments are removed they can, and the booking can be billed again
+  await api.addPayment(inv.id, { amount: 50, mode: 'Cash' });
+  await assert.rejects(api.deleteInvoice(inv.id), /payments/);
+  await api.updateInvoice(inv.id, { payments: [] });
   await api.deleteInvoice(inv.id);
   assert.equal((await api.getBooking(b.id)).invoice_id, null);
   const again = await api.createInvoice(b.id, {});
   assert.notEqual(again.invoice_no, inv.invoice_no, 'invoice numbers are never reused');
   await api.signIn({ phone: '9123456789', password: 'pass123' });
   await assert.rejects(api.deleteInvoice(again.id));
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+});
+await test('part payments: advance at the blood draw, balance at report pickup', async () => {
+  const { syncPayments, paidOf, dueOf } = await import('../js/pricing.js');
+  const { paymentNote } = await import('../js/invoice.js');
+  const inv = { total: 1200, payments: [] };
+  syncPayments(inv, '2026-12-23');
+  assert.equal(inv.payment_status, 'unpaid'); assert.equal(dueOf(inv), 1200);
+  assert.equal(paymentNote(inv, 500), 'Advance at blood draw');
+  assert.equal(paymentNote(inv, 1200), '', 'paying everything at once needs no note');
+  inv.payments.push({ amount: 500, mode: 'Cash', paid_on: '2026-12-20', note: 'Advance at blood draw' });
+  syncPayments(inv, '2026-12-23');
+  assert.equal(inv.payment_status, 'partial'); assert.equal(paidOf(inv), 500); assert.equal(dueOf(inv), 700);
+  assert.equal(paymentNote(inv, 700), 'Balance at report pickup');
+  assert.equal(paymentNote(inv, 300), 'Part payment');
+  inv.payments.push({ amount: 700, mode: 'UPI', paid_on: '2026-12-23', note: '' });
+  syncPayments(inv, '2026-12-23');
+  assert.equal(inv.payment_status, 'paid'); assert.equal(inv.payment_mode, 'UPI'); assert.equal(dueOf(inv), 0);
+  assert.throws(() => syncPayments({ total: 100, payments: [{ amount: 150, mode: 'Cash', paid_on: '2026-12-23' }] }, '2026-12-23'), /more than the bill/);
+  assert.throws(() => syncPayments({ total: 100, payments: [{ amount: 50, mode: 'Cash', paid_on: '2026-12-24' }] }, '2026-12-23'), /future/);
+  assert.throws(() => syncPayments({ total: 100, payments: [{ amount: 0, mode: 'Cash', paid_on: '2026-12-23' }] }, '2026-12-23'), /more than ₹0/);
+  assert.throws(() => syncPayments({ total: 100, payments: [{ amount: 10, mode: '', paid_on: '2026-12-23' }] }, '2026-12-23'), /How was it paid/);
+  assert.equal(syncPayments({ total: 0, payments: [] }).payment_status, 'paid', 'a free bill counts as paid');
+  assert.equal(paidOf({ total: 300, payment_status: 'paid' }), 300, 'older invoices without amount_paid');
+
+  // demo backend: two payments, overpaying refused, status derived, the customer can't add payments
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const b = (await api.listBookings()).find((x) => x.status === 'completed' && !x.invoice_id) || (await api.listBookings()).find((x) => x.status !== 'cancelled' && !x.invoice_id);
+  const created = await api.createInvoice(b.id, { payments: [{ amount: 100, mode: 'Cash', paid_on: T, note: 'Advance at blood draw' }] });
+  assert.equal(created.payment_status, created.total > 100 ? 'partial' : 'paid');
+  await assert.rejects(api.addPayment(created.id, { amount: dueOf(created) + 1, mode: 'UPI' }), /more than the bill/);
+  const after = await api.addPayment(created.id, { amount: dueOf(created), mode: 'UPI', note: 'Balance at report pickup' });
+  assert.equal(after.payment_status, 'paid'); assert.equal(after.payments.length, 2); assert.equal(after.amount_paid, Number(after.total));
+  const forged = await api.updateInvoice(created.id, { payment_status: 'unpaid', amount_paid: 0 });
+  assert.equal(forged.payment_status, 'paid', 'status is always derived from the payments');
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await assert.rejects(api.addPayment(created.id, { amount: 1, mode: 'Cash' }));
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+});
+await test('a customer can attach a prescription to their own booking only', async () => {
+  globalThis.FileReader ??= class { readAsDataURL(b) { b.arrayBuffer().then((buf) => { this.result = `data:${b.type};base64,${Buffer.from(buf).toString('base64')}`; this.onload(); }); } };
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  const mine = (await api.listMyBookings()).find((x) => x.status !== 'cancelled');
+  const file = new Blob(['rx'], { type: 'image/png' }); file.name = 'rx.png';
+  const path = await api.uploadPrescription(file, mine);
+  const saved = await api.attachPrescription(mine.id, path);
+  assert.equal(saved.prescription_path, path);
+  await assert.rejects(api.attachPrescription(mine.id, 'someone-else/x.png'), /again/);
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const other = (await api.listBookings()).find((x) => x.user_id && x.user_id !== mine.user_id && x.status !== 'cancelled');
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await assert.rejects(api.attachPrescription(other.id, path), /not found/);
   await api.signIn({ phone: '9999999999', password: 'admin123' });
 });
 await test('render() joins arrays without commas and escapes plain strings in them', async () => {
@@ -231,7 +283,9 @@ await test('invoice periods and WhatsApp text', async () => {
   assert.equal(labDay('2026-12-01T18:00:00Z'), '2026-12-01');
   const msg = invoiceMessage({ patient_name: 'Asha', invoice_no: 'INV-2612-0001', created_at: '2026-12-23T05:00:00Z', items: [{ name: 'CBC', final: 190 }],
     offer_discount: 0, coupon_discount: 0, extra_discount: 20, home_charge: 0, total: 170, payment_status: 'paid', payment_mode: 'UPI' }, { lab_name: 'Lab' }, 'https://x/#/invoice/1');
-  assert.match(msg, /INV-2612-0001/); assert.match(msg, /Discount: −₹20/); assert.match(msg, /paid by UPI/); assert.match(msg, /#\/invoice\/1/);
+  assert.match(msg, /INV-2612-0001/); assert.match(msg, /Discount: −₹20/); assert.match(msg, /Paid by UPI/);
+  const part = invoiceMessage({ patient_name: 'Asha', invoice_no: 'X', created_at: '2026-12-23T05:00:00Z', items: [], total: 1000, amount_paid: 400, payment_status: 'partial', payments: [{ amount: 400 }] }, { lab_name: 'Lab' });
+  assert.match(part, /Paid ₹400 · balance ₹600/); assert.match(msg, /#\/invoice\/1/);
 });
 await test('slot counts only count home, non-cancelled', async () => {
   const counts = await api.slotCounts(T);

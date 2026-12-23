@@ -144,6 +144,8 @@ js/vendor/supabase.js    pinned copy of the Supabase client (npm run vendor)
 supabase/migrations/…_init.sql  the database: tables, security rules, server-side pricing, functions, storage
 supabase/migrations/…_labs_collectors.sql  labs, collector role, routes, "mark collected"
 supabase/migrations/…_referrals.sql  referrers, payouts, who drew the blood, staff incentive rate
+supabase/migrations/…_part_payments.sql  payments list on invoices (advance + balance), add_invoice_payment()
+supabase/migrations/…_my_tests.sql  attach_prescription(): customers add a prescription to a past booking
 supabase/seed.sql        starting catalogue, offers, settings (generated from js/seed.js)
 supabase/config.jsonc    local Supabase (Docker) config used for testing
 tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
@@ -312,6 +314,17 @@ Review fixes: `render()` printed commas between list items (also visible in the 
 
 **Done when:** a completed booking shows the review button, and Google's Rich Results Test accepts the structured data (check after go-live, when the site has a public address).
 
+### Phase 6D: Reports, part payments & My tests ✅
+Feedback from the lab: there was no place to upload reports per patient or for patients to see them all; and the patient usually pays an advance at the blood draw and the rest when collecting the report.
+- [x] Migration `20261225000000_part_payments.sql`: `invoices.payments` (date, method, note, amount) and `amount_paid`; status **unpaid / partial / paid** derived by a trigger, which refuses overpaying, future dates and bad amounts; existing paid invoices become one payment; `add_invoice_payment()` (admin only) adds a payment atomically
+- [x] Invoice form: **Paid now** (advance, full amount or nothing; pre-filled from a collector's home visit); **Record payment** for the balance, from the booking, invoice page or invoices list; notes fill in ("Advance at blood draw", "Balance at report pickup")
+- [x] Invoice page: Part paid stamp, each payment printed, Paid and Balance due; WhatsApp text and customer views show the balance; dashboard counts money by the date it came in
+- [x] Admin **Reports** page: samples waiting for a report with upload from the list, uploaded reports with search, view and replace; "report ready" WhatsApp with the balance due; reminder on the booking page to collect the balance before handing over the report
+- [x] Customer **My tests** tab: every past test as an order card (date, total, patient, tests) with **Download report**, **Invoice** and **Prescription**; add or replace a prescription later (migration `20261226000000_my_tests.sql`, `attach_prescription()`); staff can attach one from the booking page
+- [x] Tests: unit (payment maths and notes, demo rules, prescription ownership), browser (advance then balance on an invoice, record payment from the list, Reports page upload and WhatsApp, My tests with download, invoice and prescription upload), live (trigger refuses bad payments even with the service key, customers can't add payments, prescription only on own bookings), axe on the new pages
+
+**Done when:** the lab bills an advance at the blood draw, uploads the report from the Reports page, records the balance at pickup, and the patient finds the report, invoice and prescription together under My tests. ✔
+
 ### Phase 7: Supabase backend ✅
 - [x] Migration `supabase/migrations/20261222000000_init.sql`: tables, sequences (booking and invoice numbers), triggers (auto-create profile, protect role/phone, **server-side price recalculation**), RLS policies, RPCs (`get_coupon`, `slot_counts`, `cancel_booking`, `admin_reset_password`), private storage buckets with type and size limits, and their policies
 - [x] `seed.sql`: catalogue, offers and settings, generated from `seed.js`
@@ -347,7 +360,7 @@ Bugs found and fixed during this phase:
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
-  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `supabase/seed.sql`
+  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `20261225000000_part_payments.sql`, then `20261226000000_my_tests.sql`, then `supabase/seed.sql`
   3. Authentication → Email provider → turn **off** "Confirm email" (leave "Secure password change" off too; the site checks the current password itself)
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**

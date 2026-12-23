@@ -238,7 +238,8 @@ await test('admin walk-in booking keeps admin prices, no user', async () => {
   ctx.walk = b;
 });
 await test('invoices: create with extra discount, no duplicates, update recomputes', async () => {
-  const inv = await admin.createInvoice(ctx.b1.id, { extra_discount_type: 'flat', extra_discount_value: 100, discount_note: 'Regular', payment_status: 'paid', payment_mode: 'UPI' });
+  const inv = await admin.createInvoice(ctx.b1.id, { extra_discount_type: 'flat', extra_discount_value: 100, discount_note: 'Regular' });
+  assert.equal(inv.payment_status, 'unpaid'); assert.equal(Number(inv.amount_paid), 0);
   assert.match(inv.invoice_no, /^INV-\d{4}-\d{4}$/);
   assert.equal(Number(inv.total), Number(ctx.b1.total) - 100);
   assert.equal(inv.user_id, ctx.A.id);
@@ -249,7 +250,7 @@ await test('invoices: create with extra discount, no duplicates, update recomput
   assert.equal(Number(up.total), before - Math.round(before * 0.1) + Number(ctx.b1.home_charge));
   assert.ok(Number.isInteger(Number(up.extra_discount)), 'extra discount not whole rupees');
   ctx.inv = up;
-  const w = await admin.createInvoice(ctx.walk.id, { items: [{ id: 'cbc', name: 'CBC', price: 350, final: 350 }], home_charge: 0, payment_status: 'unpaid' });
+  const w = await admin.createInvoice(ctx.walk.id, { items: [{ id: 'cbc', name: 'CBC', price: 350, final: 350 }], home_charge: 0 });
   assert.equal(Number(w.total), 350); assert.equal(w.user_id, null);
   assert.ok((await admin.listInvoices()).length >= 2);
 });
@@ -261,9 +262,9 @@ await test('invoices keep their own lines; delete rules; customers cannot delete
   const up = await admin.updateInvoice(walkInv.id, { items: [{ id: 'cbc', name: 'CBC', price: 350, final: 200 }, { id: 'esr', name: 'ESR', price: 200, final: 200 }] });
   assert.equal(Number(up.subtotal), 550); assert.equal(Number(up.offer_discount), 150); assert.equal(Number(up.total), 400);
   await rejects(A.deleteInvoice(walkInv.id));
-  await admin.updateInvoice(walkInv.id, { payment_status: 'paid', payment_mode: 'Cash' });
-  await rejects(admin.deleteInvoice(walkInv.id), /paid/);
-  await admin.updateInvoice(walkInv.id, { payment_status: 'unpaid', payment_mode: '' });
+  await admin.addPayment(walkInv.id, { amount: 100, mode: 'Cash' });
+  await rejects(admin.deleteInvoice(walkInv.id), /payments/);
+  assert.equal((await admin.updateInvoice(walkInv.id, { payments: [] })).payment_status, 'unpaid');
   await admin.deleteInvoice(walkInv.id);
   assert.equal((await admin.getBooking(ctx.walk.id)).invoice_id, null);
   const again = await admin.createInvoice(ctx.walk.id, {});
@@ -496,8 +497,52 @@ await test('bookings take a listed, active referrer (name copied); customers can
   assert.equal(relinked.referred_by, ctx.docOff.name, 'admins may link a hidden referrer');
   await denied(rawA.from('bookings').update({ referrer_id: ctx.ph.id }).eq('id', raw.id).select(), 'customer relinks');
 });
+console.log('\nPart payments & prescriptions');
+await test('part payments: advance then balance; the database derives the status and refuses bad payments', async () => {
+  const inv = await admin.getInvoice(ctx.inv.id);
+  const total = Number(inv.total);
+  const adv = await admin.addPayment(inv.id, { amount: 100, mode: 'Cash', note: 'Advance at blood draw' });
+  assert.equal(adv.payment_status, 'partial'); assert.equal(Number(adv.amount_paid), 100);
+  assert.equal(adv.payments.length, 1); assert.equal(adv.payments[0].paid_on, T); assert.equal(adv.payments[0].note, 'Advance at blood draw');
+  await rejects(admin.addPayment(inv.id, { amount: total, mode: 'UPI' }), /more than the bill/);
+  await rejects(admin.addPayment(inv.id, { amount: 0, mode: 'UPI' }));
+  await rejects(admin.addPayment(inv.id, { amount: 10, mode: '' }));
+  await rejects(admin.updateInvoice(inv.id, { payments: [...adv.payments, { amount: 10, mode: 'Cash', paid_on: '2999-01-01' }] }), /future/);
+  // status and amount paid can't be set by hand, even with the service key: the trigger recomputes them
+  const { data: forged } = await service.from('invoices').update({ payment_status: 'paid', amount_paid: total }).eq('id', inv.id).select().single();
+  assert.equal(forged.payment_status, 'partial'); assert.equal(Number(forged.amount_paid), 100);
+  // customers can read their payments but never add one
+  assert.equal((await A.getInvoice(inv.id)).payments.length, 1);
+  await rejects(A.addPayment(inv.id, { amount: 1, mode: 'Cash' }));
+  const { error: anonErr } = await rawAnon.rpc('add_invoice_payment', { inv: inv.id, amount: 1, mode: 'Cash' });
+  assert.ok(anonErr, 'anon added a payment');
+  await denied(rawA.from('invoices').update({ payments: [] }).eq('id', inv.id).select(), 'customer edits payments');
+  const bal = await admin.addPayment(inv.id, { amount: total - 100, mode: 'UPI', note: 'Balance at report pickup' });
+  assert.equal(bal.payment_status, 'paid'); assert.equal(bal.payment_mode, 'UPI'); assert.equal(Number(bal.amount_paid), total);
+  await rejects(admin.addPayment(inv.id, { amount: 1, mode: 'Cash' }), /more than the bill/);
+  ctx.inv = bal;
+});
+await test('prescriptions: a customer attaches one to their own booking; staff attach for walk-ins; nobody else can', async () => {
+  const rx = () => new File(['fake image'], 'rx photo.jpg', { type: 'image/jpeg' });
+  const path = await A.uploadPrescription(rx(), ctx.b1);
+  assert.ok(path.startsWith(ctx.A.id + '/'));
+  const saved = await A.attachPrescription(ctx.b1.id, path);
+  assert.equal(saved.prescription_path, path); assert.equal(saved.status, ctx.b1.status, 'only the prescription changes');
+  assert.equal((await fetch(await A.prescriptionUrl(path))).status, 200);
+  await rejects(A.attachPrescription(ctx.b1.id, `${ctx.B.id}/x.jpg`), /again/);
+  await rejects(C.attachPrescription(ctx.b1.id, path), /not found/i); // another signed-in customer
+  const { error: anonErr } = await rawAnon.rpc('attach_prescription', { bid: ctx.b1.id, path });
+  assert.ok(anonErr, 'anon attached a prescription');
+  await rejects(A.attachPrescription(ctx.b2.id, path), /cancelled/);
+  const wpath = await admin.uploadPrescription(rx(), ctx.walk);
+  assert.ok(wpath.startsWith('walkin/'));
+  assert.equal((await admin.attachPrescription(ctx.walk.id, wpath)).prescription_path, wpath);
+  await rejects(A.prescriptionUrl(wpath));
+});
 await test('referral report from live data: paid invoices without home charge, 10% due, payout reduces the balance', async () => {
-  const inv = await admin.createInvoice(ctx.rb.id, { payment_status: 'paid', payment_mode: 'Cash', home_charge: 100 });
+  const unpaid = await admin.createInvoice(ctx.rb.id, { home_charge: 100 });
+  const inv = await admin.addPayment(unpaid.id, { amount: Number(unpaid.total), mode: 'Cash' });
+  assert.equal(inv.payment_status, 'paid');
   const month = [T.slice(0, 7) + '-01', T];
   const run = async () => referralReport({ referrers: await admin.listReferrers(), bookings: await admin.listBookings(), invoices: await admin.listInvoices(), payouts: await admin.listPayouts(), from: month[0], to: month[1] });
   let r = (await run()).rows.find((x) => x.referrer.id === ctx.ph.id);

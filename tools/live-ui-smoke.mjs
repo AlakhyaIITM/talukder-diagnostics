@@ -112,10 +112,10 @@ try {
   await p.waitForLoadState('networkidle'); // the booking page has finished re-rendering after the status change
   await p.click('[data-inv-new]'); await p.waitForSelector('#invoice-form');
   await p.fill('#inv-disc', '20'); await p.fill('#inv-note', 'Smoke test');
-  await p.selectOption('#inv-mode', 'UPI');
+  await p.click('[data-pay-full]'); await p.selectOption('#inv-mode', 'UPI');
   await p.click('#invoice-form [type=submit]'); await hash('invoice/'); await p.waitForSelector('.invoice-sheet');
   const invRow = await service.from('invoices').select('*').eq('booking_id', wk.data.id).single();
-  if (invRow.error || Number(invRow.data.total) !== Number(wk.data.total) - 20 || invRow.data.payment_mode !== 'UPI') throw new Error('invoice not saved as expected: ' + JSON.stringify(invRow.data || invRow.error));
+  if (invRow.error || Number(invRow.data.total) !== Number(wk.data.total) - 20 || invRow.data.payment_mode !== 'UPI' || invRow.data.payment_status !== 'paid' || Number(invRow.data.amount_paid) !== Number(invRow.data.total)) throw new Error('invoice not saved as expected: ' + JSON.stringify(invRow.data || invRow.error));
   if (!/Rupees .* Only/.test(await p.textContent('.invoice-sheet'))) throw new Error('amount in words missing');
   step(`invoice ${invRow.data.invoice_no} created (${invRow.data.total}), printable page shown`);
 

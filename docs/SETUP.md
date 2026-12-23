@@ -14,7 +14,9 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    1. `supabase/migrations/20261222000000_init.sql`: tables, security rules, server-side prices
    2. `supabase/migrations/20261223000000_labs_collectors.sql`: two labs, collectors and routes
    3. `supabase/migrations/20261224000000_referrals.sql`: referrers, payouts, staff incentives
-   4. `supabase/seed.sql`: the test catalogue, sample offers and settings
+   4. `supabase/migrations/20261225000000_part_payments.sql`: an advance at the blood draw and the balance at report pickup
+   5. `supabase/migrations/20261226000000_my_tests.sql`: customers attach a prescription to a past booking
+   6. `supabase/seed.sql`: the test catalogue, sample offers and settings
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)

@@ -1,5 +1,6 @@
 // Invoice helpers shared by the admin and customer pages.
-import { money, fmtDate, todayISO, addDays } from './ui.js';
+import { html, money, fmtDate, todayISO, addDays } from './ui.js';
+import { paidOf, dueOf } from './pricing.js';
 
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
   'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
@@ -37,6 +38,35 @@ export function rupeesInWords(amount) {
 
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Card', 'Bank transfer'];
 
+/** Default note for a new payment: an advance at the blood draw, the balance at report pickup. */
+export function paymentNote(inv, amount) {
+  const earlier = (inv?.payments || []).length;
+  const due = inv ? dueOf(inv) : 0;
+  if (!earlier) return Number(amount) < due ? 'Advance at blood draw' : '';
+  return Number(amount) >= due ? 'Balance at report pickup' : 'Part payment';
+}
+
+/** "Paid by UPI" · "Paid ₹500 · balance ₹700" · "To be paid" */
+export function payLine(inv) {
+  if (inv.payment_status === 'paid') return `Paid${inv.payment_mode && (inv.payments || []).length <= 1 ? ` by ${inv.payment_mode}` : ''}`;
+  if (paidOf(inv) > 0) return `Paid ${money(paidOf(inv))} · balance ${money(dueOf(inv))}`;
+  return 'To be paid';
+}
+
+/** Status pill: Paid · Part paid ₹x of ₹y · Not paid. */
+export function payBadge(inv) {
+  if (inv.payment_status === 'paid') return html`<span class="badge st-completed">Paid${inv.payment_mode && (inv.payments || []).length <= 1 ? ` · ${inv.payment_mode}` : ''}</span>`;
+  if (paidOf(inv) > 0) return html`<span class="badge st-confirmed">Part paid · ${money(dueOf(inv))} due</span>`;
+  return html`<span class="badge st-pending">Not paid</span>`;
+}
+
+/** Each payment as a row: date · mode · note · amount. */
+export function paymentRows(inv) {
+  const list = inv.payments || [];
+  if (!list.length) return '';
+  return html`<ul class="pay-list">${list.map((p) => html`<li><span>${fmtDate(p.paid_on)} · ${p.mode}${p.note ? html` · <span class="muted">${p.note}</span>` : ''}</span><span class="num">${money(p.amount)}</span></li>`)}</ul>`;
+}
+
 /** Text for sharing an invoice on WhatsApp. */
 export function invoiceMessage(inv, settings, link = '') {
   const lines = (inv.items || []).map((l) => `• ${l.name}: ${money(l.final)}`);
@@ -47,7 +77,7 @@ export function invoiceMessage(inv, settings, link = '') {
     ...lines,
     disc ? `Discount: −${money(disc)}` : '',
     Number(inv.home_charge) ? `Home collection: ${money(inv.home_charge)}` : '',
-    `Total: ${money(inv.total)} (${inv.payment_status === 'paid' ? `paid${inv.payment_mode ? ' by ' + inv.payment_mode : ''}` : 'to be paid'})`,
+    `Total: ${money(inv.total)} · ${payLine(inv)}`,
     link ? `View or download: ${link}` : '',
     'Thank you!',
   ].filter(Boolean).join('\n');

@@ -846,7 +846,6 @@ body.has-cart-bar main { padding-bottom: 84px; }
 .inv-disc { display: flex; gap: 8px; align-items: center; }
 .inv-disc input { flex: 1; min-width: 0; }
 .inv-box .btn-block { margin-top: 4px; }
-.pay-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 .inv-dates { margin-top: 12px; }
 
 .invoice-wrap { max-width: 860px; padding-top: 20px; padding-bottom: 40px; }
@@ -1023,4 +1022,57 @@ body.has-cart-bar main { padding-bottom: 84px; }
   .report-table td[data-label]:not(:first-child)::after { content: ''; display: block; clear: both; }
   .report-table td:first-child { padding-bottom: 6px; }
   .report-table .row-actions { text-align: right; }
+}
+
+/* ---- part payments: an advance at the blood draw, the balance at report pickup ---- */
+.pay-chip:has(input:checked) { background: var(--ink); color: #fff; box-shadow: none; }
+.inv-pay-box { border: 0; padding: 14px; margin: 0 0 14px; min-width: 0; border-radius: var(--radius-sm); background: var(--fill); }
+.inv-pay-box legend { float: left; width: 100%; padding: 0; margin-bottom: 8px; }
+.inv-pay-box legend + * { clear: both; }
+.pay-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; font-size: .9rem; }
+.pay-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; box-shadow: 0 1px 0 var(--line); }
+.pay-list li:last-child { box-shadow: none; }
+.pay-list .num { font-variant-numeric: tabular-nums; font-weight: var(--w-semibold); }
+.pay-list:empty { display: none; }
+.summary-line.due { color: var(--warn); font-weight: var(--w-semibold); }
+.summary-line.total.due { color: var(--warn); }
+.due-tag { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: #6b4a00; font-size: .78rem; font-weight: var(--w-semibold); }
+.due-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 14px; }
+.due-notice > span { flex: 1 1 200px; }
+.inv-stamp.part { background: var(--info-soft); color: var(--info); }
+.inv-pays { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: .85rem; }
+.inv-pays caption { text-align: left; margin-bottom: 4px; }
+.inv-pays td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.inv-pays td.num { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; }
+
+/* ---- reports (admin) and "My tests" (customer) ---- */
+.report-list, .order-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.report-item { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 16px; padding: 14px 16px; }
+.report-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.report-info > span:not(.due-tag) { overflow-wrap: anywhere; }
+.report-act { display: grid; gap: 8px; justify-items: end; align-content: start; }
+.rp-upload { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.file-pick, .rx-upload { cursor: pointer; }
+.file-pick:has(input:focus-visible), .rx-upload:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+.file-pick [data-fname] { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-busy { opacity: .6; pointer-events: none; }
+@media (max-width: 560px) { .report-act, .rp-upload { justify-items: stretch; justify-content: stretch; width: 100%; } .rp-upload > * { flex: 1 1 auto; } }
+
+.order-card { padding: 0; overflow: hidden; }
+.order-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; padding: 12px 16px; background: #f6f6f7; box-shadow: 0 1px 0 var(--line); font-size: .85rem; }
+.order-head dl { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; }
+.order-head dt { color: var(--ink-2); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+.order-head dd { margin: 0; font-weight: var(--w-semibold); }
+.order-no { color: var(--ink-2); }
+.order-card a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+.order-body { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; }
+.order-main { flex: 1 1 260px; min-width: 0; }
+.order-state { margin: 0 0 6px; font-weight: var(--w-semibold); display: flex; align-items: center; gap: 6px; }
+.order-state.ok { color: var(--ok); }
+.order-tests { margin: 0 0 8px; padding-left: 20px; color: var(--ink-2); display: grid; gap: 2px; }
+.order-pay, .order-rx { margin: 4px 0 0; }
+.order-actions { flex: 0 0 220px; display: grid; gap: 8px; align-content: start; }
+@media (max-width: 560px) {
+  .order-actions { flex-basis: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .order-actions > .btn-primary { grid-column: 1 / -1; }
 }

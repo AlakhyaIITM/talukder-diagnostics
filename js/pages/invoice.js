@@ -1,5 +1,5 @@
 // Printable invoice (#/invoice/:id): A4 letterhead, "Print / Save as PDF" uses the browser.
-// Admins see edit, mark-paid, WhatsApp and delete; customers can open and print their own.
+// Admins see edit, record payment, WhatsApp and delete; customers can open and print their own.
 import { html, render, money, fmtDate, waLink, toast, confirmBox, busy, phonesOf, fmtPhone } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
@@ -7,6 +7,7 @@ import { store, isAdmin } from '../store.js';
 import { setTitle } from '../nav.js';
 import { GENDER } from '../people.js';
 import { rupeesInWords, invoiceMessage } from '../invoice.js';
+import { paidOf, dueOf } from '../pricing.js';
 import { labsOf } from '../labs.js';
 
 export default async function invoicePage(app, { params }) {
@@ -24,6 +25,8 @@ export default async function invoicePage(app, { params }) {
     const s = store.settings;
     setTitle(`Invoice ${inv.invoice_no}`);
     const paid = inv.payment_status === 'paid';
+    const part = !paid && paidOf(inv) > 0;
+    const pays = inv.payments || [];
     const back = admin ? (inv.booking_id ? `#/admin/booking/${inv.booking_id}` : '#/admin/invoices') : (inv.booking_id ? `#/account/booking/${inv.booking_id}` : '#/account');
     const who = [inv.patient_age != null && inv.patient_age !== '' ? `${inv.patient_age} yrs` : '', GENDER[inv.patient_gender]].filter(Boolean).join(' · ');
     const link = `${location.origin}${location.pathname}#/invoice/${inv.id}`;
@@ -33,7 +36,7 @@ export default async function invoicePage(app, { params }) {
         <a class="btn btn-ghost btn-sm" href="${back}">${icon('chevron')} Back</a>
         <div class="row" style="gap:8px">
           ${admin ? html`
-            ${paid ? '' : html`<button class="btn btn-outline btn-sm" data-paid>${icon('check')} Mark paid</button>`}
+            ${paid ? '' : html`<button class="btn btn-outline btn-sm" data-paid>${icon('check')} Record payment</button>`}
             <button class="btn btn-outline btn-sm" data-edit>${icon('edit')} Edit</button>
             ${inv.phone ? html`<a class="btn btn-wa btn-sm" href="${waLink(inv.phone, invoiceMessage(inv, s, inv.user_id ? link : ''))}" target="_blank" rel="noopener">${icon('whatsapp')} Send</a>` : ''}` : ''}
           <button class="btn btn-primary btn-sm" data-print>${icon('printer')} Print / Save PDF</button>
@@ -51,7 +54,7 @@ export default async function invoicePage(app, { params }) {
           </div>
           <div class="inv-title">
             <h1>Invoice</h1>
-            <span class="inv-stamp ${paid ? 'paid' : 'unpaid'}">${paid ? 'Paid' : 'Unpaid'}</span>
+            <span class="inv-stamp ${paid ? 'paid' : part ? 'part' : 'unpaid'}">${paid ? 'Paid' : part ? 'Part paid' : 'Unpaid'}</span>
           </div>
         </header>
 
@@ -83,7 +86,10 @@ export default async function invoicePage(app, { params }) {
           <div class="inv-words">
             <span class="inv-k">Amount in words</span>
             <b>${rupeesInWords(inv.total)}</b>
-            <p class="inv-pay">${paid ? `Paid${inv.payment_mode ? ` by ${inv.payment_mode}` : ''}. Thank you!` : 'Payment due at the visit: cash, UPI or card.'}</p>
+            <p class="inv-pay">${paid ? `Paid${inv.payment_mode && pays.length <= 1 ? ` by ${inv.payment_mode}` : ' in full'}. Thank you!`
+              : part ? `Balance of ${money(dueOf(inv))} is payable when you collect the report.` : 'Payment due at the visit: cash, UPI or card.'}</p>
+            ${pays.length ? html`<table class="inv-pays"><caption class="inv-k">Payments received</caption>
+              <tbody>${pays.map((p) => html`<tr><td>${fmtDate(p.paid_on)}</td><td>${p.mode}${p.note ? html`<span class="sub">${p.note}</span>` : ''}</td><td class="num">${money(p.amount)}</td></tr>`)}</tbody></table>` : ''}
           </div>
           <div class="summary inv-sum">
             <div class="summary-line"><span>Tests</span><span class="num">${money(inv.subtotal)}</span></div>
@@ -92,6 +98,8 @@ export default async function invoicePage(app, { params }) {
             ${Number(inv.extra_discount) ? html`<div class="summary-line discount"><span>Extra discount${inv.extra_discount_type === 'percent' ? ` (${Number(inv.extra_discount_value)}%)` : ''}${inv.discount_note ? html`<span class="sub">${inv.discount_note}</span>` : ''}</span><span class="num">−${money(inv.extra_discount)}</span></div>` : ''}
             ${inv.collection_type === 'home' ? html`<div class="summary-line"><span>Home collection</span><span class="num">${Number(inv.home_charge) ? money(inv.home_charge) : 'FREE'}</span></div>` : ''}
             <div class="summary-line total"><span>Total</span><span class="num">${money(inv.total)}</span></div>
+            ${part ? html`<div class="summary-line"><span>Paid</span><span class="num">${money(paidOf(inv))}</span></div>
+              <div class="summary-line due"><span>Balance due</span><span class="num">${money(dueOf(inv))}</span></div>` : ''}
           </div>
         </div>
 
@@ -101,7 +109,7 @@ export default async function invoicePage(app, { params }) {
         </footer>
       </article>
 
-      ${admin && !paid ? html`<p class="center no-print" style="margin-top:16px"><button class="btn btn-ghost btn-sm danger-text" data-delete>${icon('trash')} Delete this invoice</button></p>` : ''}
+      ${admin && !paidOf(inv) ? html`<p class="center no-print" style="margin-top:16px"><button class="btn btn-ghost btn-sm danger-text" data-delete>${icon('trash')} Delete this invoice</button></p>` : ''}
     </div>`);
   };
   draw();
@@ -117,8 +125,8 @@ export default async function invoicePage(app, { params }) {
       return;
     }
     if (t.closest('[data-paid]')) {
-      const { markPaidDialog } = await import('./admin/invoice-form.js');
-      const saved = await markPaidDialog(inv);
+      const { recordPaymentDialog } = await import('./admin/invoice-form.js');
+      const saved = await recordPaymentDialog(inv);
       if (saved) { inv = saved; draw(); }
       return;
     }

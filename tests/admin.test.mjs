@@ -34,7 +34,7 @@ const login = async (p, phone, pass) => {
   await nav(p, '#/login'); await p.fill('#f-phone', phone); await p.fill('#f-pass', pass);
   await p.click('#auth-form [type=submit]'); await p.waitForSelector('.user-chip');
 };
-const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v4')));
+const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')));
 const toastHas = (p, re) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(s).test(t.textContent)), re.source, { polling: 100, timeout: 8000 });
 
 const A = await page();
@@ -94,6 +94,46 @@ await test('booking detail: notes, WhatsApp templates, report upload completes t
   await A.waitForSelector('.report-row');
   const after = (await db(A)).bookings.find((x) => x.id === b.id);
   assert.equal(after.status, 'completed'); assert.ok(after.report_path); assert.equal(after.admin_notes, 'Gate code 1234');
+});
+
+await test('reports page: waiting list, upload from the list, balance reminder, WhatsApp', async () => {
+  let d = await db(A);
+  const dueOn = (b) => { const i = d.invoices.find((x) => x.booking_id === b.id); return i ? i.total - (i.amount_paid || 0) : 0; };
+  let waiting = d.bookings.filter((x) => x.status === 'sample_collected' && !x.report_path);
+  assert.ok(waiting.length, 'demo data has samples waiting for a report');
+  const b = waiting.find((x) => dueOn(x) > 0 && x.phone) || waiting[0];
+  const due = dueOn(b);
+  // the booking page warns before the report is handed over
+  await nav(A, `#/admin/booking/${b.id}`);
+  if (due > 0) {
+    assert.match(await A.textContent('.due-notice'), /Collect ₹/);
+    assert.match(decodeURIComponent(await A.getAttribute('[data-wa="report"]', 'href')), /Balance to pay: ₹/);
+  } else assert.ok(!(await A.$('.due-notice')));
+  // the dashboard's "waiting for a report" goes to the Reports page
+  await nav(A, '#/admin'); await A.click('.attention a[href="#/admin/reports"]');
+  await hashIs(A, /#\/admin\/reports$/); await A.waitForSelector('.report-item');
+  assert.equal(await A.locator('#rp-list .report-item').count(), waiting.length);
+  await A.fill('#rp-q', b.booking_no);
+  await A.waitForFunction(() => document.querySelectorAll('#rp-list .report-item').length === 1);
+  // upload without a file → asks for one; then upload
+  await A.click(`#rp-${b.id} [type=submit]`); await toastHas(A, /Choose the report file/);
+  await A.setInputFiles(`#rp-${b.id} input[name="file"]`, { name: 'cbc-report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+  assert.match(await A.textContent(`#rp-${b.id} [data-fname]`), /cbc-report/);
+  await A.click(`#rp-${b.id} [type=submit]`);
+  await toastHas(A, due > 0 ? /Report uploaded\. Collect ₹/ : /Report uploaded/);
+  d = await db(A);
+  const after = d.bookings.find((x) => x.id === b.id);
+  assert.equal(after.status, 'completed'); assert.ok(after.report_path);
+  assert.match(A.url(), /tab=uploaded/);
+  if (b.phone) {
+    await A.waitForSelector(`#rp-${b.id} .btn-wa`);
+    const msg = decodeURIComponent(await A.getAttribute(`#rp-${b.id} .btn-wa`, 'href'));
+    assert.ok(msg.includes(b.booking_no) && /is ready/.test(msg));
+    if (due > 0) assert.match(msg, /Balance to pay/);
+  }
+  // the uploaded report opens
+  const [popup] = await Promise.all([A.waitForEvent('popup'), A.click(`#rp-${b.id} [data-view]`)]);
+  await popup.waitForURL(/^blob:/); await popup.close();
 });
 
 await test('walk-in booking for an existing customer shows in their dashboard', async () => {
@@ -197,7 +237,7 @@ await test('offers: create a secret coupon, use it, switch it off', async () => 
   // a customer uses it
   const c = await page();
   await c.goto(BASE + '#/test/lipid'); await c.click('aside [data-cart-id="lipid"]');
-  await c.evaluate((offers) => { const d = JSON.parse(localStorage.getItem('td_demo_v4')); d.offers = offers; localStorage.setItem('td_demo_v4', JSON.stringify(d)); }, (await db(A)).offers);
+  await c.evaluate((offers) => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.offers = offers; localStorage.setItem('td_demo_v5', JSON.stringify(d)); }, (await db(A)).offers);
   await c.goto(BASE + '#/cart'); await c.reload(); await c.waitForSelector('#coupon-form');
   await c.fill('#coupon-form input', 'staff30'); await c.click('#coupon-form button');
   await c.waitForSelector('.coupon-applied');
@@ -219,7 +259,7 @@ await test('customers: reset password lets the customer log in with the new one'
   assert.match(decodeURIComponent(await A.getAttribute('.modal .btn-wa', 'href')), /New password: fresh123/);
   const users = (await db(A)).users;
   const c = await page();
-  await c.goto(BASE); await c.waitForSelector('.hero'); await c.evaluate((u) => { const d = JSON.parse(localStorage.getItem('td_demo_v4')); d.users = u; localStorage.setItem('td_demo_v4', JSON.stringify(d)); }, users);
+  await c.goto(BASE); await c.waitForSelector('.hero'); await c.evaluate((u) => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.users = u; localStorage.setItem('td_demo_v5', JSON.stringify(d)); }, users);
   await c.reload(); await login(c, '9876543210', 'fresh123');
   await c.context().close();
 });
@@ -253,15 +293,21 @@ await test('invoice: create from a booking with an edited price, extra discount 
   await first.fill(String(charged));
   await A.fill('#inv-q', 'esr'); await A.click('#inv-results [data-add="esr"]');
   assert.equal(await A.$$eval('#inv-lines li', (l) => l.length), b.items.length + 1);
-  // extra discount needs a reason; "paid" needs a mode
+  // extra discount needs a reason; a payment needs a mode
   await A.fill('#inv-disc', '50');
   await A.click('#invoice-form [type=submit]');
   assert.match(await A.textContent('#invoice-form .form-error'), /reason/);
   await A.fill('#inv-note', 'Regular patient');
-  await A.check('input[name="payment_status"][value="paid"]');
+  // an advance at the blood draw; the note fills itself in
+  const autoNote = !(await A.inputValue('#inv-pnote')); // a home visit pre-fills "Collected at home visit" instead
+  await A.fill('#inv-paid', '200');
+  const note = await A.inputValue('#inv-pnote');
+  if (autoNote) assert.equal(note, 'Advance at blood draw');
+  await A.selectOption('#inv-mode', '');
   await A.click('#invoice-form [type=submit]');
   assert.match(await A.textContent('#invoice-form .form-error'), /How was it paid/);
   await A.selectOption('#inv-mode', 'UPI');
+  assert.match(await A.textContent('#inv-due'), /₹/);
   const shown = await A.textContent('#inv-total');
   await A.click('#invoice-form [type=submit]');
   await hashIs(A, /#\/invoice\//); await A.waitForSelector('.invoice-sheet');
@@ -271,38 +317,56 @@ await test('invoice: create from a booking with an edited price, extra discount 
   const lines = b.items.reduce((s, l) => s + l.final, 0) - 10 + esr.price;
   const before = lines - Math.min(b.coupon_discount || 0, lines);
   assert.equal(inv.extra_discount, 50); assert.equal(inv.total, before - 50 + (b.home_charge || 0));
-  assert.equal(inv.payment_status, 'paid'); assert.equal(inv.payment_mode, 'UPI'); assert.equal(inv.discount_note, 'Regular patient');
+  assert.equal(inv.payment_status, 'partial'); assert.equal(inv.amount_paid, 200); assert.equal(inv.discount_note, 'Regular patient');
+  assert.deepEqual([inv.payments.length, inv.payments[0].mode, inv.payments[0].note], [1, 'UPI', note]);
   assert.equal(d.bookings.find((x) => x.id === b.id).items.length, b.items.length, 'booking lines unchanged');
   // the printed page
   const sheet = await A.textContent('.invoice-sheet');
   assert.ok(sheet.includes(shown.trim()), `total ${shown} on the sheet`);
   assert.match(sheet, /Rupees .* Only/); assert.match(sheet, /Regular patient/); assert.match(sheet, new RegExp(inv.invoice_no));
-  assert.match(await A.textContent('.inv-stamp'), /Paid/);
+  assert.match(await A.textContent('.inv-stamp'), /Part paid/);
+  assert.ok(sheet.includes(note)); assert.match(sheet, /payable when you collect the report/);
   assert.ok(await A.isVisible('[data-print]'));
-  assert.match(decodeURIComponent(await A.getAttribute('.invoice-tools .btn-wa', 'href')), new RegExp(`${inv.invoice_no}[\\s\\S]*paid by UPI`));
-  assert.ok(!(await A.$('[data-delete]')), 'paid invoices have no delete button');
-  ctx.inv = inv;
+  assert.match(decodeURIComponent(await A.getAttribute('.invoice-tools .btn-wa', 'href')), new RegExp(`${inv.invoice_no}[\\s\\S]*Paid ₹200 · balance`));
+  assert.ok(!(await A.$('[data-delete]')), 'invoices with payments have no delete button');
+  // the balance, when the report is collected
+  await A.click('.invoice-tools [data-paid]'); await A.waitForSelector('#pay-form');
+  assert.equal(Number(await A.inputValue('#pay-amount')), inv.total - 200);
+  assert.equal(await A.inputValue('#pay-note'), 'Balance at report pickup');
+  await A.click('#pay-form .pay-chip:has-text("Cash")');
+  await A.click('#pay-form [type=submit]'); await toastHas(A, /fully paid/);
+  await A.waitForFunction(() => /^Paid$/i.test(document.querySelector('.inv-stamp')?.textContent.trim()));
+  const full = (await db(A)).invoices.find((i) => i.id === inv.id);
+  assert.equal(full.payment_status, 'paid'); assert.deepEqual(full.payments.map((x) => x.mode), ['UPI', 'Cash']);
+  assert.ok(!(await A.$('.invoice-tools [data-paid]')), 'nothing left to record');
+  ctx.inv = full;
 });
 
-await test('invoices list: filters, totals, mark paid, CSV', async () => {
+await test('invoices list: filters, totals, record payment, CSV', async () => {
   await nav(A, '#/admin/invoices?period=all');
   await A.waitForSelector('#iv-list tbody tr');
   const all = (await db(A)).invoices;
   assert.match(await A.textContent('#iv-count'), new RegExp(`^${all.length} invoice`));
-  await A.click('[data-pay="unpaid"]');
+  await A.click('[data-pay="due"]');
   const unpaid = all.filter((i) => i.payment_status !== 'paid');
   await A.waitForFunction((n) => document.querySelectorAll('#iv-list tbody tr').length === n || (n === 0 && document.querySelector('#iv-list .empty')), unpaid.length);
-  assert.match(A.url(), /pay=unpaid/);
+  assert.match(A.url(), /pay=due/);
   // make one unpaid invoice for the test if the demo data has none
   if (!unpaid.length) {
-    await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v4')); d.invoices[0].payment_status = 'unpaid'; d.invoices[0].payment_mode = ''; localStorage.setItem('td_demo_v4', JSON.stringify(d)); });
-    await nav(A, '#/admin/invoices?period=all&pay=unpaid');
+    await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); Object.assign(d.invoices[0], { payments: [], amount_paid: 0, payment_status: 'unpaid', payment_mode: '' }); localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+    await nav(A, '#/admin/invoices?period=all&pay=due');
   }
   const id = await A.getAttribute('#iv-list [data-paid] >> nth=0', 'data-paid');
-  await A.click(`[data-paid="${id}"]`); await A.click('.modal [data-mode="Cash"]');
-  await toastHas(A, /paid by Cash/);
-  assert.equal((await db(A)).invoices.find((i) => i.id === id).payment_mode, 'Cash');
-  assert.ok(!(await A.$(`[data-paid="${id}"]`)));
+  const before = (await db(A)).invoices.find((i) => i.id === id);
+  const balance = before.total - (before.amount_paid || 0);
+  await A.click(`[data-paid="${id}"]`); await A.waitForSelector('#pay-form');
+  await A.fill('#pay-amount', String(balance + 1)); await A.click('#pay-form [type=submit]');
+  assert.match(await A.textContent('#pay-form .form-error'), /more than the balance/);
+  await A.fill('#pay-amount', String(balance)); await A.click('#pay-form .pay-chip:has-text("UPI")');
+  await A.click('#pay-form [type=submit]'); await toastHas(A, /fully paid/);
+  const after = (await db(A)).invoices.find((i) => i.id === id);
+  assert.equal(after.payment_status, 'paid'); assert.equal(after.payments.at(-1).mode, 'UPI'); assert.equal(after.payments.at(-1).amount, balance);
+  await A.waitForFunction((x) => !document.querySelector(`[data-paid="${x}"]`), id);
   // search
   await A.click('[data-pay="all"]'); await A.fill('#iv-q', ctx.inv.invoice_no);
   await A.waitForFunction(() => document.querySelectorAll('#iv-list tbody tr').length === 1);
@@ -322,6 +386,7 @@ await test('unpaid invoice can be deleted and the booking billed again; customer
     || d.bookings.find((x) => !x.invoice_id && x.status !== 'cancelled');
   await nav(A, `#/admin/booking/${b.id}`);
   await A.click('[data-inv-new]'); await A.waitForSelector('#invoice-form');
+  await A.click('[data-pay-none]');
   await A.click('#invoice-form [type=submit]'); await hashIs(A, /#\/invoice\//); await A.waitForSelector('.invoice-sheet');
   assert.match(await A.textContent('.inv-stamp'), /Unpaid/);
   const invId = (await A.evaluate(() => location.hash)).split('/').pop();
@@ -331,7 +396,7 @@ await test('unpaid invoice can be deleted and the booking billed again; customer
   // another customer can't open someone else's invoice
   const c = await page();
   await c.goto(BASE); await c.waitForSelector('.hero');
-  await c.evaluate((data) => localStorage.setItem('td_demo_v4', data), JSON.stringify({ ...(await db(A)), session: null }));
+  await c.evaluate((data) => localStorage.setItem('td_demo_v5', data), JSON.stringify({ ...(await db(A)), session: null }));
   await c.reload(); await login(c, '9876543210', 'fresh123');
   const amit = (await db(c)).users.find((u) => u.phone === '9876543210');
   const others = (await db(c)).invoices.find((i) => i.user_id && i.user_id !== amit.id);
@@ -392,10 +457,10 @@ await test('customers: make a customer a collector for Jateswar, then a customer
 await test('routes: assign a home visit, reorder, open the route in Maps; booking page shows the collector', async () => {
   // a fresh unassigned home visit today at Falakata
   await A.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem('td_demo_v4'));
+    const d = JSON.parse(localStorage.getItem('td_demo_v5'));
     const src = d.bookings.find((b) => b.collection_type === 'home');
     d.bookings.push({ ...src, id: 'route-test', booking_no: 'TD9001', patient_name: 'Route Tester', lab_id: 'falakata', collector_id: null, route_order: null, status: 'confirmed', collected_at: null, slot_date: new Date(Date.now() + 19800000).toISOString().slice(0, 10), address: 'Ward 9, Falakata', lat: 26.52, lng: 89.2 });
-    localStorage.setItem('td_demo_v4', JSON.stringify(d));
+    localStorage.setItem('td_demo_v5', JSON.stringify(d));
   });
   await A.reload();
   await nav(A, '#/admin/routes?lab=falakata');
@@ -429,7 +494,7 @@ await test('routes: assign a home visit, reorder, open the route in Maps; bookin
 await test('collector app: sees only own route, marks a visit collected with payment, admin sees it', async () => {
   const c = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true });
   await c.goto(BASE);
-  await c.evaluate((data) => localStorage.setItem('td_demo_v4', data), JSON.stringify({ ...(await db(A)), session: null }));
+  await c.evaluate((data) => localStorage.setItem('td_demo_v5', data), JSON.stringify({ ...(await db(A)), session: null }));
   await c.reload();
   await nav(c, '#/login'); await c.fill('#f-phone', '9000000009'); await c.fill('#f-pass', 'collect123'); await c.click('#auth-form [type=submit]');
   await hashIs(c, /#\/collector$/);
@@ -453,7 +518,7 @@ await test('collector app: sees only own route, marks a visit collected with pay
   await nav(c, '#/admin');
   assert.match(await c.textContent('#app'), /Admins only/);
   // admin sees what was collected
-  await A.evaluate((data) => localStorage.setItem('td_demo_v4', data), JSON.stringify({ ...(await db(c)), session: (await db(A)).session }));
+  await A.evaluate((data) => localStorage.setItem('td_demo_v5', data), JSON.stringify({ ...(await db(c)), session: (await db(A)).session }));
   await A.reload();
   await nav(A, '#/admin/booking/route-test');
   assert.match(await A.textContent('.detail-facts'), /Collected.*by Ratan Barman.*₹450.*UPI/s);
@@ -645,7 +710,7 @@ await test('Google reviews: https link per lab in settings, buttons on site, com
   assert.ok(!(await A.$('[data-wa="review"]')), 'only completed bookings ask for a review');
   // the customer sees "How was your visit?" on a completed booking
   const c = await page();
-  await c.goto(BASE); await c.evaluate((data) => localStorage.setItem('td_demo_v4', data), JSON.stringify({ ...(await db(A)), session: null }));
+  await c.goto(BASE); await c.evaluate((data) => localStorage.setItem('td_demo_v5', data), JSON.stringify({ ...(await db(A)), session: null }));
   await c.reload();
   await login(c, '9876543210', 'fresh123'); // password changed by the reset-password test
   const amit = (await db(c)).users.find((u) => u.phone === '9876543210');
@@ -663,7 +728,7 @@ await test('Google reviews: https link per lab in settings, buttons on site, com
 await test('admin pages fit a phone screen', async () => {
   const p = await page({ width: 375, height: 760 }, { isMobile: true, hasTouch: true });
   await login(p, '9999999999', 'admin123');
-  for (const h of ['#/admin', '#/admin/bookings', '#/admin/invoices?period=all', '#/admin/routes', '#/collector', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals?period=all', '#/admin/referrals?tab=staff&period=all', '#/admin/referrals?tab=list', '#/admin/settings']) {
+  for (const h of ['#/admin', '#/admin/bookings', '#/admin/reports', '#/admin/reports?tab=uploaded', '#/admin/invoices?period=all', '#/admin/routes', '#/collector', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals?period=all', '#/admin/referrals?tab=staff&period=all', '#/admin/referrals?tab=list', '#/admin/settings']) {
     await nav(p, h);
     const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 1, `${h} overflows by ${overflow}px`);

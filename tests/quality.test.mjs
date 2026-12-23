@@ -43,7 +43,7 @@ const login = async (p, phone, pass) => {
   await p.click('#auth-form [type=submit]'); await p.waitForSelector('.user-chip');
 };
 const logout = async (p) => { await p.click('.user-chip'); await p.click('[data-logout]'); await p.waitForSelector('.user-chip', { state: 'detached' }); };
-const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v4')));
+const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')));
 const toastHas = (p, re) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(s).test(t.textContent)), re.source, { polling: 100, timeout: 8000 });
 
 // ---------------------------------------------------------------------
@@ -74,7 +74,7 @@ await test('register → book → admin collects, uploads report, bills → pati
   await p.setInputFiles('#rep-file', { name: 'lipid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await p.click('#report-form [type=submit]'); await toastHas(p, /Report uploaded/);
   await p.click('[data-inv-new]'); await p.waitForSelector('#invoice-form');
-  await p.check('input[name="payment_status"][value="paid"]'); await p.selectOption('#inv-mode', 'Cash');
+  await p.click('[data-pay-full]'); await p.selectOption('#inv-mode', 'Cash');
   await p.click('#invoice-form [type=submit]'); await hashIs(p, /#\/invoice\//);
   const d = await db(p);
   const done = d.bookings.find((b) => b.id === booking.id);
@@ -103,9 +103,9 @@ const someBooking = data.bookings.find((b) => b.user_id && b.invoice_id && b.sta
 const custBooking = data.bookings.find((b) => b.user_id === data.users?.find?.((u) => u.phone === '9876543210')?.id) || null;
 const PAGES = {
   guest: ['#/', '#/tests', '#/packages', '#/test/vitd', '#/test/pkg-full', '#/offers', '#/contact', '#/cart', '#/login', '#/register', '#/nope'],
-  customer: ['#/account', '#/account?tab=past', '#/account/family', '#/account/profile', '#/checkout',
+  customer: ['#/account', '#/account?tab=past', '#/account/tests', '#/account/family', '#/account/profile', '#/checkout',
     ...(custBooking ? [`#/account/booking/${custBooking.id}`] : [])],
-  admin: ['#/admin', '#/admin/bookings', `#/admin/booking/${someBooking.id}`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin/invoices', '#/admin/routes',
+  admin: ['#/admin', '#/admin/bookings', `#/admin/booking/${someBooking.id}`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin/reports', '#/admin/reports?tab=uploaded', '#/admin/invoices', '#/admin/routes',
     '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals', '#/admin/referrals?tab=staff', '#/admin/referrals?tab=list', '#/admin/settings'],
   collector: ['#/collector'],
 };

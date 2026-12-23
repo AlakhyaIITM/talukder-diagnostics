@@ -15,10 +15,10 @@ How to run the lab from the website. You need a phone or computer with a browser
 | Morning | Confirm new bookings, so the customer gets a WhatsApp message | Dashboard → **Needs attention → To confirm** |
 | Before leaving for home visits | Open today's visits; tap **Maps** for each address | Dashboard → **Today's visits** |
 | On the way | Send "collector on the way" | Booking → **WhatsApp** → *On the way* |
-| After the blood draw | Tap **Sample collected** | Booking, or the quick button in the list |
-| Report ready | Upload the PDF or photo, tick **Mark completed** | Booking → **Report** |
-| Then | Send "report ready". The customer can download it from their account (the message ends with your Google review link, if set) | Booking → **WhatsApp** → *Report ready* |
-| At payment | Create the invoice, mark it paid, print it or send it on WhatsApp | Booking → **Create invoice** |
+| After the blood draw | Tap **Sample collected**. Create the invoice and enter the **advance** the patient paid | Booking → **Create invoice** |
+| Report ready | Upload the PDF or photo straight from the list | **Reports** → *Waiting for report* |
+| Then | Tap **Tell patient**: the "report ready" WhatsApp message, with the **balance to pay** if any. The customer can download it from their account (the message ends with your Google review link, if set) | **Reports** |
+| At report pickup | Collect the balance → **Record payment**. The invoice shows both payments | Booking or invoice → **Record payment** |
 | Evening | Check **Remaining**: anything not completed or cancelled | **Bookings** |
 
 A booking moves through: **New → Confirmed → Sample collected → Completed**. It can be **Cancelled** at any time before completion, and restored later.
@@ -36,8 +36,8 @@ A booking moves through: **New → Confirmed → Sample collected → Completed*
 ### Inside a booking
 - **Status buttons:** next step, cancel (asks first), restore a cancelled booking, undo a completed one.
 - **Price changed?** If you changed a test's price after the customer booked, a yellow note shows the old and new price. The booking keeps the price the customer saw.
-- **Prescription:** opens the file the customer uploaded.
-- **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees.
+- **Prescription:** opens the file the customer uploaded. **Attach a photo or PDF** adds one for them (for example a paper prescription brought to the lab); it shows in their **My tests**.
+- **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. If the invoice still has a balance, a yellow note says **Collect ₹… before handing over the report**.
 - **Lab notes:** only staff see these (gate codes, "call before coming", etc.).
 - **Referred by:** the doctor, pharmacy or lab that sent the patient. Change it here if the customer picked the wrong one or typed a name.
 - **Sample drawn by:** who drew the blood. Leave it as **Owner** if you did it yourself; pick a technician or collector if they did, so they earn their per-sample incentive.
@@ -57,6 +57,16 @@ Pick the **lab** (Falakata or Jateswar) at the top of the form.
 
 Prices on walk-ins are the current site prices; there is no online payment anywhere.
 
+## Reports
+
+**Admin → Reports** is the quickest way to upload reports.
+- **Waiting for report:** every booking marked *Sample collected* without a report, oldest first. Tap **Choose file…**, then **Upload**. The booking moves to *Completed*.
+- After uploading, tap **Tell patient** to send the "report ready" message on WhatsApp. If money is still due, the message says how much, and a reminder appears: *Collect ₹… when they pick it up*.
+- **Uploaded:** the latest reports, newest first. Search by name, phone or booking number to find older ones. **View** opens the report; **Replace** uploads a corrected one.
+- The dashboard's *samples waiting for a report* opens this page.
+
+Customers see every report under **My tests** in their account, next to its invoice and prescription.
+
 ## Invoices
 
 **Create:** open the booking → **Create invoice**.
@@ -64,17 +74,21 @@ Prices on walk-ins are the current site prices; there is no online payment anywh
 - **Add a test done at the visit** by searching for it. Remove a line with the bin icon.
 - **Home collection charge:** usually ₹0 (free).
 - **Extra discount:** tap **₹** or **%**, type the amount and a **reason** (e.g. "Senior citizen"). The reason is printed on the invoice.
-- **Payment:** choose **Paid** and how (cash, UPI, card, bank transfer), or leave **Not paid yet**.
+- **Payments:** most patients pay part at the blood draw and the rest when collecting the report. Type what they paid now in **Paid now** (or tap **Full amount** / **Nothing now**) and choose how they paid (cash, UPI, card, bank transfer). The note fills in by itself ("Advance at blood draw"). If a collector took money at a home visit, it is already filled in.
 - The total updates as you type. **Create invoice** opens the printable invoice.
 
 **On the invoice page:**
 - **Print / Save PDF** opens the browser's print window. Choose "Save as PDF" to keep a file, or print on A4.
 - **Send** opens WhatsApp with a summary for the patient (and a link if they have an account).
-- **Mark paid**, **Edit**, and for unpaid invoices made by mistake, **Delete**. Paid invoices can't be deleted; mark them unpaid first if you must. Invoice numbers are never reused.
+- **Record payment** adds the next payment, normally the balance at report pickup. The amount starts at the balance and the note says "Balance at report pickup"; change either if needed. You can't record more than the balance or date a payment in the future.
+- The invoice stamp shows **Unpaid**, **Part paid** or **Paid**. Each payment is printed with its date, method and note, with **Paid** and **Balance due** under the total.
+- **Edit** also lists the payments so you can remove one entered by mistake. Invoices with no payments can be **Deleted** if made by mistake; remove the payments first otherwise. Invoice numbers are never reused.
 
-**Admin → Invoices** lists every invoice with totals for the period: billed, collected, due and discounts given. Filter by this month, last month, last 30 days, all, or your own dates, and by paid/unpaid. **Mark paid** works straight from the list. **Download CSV** gives a spreadsheet for your accountant.
+**Admin → Invoices** lists every invoice with totals for the period: billed, collected, balance due and discounts given. Filter by this month, last month, last 30 days, all, or your own dates, and by **Balance due** / **Fully paid**. **Record payment** works straight from the list. **Download CSV** gives a spreadsheet for your accountant, with the paid amount and balance of each invoice.
 
-Customers see their invoice in **My bookings** and can print or save it themselves.
+The dashboard's **Collected this month** adds up the payments received this month by the date they came in, so an advance in November and its balance in December count in their own months.
+
+Customers see their invoice, with each payment and any balance, in **My bookings** and **My tests**, and can print or save it themselves.
 
 ## Tests & packages
 

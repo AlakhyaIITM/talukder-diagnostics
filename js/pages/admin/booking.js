@@ -5,7 +5,9 @@ import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
 import { GENDER } from '../../people.js';
 import { shell, NEXT, waTemplates, priceChanges, whenText, statusPatch } from './shared.js';
-import { invoiceDialog, markPaidDialog } from './invoice-form.js';
+import { invoiceDialog, recordPaymentDialog } from './invoice-form.js';
+import { payBadge, paymentRows } from '../../invoice.js';
+import { dueOf, paidOf } from '../../pricing.js';
 import { store } from '../../store.js';
 import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
 
@@ -71,7 +73,7 @@ export default async function bookingAdmin(root, { id }) {
                 <option value="">${b.drawn_by && !collectors.some((c) => c.id === b.drawn_by) ? 'A former staff member' : 'Owner (no incentive)'}</option>
                 ${collectors.map((c) => html`<option value="${c.id}" ${c.id === b.drawn_by ? 'selected' : ''}>${c.name}</option>`)}</select></dd></div>` : ''}
             ${b.notes ? html`<div><dt>Customer notes</dt><dd>${b.notes}</dd></div>` : ''}
-            ${b.prescription_path ? html`<div><dt>Prescription</dt><dd><button class="link-btn" data-rx>View prescription</button></dd></div>` : ''}
+            <div><dt>Prescription</dt><dd>${b.prescription_path ? html`<button class="link-btn" data-rx>View prescription</button> · ` : ''}<label class="link-btn rx-upload">${b.prescription_path ? 'Replace' : 'Attach a photo or PDF'}<input id="bk-rx" type="file" class="sr-only" accept="image/*,application/pdf" aria-label="${b.prescription_path ? 'Replace' : 'Attach'} prescription"></label></dd></div>
           </dl>
         </section>
 
@@ -89,6 +91,8 @@ export default async function bookingAdmin(root, { id }) {
 
         <section class="card card-pad">
           <h2 class="side-title">Report</h2>
+          ${inv && dueOf(inv) > 0 ? html`<div class="notice notice-warn due-notice" role="note">${icon('rupee')} <span>Collect <b class="num">${money(dueOf(inv))}</b> before handing over the report.${paidOf(inv) > 0 ? ` ${money(paidOf(inv))} was paid earlier.` : ''}</span>
+            <button class="btn btn-primary btn-sm" data-inv-pay>Record payment</button></div>` : ''}
           ${b.report_path ? html`<div class="report-row"><span>${icon('file')} Uploaded ${fmtDateTime(b.report_uploaded_at)}</span><button class="btn btn-sm btn-outline" data-report>View</button></div>` : html`<p class="muted small" style="margin-top:0">No report uploaded yet.</p>`}
           <form id="report-form" class="report-form" novalidate>
             <label class="sr-only" for="rep-file">Report file</label>
@@ -111,7 +115,7 @@ export default async function bookingAdmin(root, { id }) {
           <h2 class="side-title">Contact</h2>
           <div class="stack">
             <a class="btn btn-outline btn-block" href="tel:+91${b.phone}">${icon('phone')} Call ${b.patient_name.split(' ')[0]}</a>
-            ${waTemplates(b).map((t) => html`<a class="btn btn-wa btn-block" href="${t.href}" target="_blank" rel="noopener" data-wa="${t.k}">${icon('whatsapp')} ${t.label}</a>`)}
+            ${waTemplates(b, inv).map((t) => html`<a class="btn btn-wa btn-block" href="${t.href}" target="_blank" rel="noopener" data-wa="${t.k}">${icon('whatsapp')} ${t.label}</a>`)}
           </div>
         </section>
         <section class="card card-pad">
@@ -125,11 +129,12 @@ export default async function bookingAdmin(root, { id }) {
             <div class="summary-line total"><span>Total</span><span class="num">${money(b.total)}</span></div>
           </div>
           <div class="inv-box" id="inv-box">
-          ${inv ? html`<p class="small" style="margin:0">${icon('file')} Invoice <b translate="no">${inv.invoice_no}</b> · ${money(inv.total)} ·
-              ${inv.payment_status === 'paid' ? html`<span class="badge st-completed">Paid${inv.payment_mode ? ` · ${inv.payment_mode}` : ''}</span>` : html`<span class="badge st-pending">Unpaid</span>`}</p>
+          ${inv ? html`<p class="small" style="margin:0">${icon('file')} Invoice <b translate="no">${inv.invoice_no}</b> · ${money(inv.total)} · ${payBadge(inv)}</p>
+            ${paymentRows(inv)}
+            ${paidOf(inv) > 0 && dueOf(inv) > 0 ? html`<div class="summary-line due"><span>Balance due</span><span class="num">${money(dueOf(inv))}</span></div>` : ''}
             <div class="row" style="gap:8px;margin-top:10px">
               <a class="btn btn-outline btn-sm" href="#/invoice/${inv.id}">${icon('printer')} Open / print</a>
-              ${inv.payment_status === 'paid' ? '' : html`<button class="btn btn-primary btn-sm" data-inv-paid>${icon('check')} Mark paid</button>`}
+              ${dueOf(inv) > 0 ? html`<button class="btn btn-primary btn-sm" data-inv-pay>${icon('check')} Record payment</button>` : ''}
             </div>`
             : b.status === 'cancelled' ? html`<p class="small muted" style="margin:0">Cancelled bookings aren’t billed.</p>`
             : html`<p class="small muted" style="margin:0 0 10px">No invoice yet. Check the prices, add any extra tests or a discount, then print or send it.</p>
@@ -159,8 +164,8 @@ export default async function bookingAdmin(root, { id }) {
     if (e.target.closest('[data-inv-new]')) {
       invoiceDialog({ booking: b }).then((saved) => { if (saved) go(`#/invoice/${saved.id}`); });
     }
-    if (e.target.closest('[data-inv-paid]')) {
-      markPaidDialog(inv).then((saved) => { if (saved) go(`#/admin/booking/${b.id}`); });
+    if (e.target.closest('[data-inv-pay]')) {
+      recordPaymentDialog(inv).then((saved) => { if (saved) go(`#/admin/booking/${b.id}`); });
     }
   });
 
@@ -185,6 +190,12 @@ export default async function bookingAdmin(root, { id }) {
       try { b = await api.updateBooking(b.id, { drawn_by: sel.value || null }); toast(sel.value ? `Drawn by ${sel.selectedOptions[0].textContent}` : 'Drawn by the owner'); }
       catch (ex) { toast(ex.message, 'error'); sel.value = b.drawn_by || ''; }
       sel.disabled = false;
+    }
+    if (e.target.id === 'bk-rx') {
+      const file = e.target.files[0]; if (!file) return;
+      if (file.size > 3 * 1024 * 1024) { e.target.value = ''; toast('Please choose a file under 3 MB', 'error'); return; }
+      try { await api.attachPrescription(b.id, await api.uploadPrescription(file, b)); toast('Prescription attached'); go(`#/admin/booking/${b.id}`); }
+      catch (ex) { e.target.value = ''; toast(ex.message, 'error'); }
     }
     if (e.target.id === 'bk-lab') {
       const sel = e.target;

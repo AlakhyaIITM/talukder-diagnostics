@@ -1,18 +1,19 @@
-// Admin: invoices — period and paid/unpaid filters, search, totals, mark paid, CSV export.
+// Admin: invoices — period and payment filters, search, totals, record payments, CSV export.
 import { html, render, $, money, fmtDate, debounce, normalizePhone, todayISO, downloadCsv } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
 import { shell, statTile } from './shared.js';
-import { markPaidDialog } from './invoice-form.js';
-import { PERIODS, periodRange, labDay as dayOf } from '../../invoice.js';
+import { recordPaymentDialog } from './invoice-form.js';
+import { PERIODS, periodRange, labDay as dayOf, payBadge } from '../../invoice.js';
+import { paidOf, dueOf, PAY_STATUS } from '../../pricing.js';
 
 export default async function invoicesPage(root, { query }) {
   setTitle('Invoices · Admin');
   let invoices = await api.listInvoices();
   const f = {
     period: PERIODS.some(([k]) => k === query.get('period')) ? query.get('period') : 'month',
-    pay: ['all', 'unpaid', 'paid'].includes(query.get('pay')) ? query.get('pay') : 'all',
+    pay: ['all', 'due', 'paid'].includes(query.get('pay')) ? query.get('pay') : query.get('pay') === 'unpaid' ? 'due' : 'all',
     from: query.get('from') || '', to: query.get('to') || '', q: query.get('q') || '',
   };
 
@@ -24,7 +25,7 @@ export default async function invoicesPage(root, { query }) {
         <div class="field"><label for="iv-to">To</label><input id="iv-to" type="date" value="${f.to}"></div>
       </div>
       <div class="row filter-row">
-        <div class="chips" role="group" aria-label="Payment">${[['all', 'All'], ['unpaid', 'Unpaid'], ['paid', 'Paid']].map(([k, t]) => html`<button class="chip ${f.pay === k ? 'active' : ''}" data-pay="${k}" aria-pressed="${f.pay === k}">${t}</button>`)}</div>
+        <div class="chips" role="group" aria-label="Payment">${[['all', 'All'], ['due', 'Balance due'], ['paid', 'Fully paid']].map(([k, t]) => html`<button class="chip ${f.pay === k ? 'active' : ''}" data-pay="${k}" aria-pressed="${f.pay === k}">${t}</button>`)}</div>
         <div class="search-input"><span aria-hidden="true">${icon('search')}</span>
           <input id="iv-q" type="search" value="${f.q}" placeholder="Name, phone, invoice or booking no.…" aria-label="Search invoices" autocomplete="off" spellcheck="false"></div>
       </div>
@@ -41,7 +42,8 @@ export default async function invoicesPage(root, { query }) {
       const d = dayOf(i.created_at);
       if (from && d < from) return false;
       if (to && d > to) return false;
-      if (f.pay !== 'all' && i.payment_status !== f.pay) return false;
+      if (f.pay === 'paid' && i.payment_status !== 'paid') return false;
+      if (f.pay === 'due' && i.payment_status === 'paid') return false;
       if (q && !(i.patient_name.toLowerCase().includes(q) || i.invoice_no.toLowerCase().includes(q) || (i.booking_no || '').toLowerCase().includes(q)
         || (digits.length >= 3 && (i.phone || '').includes(digits)))) return false;
       return true;
@@ -51,12 +53,11 @@ export default async function invoicesPage(root, { query }) {
   const draw = () => {
     const list = filtered();
     const sum = (arr, fn) => arr.reduce((s, i) => s + Number(fn(i) || 0), 0);
-    const paid = list.filter((i) => i.payment_status === 'paid');
-    const due = list.filter((i) => i.payment_status !== 'paid');
+    const due = list.filter((i) => dueOf(i) > 0);
     render($('#iv-stats', root), html`
       ${statTile('Billed', money(sum(list, (i) => i.total)))}
-      ${statTile('Collected', money(sum(paid, (i) => i.total)), '', 'ok')}
-      ${statTile(`Due · ${due.length} unpaid`, money(sum(due, (i) => i.total)), '', due.length ? 'warn' : '')}
+      ${statTile('Collected', money(sum(list, paidOf)), '', 'ok')}
+      ${statTile(`Balance due · ${due.length} invoice${due.length === 1 ? '' : 's'}`, money(sum(due, dueOf)), '', due.length ? 'warn' : '')}
       ${statTile('Discounts given', money(sum(list, (i) => Number(i.offer_discount) + Number(i.coupon_discount) + Number(i.extra_discount))))}`);
     $('#iv-count', root).textContent = `${list.length} invoice${list.length === 1 ? '' : 's'}`;
     render($('#iv-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">
@@ -65,9 +66,9 @@ export default async function invoicesPage(root, { query }) {
         <td data-label="Invoice"><a href="#/invoice/${i.id}"><b translate="no">${i.invoice_no}</b></a><span class="sub">${fmtDate(i.created_at)}${i.booking_no ? ` · ${i.booking_no}` : ''}</span></td>
         <td data-label="Patient"><b>${i.patient_name}</b>${i.phone ? html`<span class="sub">+91 ${i.phone}</span>` : ''}</td>
         <td data-label="Amount" class="num"><b>${money(i.total)}</b>${Number(i.extra_discount) ? html`<span class="sub">−${money(i.extra_discount)} extra</span>` : ''}</td>
-        <td data-label="Payment">${i.payment_status === 'paid' ? html`<span class="badge st-completed">Paid${i.payment_mode ? ` · ${i.payment_mode}` : ''}</span>` : html`<span class="badge st-pending">Unpaid</span>`}</td>
+        <td data-label="Payment">${payBadge(i)}${i.payment_status === 'partial' ? html`<span class="sub">${money(paidOf(i))} paid</span>` : ''}</td>
         <td class="row-actions">
-          ${i.payment_status === 'paid' ? '' : html`<button class="btn btn-sm btn-outline" data-paid="${i.id}">Mark paid</button>`}
+          ${dueOf(i) > 0 ? html`<button class="btn btn-sm btn-outline" data-paid="${i.id}">Record payment</button>` : ''}
           <a class="icon-btn" href="#/invoice/${i.id}" aria-label="Open invoice ${i.invoice_no}">${icon('printer')}</a>
         </td></tr>`)}</tbody></table></div>`
       : html`<div class="empty card card-pad"><h2>No invoices here</h2><p>Invoices are created from a booking: open it and tap “Create invoice”.</p></div>`);
@@ -91,7 +92,7 @@ export default async function invoicesPage(root, { query }) {
     const pay = e.target.closest('[data-pay]'); if (pay) { f.pay = pay.dataset.pay; draw(); return; }
     const mp = e.target.closest('[data-paid]');
     if (mp) {
-      const saved = await markPaidDialog(invoices.find((i) => i.id === mp.dataset.paid));
+      const saved = await recordPaymentDialog(invoices.find((i) => i.id === mp.dataset.paid));
       if (saved) { invoices = invoices.map((i) => (i.id === saved.id ? saved : i)); draw(); }
       return;
     }
@@ -99,7 +100,7 @@ export default async function invoicesPage(root, { query }) {
       const cols = [['Invoice', 'invoice_no'], ['Date', (i) => dayOf(i.created_at)], ['Booking', 'booking_no'], ['Patient', 'patient_name'], ['Phone', 'phone'],
         ['Tests', (i) => i.items.map((l) => l.name).join('; ')], ['List price', 'subtotal'], ['Offer discount', 'offer_discount'], ['Coupon', 'coupon_code'],
         ['Coupon discount', 'coupon_discount'], ['Extra discount', 'extra_discount'], ['Discount reason', 'discount_note'], ['Home charge', 'home_charge'],
-        ['Total', 'total'], ['Payment', 'payment_status'], ['Paid by', 'payment_mode'], ['Referred by', 'referred_by']];
+        ['Total', 'total'], ['Paid', paidOf], ['Balance', dueOf], ['Payment', (i) => PAY_STATUS[i.payment_status] || i.payment_status], ['Paid by', (i) => [...new Set((i.payments || []).map((p) => p.mode))].join(' + ') || i.payment_mode], ['Referred by', 'referred_by']];
       downloadCsv(`invoices-${todayISO()}.csv`, [cols.map(([h]) => h), ...filtered().map((i) => cols.map(([, k]) => (typeof k === 'function' ? k(i) : i[k])))]);
     }
   });

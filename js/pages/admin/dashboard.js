@@ -4,7 +4,7 @@ import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
 import { shell, ACTIVE, bookingTable, statTile, statusPatch } from './shared.js';
-import { labDay } from '../../invoice.js';
+import { dueOf } from '../../pricing.js';
 
 export default async function dashboard(root) {
   setTitle('Admin');
@@ -15,24 +15,25 @@ export default async function dashboard(root) {
   const todays = live.filter((b) => b.slot_date === today).sort((a, b) => (a.slot_time || '').localeCompare(b.slot_time || ''));
   const remaining = bookings.filter((b) => ACTIVE.includes(b.status));
   const completedMonth = bookings.filter((b) => b.status === 'completed' && (b.report_uploaded_at || b.updated_at || '').startsWith(month));
-  const revenue = invoices.filter((i) => i.payment_status === 'paid' && i.created_at && labDay(i.created_at).startsWith(month)).reduce((s, i) => s + Number(i.total || 0), 0);
+  // money received this month, by the date each payment came in (an advance and its balance can fall in different months)
+  const revenue = invoices.flatMap((i) => i.payments || []).filter((p) => (p.paid_on || '').startsWith(month)).reduce((s, p) => s + Number(p.amount || 0), 0);
   const unconfirmed = bookings.filter((b) => b.status === 'pending' && b.slot_date >= today);
   const waitingReport = bookings.filter((b) => b.status === 'sample_collected' && !b.report_path);
   const missed = bookings.filter((b) => ['pending', 'confirmed'].includes(b.status) && b.slot_date < today);
   const unbilled = bookings.filter((b) => b.status === 'completed' && !b.invoice_id);
-  const unpaid = invoices.filter((i) => i.payment_status !== 'paid');
+  const unpaid = invoices.filter((i) => dueOf(i) > 0);
   const tomorrow = addDays(today, 1);
   const noCollector = (d) => live.filter((b) => b.collection_type === 'home' && b.slot_date === d && ['pending', 'confirmed'].includes(b.status) && !b.collector_id).length;
   const recent = [...bookings].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
 
   const attention = [
     [unconfirmed.length, 'new bookings to confirm', '#/admin/bookings?status=pending&when=upcoming', 'calendar'],
-    [waitingReport.length, 'samples waiting for a report', '#/admin/bookings?status=sample_collected&when=all', 'file'],
+    [waitingReport.length, 'samples waiting for a report', '#/admin/reports', 'file'],
     [noCollector(today), 'home visits today without a collector', `#/admin/routes?date=${today}`, 'home'],
     [noCollector(tomorrow), 'home visits tomorrow without a collector', `#/admin/routes?date=${tomorrow}`, 'home'],
     [missed.length, 'past bookings never collected', '#/admin/bookings?status=remaining&when=past', 'clock'],
     [unbilled.length, 'completed bookings without an invoice', '#/admin/bookings?status=completed&when=all&invoice=none', 'file'],
-    [unpaid.length, `unpaid invoices (${money(unpaid.reduce((s, i) => s + Number(i.total || 0), 0))})`, '#/admin/invoices?period=all&pay=unpaid', 'rupee'],
+    [unpaid.length, `invoices with a balance due (${money(unpaid.reduce((s, i) => s + dueOf(i), 0))})`, '#/admin/invoices?period=all&pay=due', 'rupee'],
   ].filter(([n]) => n);
 
   render(root, shell('', 'Dashboard', html`
@@ -41,7 +42,7 @@ export default async function dashboard(root) {
       ${statTile('Home collections today', todays.filter((b) => b.collection_type === 'home').length, `#/admin/routes?date=${today}`)}
       ${statTile('Remaining', remaining.length, '#/admin/bookings', remaining.length ? 'warn' : '')}
       ${statTile('Completed this month', completedMonth.length, '#/admin/bookings?status=completed&when=all')}
-      ${statTile('Collected this month', money(revenue), '#/admin/invoices?pay=paid', 'ok')}
+      ${statTile('Collected this month', money(revenue), '#/admin/invoices', 'ok')}
     </div>
 
     ${attention.length ? html`<section class="attention card card-pad" aria-label="Needs attention">

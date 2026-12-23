@@ -2,10 +2,10 @@
 // Same interface as supabase.js so pages don't care which one runs.
 import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS } from '../seed.js';
 import { labsOf } from '../labs.js';
-import { cartTotals, invoiceTotals, invoiceLines, offerIsLive } from '../pricing.js';
+import { cartTotals, invoiceTotals, invoiceLines, offerIsLive, syncPayments } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
-const KEY = 'td_demo_v4'; // v4: real lab addresses, map pins and phone numbers
+const KEY = 'td_demo_v5'; // v5: part payments on invoices
 let db = null;
 const listeners = new Set();
 
@@ -52,6 +52,8 @@ function buildSeed() {
   d.referrers = DEMO_REFERRERS.map((x) => ({ ...x, id: uid(), active: true, created_at: nowISO() }));
   // about half the bookings name a referrer; a few typed names aren't on the list yet
   const rd = rng(7); // own sequence, so the rest of the demo data stays the same
+  const rp = rng(11); // payments: own sequence too
+  const mode = () => ['Cash', 'UPI', 'UPI', 'Card'][Math.floor(rp() * 4)];
   const one = (a) => a[Math.floor(rd() * a.length)];
   let turn = 0; // referred bookings go round the list, so every doctor, pharmacy and lab has some
   const pickReferrer = () => { const x = rd(); return x < 0.5 ? d.referrers[turn++ % d.referrers.length] : x < 0.57 ? { id: null, name: one(DEMO_TYPED_REFERRERS) } : null; };
@@ -93,7 +95,22 @@ function buildSeed() {
     if (status === 'completed') {
       b.report_path = 'demo:sample'; b.report_uploaded_at = new Date(date + 'T18:00:00').toISOString();
       const extra = r() < 0.25 ? { type: 'flat', value: [50, 100, 150][Math.floor(r() * 3)], note: 'Regular patient' } : null;
-      d.invoices.push(makeInvoice(d, b, extra, { payment_status: 'paid', payment_mode: pick(['Cash', 'UPI', 'UPI', 'Card']), created_at: b.report_uploaded_at }));
+      // about a third paid an advance at the blood draw and the rest when collecting the report;
+      // a few still owe the balance (report sent on WhatsApp, not collected yet)
+      const inv = makeInvoice(d, b, extra, { created_at: b.report_uploaded_at });
+      const roll = rp();
+      const advance = roll < 0.42 ? Math.min(inv.total - 1, Math.max(100, Math.round(inv.total * 0.4 / 100) * 100)) : 0;
+      inv.payments = advance > 0
+        ? [{ amount: advance, mode: mode(), paid_on: date, note: 'Advance at blood draw' },
+          ...(roll < 0.32 ? [{ amount: inv.total - advance, mode: mode(), paid_on: date, note: 'Balance at report pickup' }] : [])]
+        : [{ amount: inv.total, mode: mode(), paid_on: date, note: '' }];
+      d.invoices.push(syncPayments(inv, '9999-12-31'));
+    } else if (status === 'sample_collected' && date < todayISO()) {
+      // report not ready yet: billed, with an advance paid at the blood draw
+      const inv = makeInvoice(d, b, null, { created_at: new Date(date + 'T09:00:00').toISOString() });
+      const advance = Math.min(inv.total - 1, Math.max(100, Math.round(inv.total * 0.5 / 100) * 100));
+      inv.payments = advance > 0 ? [{ amount: advance, mode: mode(), paid_on: date, note: 'Advance at blood draw' }] : [];
+      d.invoices.push(syncPayments(inv, '9999-12-31'));
     }
     d.bookings.push(b);
   }
@@ -135,7 +152,7 @@ function makeInvoice(d, b, extra, more = {}) {
     patient_name: b.patient_name, patient_age: b.patient_age, patient_gender: b.patient_gender, phone: b.phone, address: b.address,
     collection_type: b.collection_type, slot_date: b.slot_date, referred_by: b.referred_by,
     items: clone(b.items), ...base, coupon_code: b.coupon_code, extra_discount: t.extra_discount, discount_note: extra?.note || '',
-    total: t.total, payment_status: 'unpaid', payment_mode: '', created_at: nowISO(), ...more,
+    total: t.total, payments: [], amount_paid: 0, payment_status: 'unpaid', payment_mode: '', created_at: nowISO(), ...more,
   };
   b.invoice_id = inv.id;
   return inv;
@@ -148,6 +165,15 @@ function requireAdmin() { const u = requireUser(); if (u.role !== 'admin') throw
 function requireCollector() { const u = requireUser(); if (u.role !== 'collector' && u.role !== 'admin') throw new Error('Collectors only'); return u; }
 const profileOf = (u) => { if (!u) return null; const { password, ...p } = u; return clone(p); };
 const emit = () => { const p = profileOf(me()); listeners.forEach((cb) => cb(p)); };
+
+/** Stored files are data: URLs; browsers won't open those in a new tab, so hand out a blob: URL. */
+function fileUrl(dataUrl) {
+  if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl || null;
+  const [head, b64] = dataUrl.split(',');
+  const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: head.slice(5).split(';')[0] || 'application/octet-stream' }));
+}
 
 function readFileAsDataURL(file) {
   return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
@@ -369,44 +395,67 @@ export const demoApi = {
   async reportUrl(booking) {
     if (!booking.report_path) return null;
     if (booking.report_path === 'demo:sample') return demoReportPdf(booking);
-    return load().files[booking.report_path] || null;
+    return fileUrl(load().files[booking.report_path]);
   },
-  async uploadPrescription(file) {
+  /** Upload to the customer's own folder; staff pass the booking to file it under the patient. */
+  async uploadPrescription(file, booking = null) {
     const u = requireUser();
+    if (booking && u.role !== 'admin' && booking.user_id !== u.id) throw new Error('Booking not found');
     if (file.size > 3 * 1024 * 1024) throw new Error('Please use an image under 3 MB.');
-    const path = `${u.id}/${Date.now()}-${file.name}`;
+    const path = `${booking ? booking.user_id || 'walkin' : u.id}/${Date.now()}-${file.name}`;
     load().files[path] = await readFileAsDataURL(file); save();
     return path;
   },
-  async prescriptionUrl(path) { return load().files[path] || null; },
+  /** Attach (or replace) the prescription on a booking after it was made. */
+  async attachPrescription(bookingId, path) {
+    const u = requireUser(); const b = load().bookings.find((x) => x.id === bookingId);
+    if (!b || (b.user_id !== u.id && u.role !== 'admin')) throw new Error('Booking not found');
+    if (b.status === 'cancelled') throw new Error('This booking was cancelled');
+    if (!path || !path.startsWith(`${b.user_id || 'walkin'}/`)) throw new Error('Upload the prescription again');
+    b.prescription_path = path; b.updated_at = nowISO(); save();
+    return clone(b);
+  },
+  async prescriptionUrl(path) { return fileUrl(load().files[path]); },
 
   // ---------- invoices ----------
-  async createInvoice(bookingId, { extra_discount_type, extra_discount_value, discount_note, payment_status, payment_mode, items, home_charge } = {}) {
+  async createInvoice(bookingId, { extra_discount_type, extra_discount_value, discount_note, payments, items, home_charge } = {}) {
     requireAdmin(); const d = load();
     const b = d.bookings.find((x) => x.id === bookingId);
     if (!b) throw new Error('Booking not found');
     if (b.invoice_id) throw new Error('Invoice already exists for this booking');
     const lines = invoiceLines(items || b.items);
     const inv = makeInvoice(d, { ...b, ...lines, coupon_discount: Math.min(Number(b.coupon_discount) || 0, lines.subtotal - lines.offer_discount), home_charge: home_charge ?? b.home_charge },
-      { type: extra_discount_type, value: extra_discount_value, note: discount_note }, { payment_status: payment_status || 'unpaid', payment_mode: payment_mode || '' });
+      { type: extra_discount_type, value: extra_discount_value, note: discount_note }, { payments: payments || [] });
+    syncPayments(inv);
     b.invoice_id = inv.id;
     d.invoices.push(inv); save(); return clone(inv);
   },
   async updateInvoice(id, patch) {
     requireAdmin(); const inv = load().invoices.find((i) => i.id === id);
     if (!inv) throw new Error('Invoice not found');
-    const p = { ...patch };
+    const p = { ...patch }; delete p.payment_status; delete p.payment_mode; delete p.amount_paid; // worked out from the payments
     if (p.items) Object.assign(p, invoiceLines(p.items));
-    Object.assign(inv, p);
-    inv.coupon_discount = Math.min(Number(inv.coupon_discount) || 0, inv.subtotal - inv.offer_discount);
-    Object.assign(inv, invoiceTotals(inv));
+    const next = { ...clone(inv), ...p };
+    next.coupon_discount = Math.min(Number(next.coupon_discount) || 0, next.subtotal - next.offer_discount);
+    Object.assign(next, invoiceTotals(next));
+    syncPayments(next); // throws before anything changes
+    Object.assign(inv, next);
     save(); return clone(inv);
+  },
+  /** Add one payment (advance, balance…). */
+  async addPayment(id, { amount, mode, paid_on, note = '' }) {
+    requireAdmin(); const inv = load().invoices.find((i) => i.id === id);
+    if (!inv) throw new Error('Invoice not found');
+    const next = clone(inv);
+    next.payments = [...(next.payments || []), { amount: Math.round(Number(amount) * 100) / 100, mode: mode || '', paid_on: paid_on || todayISO(), note: note || '' }];
+    syncPayments(next);
+    Object.assign(inv, next); save(); return clone(inv);
   },
   async deleteInvoice(id) {
     requireAdmin(); const d = load();
     const inv = d.invoices.find((i) => i.id === id);
     if (!inv) throw new Error('Invoice not found');
-    if (inv.payment_status === 'paid') throw new Error('This invoice is paid. Mark it unpaid first if you really need to delete it.');
+    if (Number(inv.amount_paid) > 0) throw new Error('This invoice has payments. Remove them first (Edit) if you really need to delete it.');
     d.invoices = d.invoices.filter((i) => i.id !== id);
     const b = d.bookings.find((x) => x.id === inv.booking_id); if (b) b.invoice_id = null;
     save();

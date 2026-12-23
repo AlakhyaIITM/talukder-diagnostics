@@ -116,6 +116,7 @@ function renderHeader() {
           ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a>` : ''}
           ${isCollector() ? html`<a href="#/collector">${icon('pin')} My route</a>` : ''}
           <a href="#/account">${icon('calendar')} My bookings</a>
+          <a href="#/account/tests">${icon('file')} My tests & reports</a>
           <a href="#/account/family">${icon('users')} Family members</a>
           <a href="#/account/profile">${icon('user')} Profile</a>
           <button data-logout>${icon('logout')} Log out</button>
@@ -144,6 +145,7 @@ function renderHeader() {
           ${isAdmin() ? html`<a href="#/admin">Admin panel</a>` : ''}
           ${isCollector() ? html`<a href="#/collector">My route</a>` : ''}
           <a href="#/account">My bookings</a>
+          <a href="#/account/tests">My tests & reports</a>
           <a href="#/account/family">Family members</a>
           <a href="#/account/profile">Profile</a>
           <a href="#/" data-logout>Log out</a>`
@@ -172,7 +174,8 @@ function renderFooter() {
       </div>
       <div><h2 class="footer-title">Quick links</h2><ul>
         ${NAV.map(([h, t]) => html`<li><a href="${h}">${t}</a></li>`)}
-        <li><a href="#/account">My bookings & reports</a></li>
+        <li><a href="#/account">My bookings</a></li>
+        <li><a href="#/account/tests">My tests & reports</a></li>
       </ul></div>
       <div><h2 class="footer-title">Contact</h2><ul>
         ${phonesOf(s).map((p) => html`<li><a href="tel:+91${p}">${icon('phone')} ${fmtPhone(p)}</a></li>`)}

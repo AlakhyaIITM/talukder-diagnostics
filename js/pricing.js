@@ -120,3 +120,39 @@ export function invoiceLines(items = []) {
     offer_discount: r2(lines.reduce((s, l) => s + (l.price - l.final), 0)),
   };
 }
+
+// ---------------------------------------------------------------------
+// Part payments: an invoice keeps a list of payments (advance at the blood
+// draw, balance at report pickup…). The database derives amount_paid and
+// payment_status from it (sync_invoice_payments); syncPayments does the same
+// for demo mode, with the same messages.
+// ---------------------------------------------------------------------
+/** What has been paid so far (older invoices without a payment list count as fully paid when marked paid). */
+export const paidOf = (inv) => r2(inv?.amount_paid ?? (inv?.payment_status === 'paid' ? inv?.total : 0));
+/** What is still to be paid. */
+export const dueOf = (inv) => Math.max(0, r2((Number(inv?.total) || 0) - paidOf(inv)));
+export const PAY_STATUS = { paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' };
+
+/** Check the payments and set amount_paid, payment_status and payment_mode. Throws like the database does. */
+export function syncPayments(inv, today = todayISO()) {
+  const list = inv.payments ?? [];
+  if (!Array.isArray(list)) throw new Error('Payments must be a list');
+  if (list.length > 30) throw new Error('Too many payments on one invoice');
+  let paid = 0;
+  for (const p of list) {
+    const amt = Number(p?.amount);
+    if (!(amt > 0) || r2(amt) !== amt) throw new Error('Payment amounts must be more than ₹0');
+    if (!p.mode || String(p.mode).length > 20) throw new Error('How was it paid? Choose cash, UPI, card or bank transfer.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.paid_on || '')) throw new Error('Each payment needs a date');
+    if (p.paid_on > today) throw new Error('A payment can’t be dated in the future');
+    if (String(p.note || '').length > 80) throw new Error('Payment note is too long');
+    paid = r2(paid + amt);
+  }
+  const total = Number(inv.total) || 0;
+  if (paid > total + 0.005) throw new Error(`Payments (₹${paid}) add up to more than the bill (₹${total})`);
+  inv.payments = list;
+  inv.amount_paid = paid;
+  inv.payment_status = total <= 0 || paid >= total ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+  inv.payment_mode = list.length ? list[list.length - 1].mode : '';
+  return inv;
+}
