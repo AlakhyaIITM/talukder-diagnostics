@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { labsOf, mapsEmbed, mapsDirections, labPlace, labMapQuery } from './labs.js';
 import { httpsUrl } from './reviews.js';
 import { priceOf, offerIsLive, homeIsFree } from './pricing.js';
-import { store, inCart, itemById } from './store.js';
+import { store, inCart, itemById, isAdmin } from './store.js';
 
 // Key order is the order categories are listed in (most asked-for first).
 export const CATEGORY_ICON = {
@@ -26,6 +26,8 @@ export const sortCategories = (cats) => [...cats].sort((a, b) => {
 export const itemUrl = (it) => `#/test/${encodeURIComponent(it.id)}`;
 
 export function cartButton(id, { block = false, size = 'sm' } = {}) {
+  // lab staff don't shop: they book a patient from the admin panel, with this test already added
+  if (isAdmin()) return html`<a class="btn btn-outline btn-${size} ${block ? 'btn-block' : ''}" href="#/admin/new?item=${encodeURIComponent(id)}">${icon('plus')} ${block ? 'Book for a patient' : 'Book'}</a>`;
   const added = inCart(id);
   return html`<button class="btn ${added ? 'btn-added' : 'btn-primary'} btn-${size} ${block ? 'btn-block' : ''}" data-cart-id="${id}" data-block="${block ? 1 : ''}" data-size="${size}" aria-pressed="${added}">
     ${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</button>`;

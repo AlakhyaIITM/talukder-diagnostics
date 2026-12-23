@@ -19,6 +19,8 @@ export default async function dashboard(root) {
   const revenue = invoices.flatMap((i) => i.payments || []).filter((p) => (p.paid_on || '').startsWith(month)).reduce((s, p) => s + Number(p.amount || 0), 0);
   const unconfirmed = bookings.filter((b) => b.status === 'pending' && b.slot_date >= today);
   const waitingReport = bookings.filter((b) => b.status === 'sample_collected' && !b.report_path);
+  // a week after the draw and still not fully paid: the patient may have ghosted (close it from the booking)
+  const stale = waitingReport.filter((b) => b.slot_date < addDays(today, -7) && invoices.find((i) => i.booking_id === b.id)?.payment_status !== 'paid');
   const missed = bookings.filter((b) => ['pending', 'confirmed'].includes(b.status) && b.slot_date < today);
   const unbilled = bookings.filter((b) => b.status === 'completed' && !b.invoice_id);
   const unpaid = invoices.filter((i) => dueOf(i) > 0);
@@ -29,6 +31,7 @@ export default async function dashboard(root) {
   const attention = [
     [unconfirmed.length, 'new bookings to confirm', '#/admin/bookings?status=pending&when=upcoming', 'calendar'],
     [waitingReport.length, 'samples waiting for a report', '#/admin/reports', 'file'],
+    [stale.length, 'samples over a week old, not paid: customer ghosted?', '#/admin/reports', 'clock'],
     [noCollector(today), 'home visits today without a collector', `#/admin/routes?date=${today}`, 'home'],
     [noCollector(tomorrow), 'home visits tomorrow without a collector', `#/admin/routes?date=${tomorrow}`, 'home'],
     [missed.length, 'past bookings never collected', '#/admin/bookings?status=remaining&when=past', 'clock'],

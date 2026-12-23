@@ -601,5 +601,44 @@ await test('staff incentive: collector draws are recorded, only admins set the r
   await admin.setRole(st.id, 'customer');
 });
 
+console.log('\nCustomer ghosted & blacklist');
+await test('ghosted: closed unpaid, balance written off, number blacklisted (online booking refused); reopen undoes it', async () => {
+  const bk = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
+  await rejects(admin.ghostBooking(bk.id), /sample was collected/);
+  await admin.updateBooking(bk.id, { status: 'sample_collected' });
+  const inv = await admin.createInvoice(bk.id, {});
+  await admin.addPayment(inv.id, { amount: 50, mode: 'Cash', note: 'Advance at blood draw' });
+  await rejects(A.ghostBooking(bk.id));
+  const { error: anonErr } = await rawAnon.rpc('ghost_booking', { bid: bk.id });
+  assert.ok(anonErr, 'anon closed a booking');
+  const g = await admin.ghostBooking(bk.id, { blacklist: true, reason: 'No reply' });
+  assert.equal(g.status, 'ghosted'); assert.match(g.admin_notes, /Ghosted .*₹\d+ unpaid – No reply/);
+  const w = await admin.getInvoice(inv.id);
+  assert.equal(w.written_off, true); assert.equal(Number(w.amount_paid), 50); assert.equal(w.payment_status, 'partial');
+  const bl = await admin.listBlacklist();
+  assert.ok(bl.some((x) => x.phone === phones.A && Number(x.amount_due) === Number(inv.total) - 50));
+  // customers can't read the blacklist, can't book online while on it, and get no report
+  const { data: seen } = await rawA.from('blacklist').select('*');
+  assert.equal((seen || []).length, 0, 'customer read the blacklist');
+  await rejects(A.createBooking(homeBooking({ lab_id: 'falakata' })), /call the lab/);
+  await rejects(admin.uploadReport(g, pdf()), /Closed as unpaid/);
+  await rejects(admin.updateBooking(bk.id, { status: 'completed' }), /full payment/);
+  const walk = await admin.createBooking({ patient_name: 'Back again', phone: phones.A, collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'cbc', name: 'CBC', price: 350, final: 350 }], subtotal: 350, offer_discount: 0, home_charge: 0, total: 350, status: 'confirmed' });
+  assert.ok(walk.id, 'staff can still book a blacklisted number');
+  await admin.updateBooking(walk.id, { status: 'cancelled' });
+  // reopen: balance due again, off the blacklist, can book online again
+  const r = await admin.reopenBooking(bk.id, { unblacklist: true });
+  assert.equal(r.status, 'sample_collected');
+  assert.equal((await admin.getInvoice(inv.id)).written_off, false);
+  assert.ok(!(await admin.listBlacklist()).some((x) => x.phone === phones.A));
+  const again = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
+  await A.cancelBooking(again.id);
+  // removing by hand
+  await admin.ghostBooking(bk.id, { blacklist: true });
+  await admin.removeBlacklist(phones.A);
+  assert.ok(!(await admin.listBlacklist()).some((x) => x.phone === phones.A));
+  await denied(rawA.from('blacklist').insert({ phone: '9000000077', name: 'x' }).select(), 'customer adds to blacklist');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

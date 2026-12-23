@@ -1081,3 +1081,14 @@ body.has-cart-bar main { padding-bottom: 84px; }
 /* "Upload report" replaces "Mark completed"; disabled until the bill is fully paid */
 .up-step { display: inline-grid; gap: 2px; justify-items: start; }
 .up-why { color: #6b4a00; }
+/* customer ghosted: closed unpaid; blacklisted numbers */
+.st-ghosted { background: #fdecee; color: #a3001a; }
+.notice-bad { background: #fdecee; color: #8a0016; }
+.ghost-sum { margin: 12px 0; }
+.black-list summary { cursor: pointer; }
+.black-list ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.black-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 8px; box-shadow: 0 -1px 0 var(--line); }
+.black-list a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+/* admins see "Admin panel" where customers see the cart */
+.header-admin { white-space: nowrap; }
+@media (max-width: 640px) { .header-admin span { display: none; } }

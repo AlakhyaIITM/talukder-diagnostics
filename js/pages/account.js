@@ -9,7 +9,7 @@ import { RELATIONS, GENDER } from '../people.js';
 import { reviewButtons } from '../reviews.js';
 import { labsOf, labById } from '../labs.js';
 import { payBadge, paymentRows, payLine } from '../invoice.js';
-import { paidOf, dueOf } from '../pricing.js';
+import { paidOf, unpaidOf as dueOf } from '../pricing.js'; // customers see what is still owed, written off or not
 
 const TABS = [['', 'Bookings'], ['tests', 'My tests'], ['family', 'Family'], ['profile', 'Profile']];
 const ACTIVE = ['pending', 'confirmed', 'sample_collected'];
@@ -101,7 +101,7 @@ function bookingCard(b) {
 async function testsView(root, shell) {
   setTitle('My tests');
   let [all, invoices] = await Promise.all([api.listMyBookings(), api.listMyInvoices().catch(() => [])]);
-  const done = () => all.filter((b) => ['sample_collected', 'completed'].includes(b.status))
+  const done = () => all.filter((b) => ['sample_collected', 'completed', 'ghosted'].includes(b.status))
     .sort((a, b) => (b.slot_date + (b.slot_time || '')).localeCompare(a.slot_date + (a.slot_time || '')));
   const invOf = (b) => invoices.find((i) => i.booking_id === b.id || i.id === b.invoice_id);
   let who = '';
@@ -119,9 +119,10 @@ async function testsView(root, shell) {
       </div>
       <div class="order-body">
         <div class="order-main">
-          <p class="order-state ${b.report_path ? 'ok' : ''}">${b.report_path ? html`${icon('check')} Report ready · ${fmtDate(b.report_uploaded_at)}` : html`${icon('flask')} Sample is being tested`}</p>
+          <p class="order-state ${b.report_path ? 'ok' : ''}">${b.report_path ? html`${icon('check')} Report ready · ${fmtDate(b.report_uploaded_at)}`
+            : b.status === 'ghosted' ? html`${icon('x')} Closed: bill not paid. Please contact the lab.` : html`${icon('flask')} Sample is being tested`}</p>
           <ul class="order-tests">${b.items.map((l) => html`<li>${l.name}</li>`)}</ul>
-          ${inv ? html`<p class="small muted order-pay">Invoice <span translate="no">${inv.invoice_no}</span> · ${payBadge(inv)}${due > 0 ? html` <span class="due-tag">Pay ${money(due)} when you collect the report</span>` : ''}</p>` : ''}
+          ${inv ? html`<p class="small muted order-pay">Invoice <span translate="no">${inv.invoice_no}</span> · ${payBadge(inv, true)}${due > 0 ? html` <span class="due-tag">Pay ${money(due)} when you collect the report</span>` : ''}</p>` : ''}
           <p class="small muted order-rx">${b.prescription_path ? html`${icon('file')} Prescription attached` : 'No prescription attached'}</p>
         </div>
         <div class="order-actions">
@@ -220,6 +221,8 @@ async function bookingDetail(root, id, shell) {
           <p class="muted small" style="margin:4px 0 0">Booked on ${fmtDateTime(b.created_at)}</p>
           ${b.status === 'cancelled'
             ? html`<div class="notice" style="margin-top:16px">This booking was cancelled.</div>`
+            : b.status === 'ghosted'
+            ? html`<div class="notice notice-warn" style="margin-top:16px">This booking was closed because the bill wasn’t paid. Please contact the lab to clear it and get your report.</div>`
             : html`<ol class="timeline" aria-label="Progress">${STEPS.map(([k, t, sub], i) => html`
                 <li class="${i < stepIdx || b.status === 'completed' ? 'done' : i === stepIdx ? 'current' : ''}" ${i === stepIdx ? raw('aria-current="step"') : ''}>
                   <span class="dot">${i < stepIdx || b.status === 'completed' ? icon('check') : ''}</span>
@@ -262,7 +265,7 @@ async function bookingDetail(root, id, shell) {
           </div>
           ${inv ? html`<button class="invoice-row" data-invoice>
               <span>${icon('file')} <b translate="no">${inv.invoice_no}</b></span>
-              ${payBadge(inv)}</button>` : ''}
+              ${payBadge(inv, true)}</button>` : ''}
         </section>
         <section class="card card-pad stack">
           ${b.items.length > unavailable.length ? html`<button class="btn btn-primary btn-block" data-again>${icon('plus')} Book these tests again</button>` : ''}

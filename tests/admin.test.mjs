@@ -59,6 +59,18 @@ await test('admin login lands on the dashboard with live numbers', async () => {
   assert.equal(await A.getAttribute('.admin-nav a[href="#/admin"]', 'aria-current'), 'page');
 });
 
+await test('admins see the public site without shopping: no cart, "Book for a patient" opens New booking', async () => {
+  await nav(A, '#/test/vitd'); await A.waitForSelector('.buy-box');
+  assert.ok(!(await A.$('.cart-btn')) && !(await A.$('.buy-box [data-cart-id]')), 'no cart for admins');
+  assert.ok(await A.$('.header-admin'));
+  assert.ok(!(await A.$('.wa-float')), 'no chat bubble for admins');
+  await A.click('.buy-box a[href^="#/admin/new?item="]');
+  await hashIs(A, /#\/admin\/new/); await A.waitForSelector('#wk-items li');
+  assert.match(await A.textContent('#wk-items'), /Vitamin D/i);
+  await nav(A, '#/cart'); await hashIs(A, /#\/admin\/new$/);
+  await nav(A, '#/account'); await hashIs(A, /#\/admin$/);
+  await nav(A, '#/account/profile'); await hashIs(A, /#\/account\/profile$/);
+});
 await test('bookings: filters, search, quick status change', async () => {
   await nav(A, '#/admin/bookings');
   const remaining = await A.$$eval('.admin-table tbody tr', (r) => r.length);
@@ -173,6 +185,52 @@ await test('reports page: waiting list, balance must be paid before the upload, 
   // the uploaded report opens
   const [popup] = await Promise.all([A.waitForEvent('popup'), A.click(`#rp-${b.id} [data-view]`)]);
   await popup.waitForURL(/^blob:/); await popup.close();
+});
+
+await test('customer ghosted: close unpaid, blacklist, warning on walk-in, reopen', async () => {
+  let d = await db(A);
+  const invOf = (b) => d.invoices.find((x) => x.booking_id === b.id);
+  let b = d.bookings.find((x) => x.status === 'sample_collected' && !x.report_path && /^[6-9]\d{9}$/.test(x.phone || '') && invOf(x)?.payment_status !== 'paid');
+  if (!invOf(b)) {
+    await A.evaluate(async (id) => {
+      const { api } = await import('./js/api/index.js'); const { todayISO } = await import('./js/ui.js');
+      await api.createInvoice(id, { payments: [{ amount: 100, mode: 'Cash', paid_on: todayISO(), note: 'Advance at blood draw' }] });
+    }, b.id);
+    d = await db(A);
+  }
+  const inv = invOf(b);
+  await nav(A, `#/admin/booking/${b.id}`);
+  await A.click('[data-ghost]'); await A.waitForSelector('#ghost-form');
+  assert.match(await A.textContent('.modal .ghost-sum'), /Written off/);
+  assert.ok(await A.isChecked('#ghost-form input[name="blacklist"]'), 'blacklist is ticked by default');
+  await A.fill('#gh-reason', 'Not answering calls');
+  await A.click('#ghost-form [type=submit]'); await toastHas(A, /blacklisted/);
+  await hashIs(A, new RegExp(`#/admin/booking/${b.id}`)); await A.waitForSelector('.notice-bad');
+  d = await db(A);
+  assert.equal(d.bookings.find((x) => x.id === b.id).status, 'ghosted');
+  assert.equal(invOf(b).written_off, true);
+  assert.ok(d.blacklist.some((x) => x.phone === b.phone));
+  assert.match(await A.textContent('.badge.st-ghosted'), /Closed – unpaid/);
+  assert.ok(!(await A.$('[data-ghost]')) && !(await A.$('#report-form')), 'closed: no upload, no ghost button');
+  assert.match(await A.textContent('.report-lock'), /Closed as unpaid/);
+  // the invoice shows as written off, and it no longer counts as a balance due
+  await nav(A, `#/admin/invoices?period=all&q=${inv.invoice_no}`);
+  await A.waitForFunction(() => document.querySelectorAll('#iv-list tbody tr').length === 1);
+  assert.match(await A.textContent('#iv-list tbody tr'), /Written off/);
+  assert.ok(!(await A.$('#iv-list [data-paid]')));
+  // Customers: the blacklist; walk-in: a warning for this number
+  await nav(A, '#/admin/customers'); await A.waitForSelector('.black-list');
+  assert.match(await A.textContent('.black-list'), new RegExp(b.phone));
+  await nav(A, '#/admin/new'); await A.fill('#wk-phone', b.phone);
+  await A.waitForSelector('#wk-black:not([hidden])');
+  assert.match(await A.textContent('#wk-black'), /Blacklisted/);
+  // they came back: reopen, balance due again, off the blacklist
+  await nav(A, `#/admin/booking/${b.id}`);
+  await A.click('.status-actions [data-reopen]'); await A.waitForSelector('#reopen-form');
+  await A.click('#reopen-form [type=submit]'); await toastHas(A, /reopened/);
+  await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.status === 'sample_collected', b.id);
+  d = await db(A);
+  assert.equal(invOf(b).written_off, false); assert.ok(!d.blacklist.some((x) => x.phone === b.phone));
 });
 
 await test('walk-in booking for an existing customer shows in their dashboard', async () => {

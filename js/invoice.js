@@ -1,6 +1,6 @@
 // Invoice helpers shared by the admin and customer pages.
 import { html, money, fmtDate, todayISO, addDays } from './ui.js';
-import { paidOf, dueOf } from './pricing.js';
+import { paidOf, dueOf, unpaidOf } from './pricing.js';
 
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
   'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
@@ -59,8 +59,9 @@ export function payLine(inv) {
  */
 export function reportBlock(inv) {
   if (!inv) return 'Create the invoice and collect the full payment before uploading the report.';
-  const due = dueOf(inv);
-  return due > 0 ? `Collect the balance of ${money(due)} before uploading the report.` : '';
+  if (inv.payment_status === 'paid') return '';
+  if (inv.written_off) return `Closed as unpaid (${money(unpaidOf(inv))} written off). Reopen the booking if the patient comes back and pays.`;
+  return `Collect the balance of ${money(unpaidOf(inv))} before uploading the report.`;
 }
 
 /** A booking is completed only by uploading its report, which needs the bill fully paid. '' when allowed. */
@@ -68,8 +69,11 @@ export function completeBlock(b, inv) {
   return reportBlock(inv) || (b.report_path ? '' : 'Upload the report to complete the booking.');
 }
 
-/** Status pill: Paid · Part paid ₹x of ₹y · Not paid. */
-export function payBadge(inv) {
+/** Status pill: Paid · Part paid ₹x of ₹y · Not paid. Customers see a written-off bill simply as unpaid. */
+export function payBadge(inv, customer = false) {
+  if (inv.written_off && inv.payment_status !== 'paid') {
+    return customer ? html`<span class="badge st-pending">Unpaid · ${money(unpaidOf(inv))}</span>` : html`<span class="badge st-ghosted">Written off · ${money(unpaidOf(inv))} unpaid</span>`;
+  }
   if (inv.payment_status === 'paid') return html`<span class="badge st-completed">Paid${inv.payment_mode && (inv.payments || []).length <= 1 ? ` · ${inv.payment_mode}` : ''}</span>`;
   if (paidOf(inv) > 0) return html`<span class="badge st-confirmed">Part paid · ${money(dueOf(inv))} due</span>`;
   return html`<span class="badge st-pending">Not paid</span>`;

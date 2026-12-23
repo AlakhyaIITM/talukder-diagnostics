@@ -264,6 +264,37 @@ await test('a booking is completed only by uploading its report, after full paym
   await api.updateBooking(b.id, { status: 'sample_collected' });
   assert.equal((await api.updateBooking(b.id, { status: 'completed' })).status, 'completed');
 });
+await test('customer ghosted: closed unpaid, balance written off, number blacklisted; reopen undoes it', async () => {
+  const { dueOf, unpaidOf, writtenOffOf } = await import('../js/pricing.js');
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const items = (await api.listItems()).slice(0, 2);
+  const t = cartTotals(items, [], null, await api.getSettings(), 'lab');
+  const me = (await api.listCustomers()).find((c) => c.phone === '9123456789');
+  const b = await api.createBooking({ patient_name: 'Ghost Patient', phone: '9123456789', user_id: me.id, collection_type: 'lab', slot_date: T, slot_time: '', items: t.lines, subtotal: t.subtotal, offer_discount: 0, home_charge: 0, total: t.total, status: 'confirmed' });
+  await assert.rejects(api.ghostBooking(b.id), /sample was collected/);
+  await api.updateBooking(b.id, { status: 'sample_collected' });
+  const inv = await api.createInvoice(b.id, { payments: [{ amount: 100, mode: 'Cash', paid_on: T, note: 'Advance at blood draw' }] });
+  const g = await api.ghostBooking(b.id, { blacklist: true, reason: 'Not answering' });
+  assert.equal(g.status, 'ghosted'); assert.match(g.admin_notes, /Ghosted .*unpaid – Not answering/);
+  const winv = await api.getInvoice(inv.id);
+  assert.equal(winv.written_off, true); assert.equal(dueOf(winv), 0, 'no longer a balance due');
+  assert.equal(unpaidOf(winv), inv.total - 100); assert.equal(writtenOffOf(winv), inv.total - 100); assert.equal(winv.amount_paid, 100, 'the advance is kept');
+  const bl = await api.listBlacklist();
+  assert.ok(bl.some((x) => x.phone === '9123456789' && x.amount_due === inv.total - 100));
+  await assert.rejects(api.uploadReport(g, new Blob(['%PDF'])), /Closed as unpaid/);
+  // the blacklisted customer can't book online; admins still can
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await assert.rejects(api.createBooking({ patient_name: 'Again', phone: '9123456789', collection_type: 'lab', slot_date: T, slot_time: '07:30 – 08:30 AM', items: t.lines }), /Please call the lab/);
+  await assert.rejects(api.ghostBooking(b.id), /Admin access only/);
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  // they came back: reopen → balance due again, off the blacklist
+  const r = await api.reopenBooking(b.id, { unblacklist: true });
+  assert.equal(r.status, 'sample_collected');
+  assert.equal(dueOf(await api.getInvoice(inv.id)), inv.total - 100);
+  assert.ok(!(await api.listBlacklist()).some((x) => x.phone === '9123456789'));
+  await api.addPayment(inv.id, { amount: inv.total - 100, mode: 'UPI' });
+  await assert.rejects(api.ghostBooking(b.id), /fully paid/);
+});
 await test('a customer can attach a prescription to their own booking only', async () => {
   globalThis.FileReader ??= class { readAsDataURL(b) { b.arrayBuffer().then((buf) => { this.result = `data:${b.type};base64,${Buffer.from(buf).toString('base64')}`; this.onload(); }); } };
   await api.signIn({ phone: '9123456789', password: 'pass123' });

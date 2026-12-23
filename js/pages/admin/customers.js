@@ -1,5 +1,5 @@
-// Admin: customers — search, booking counts, call/WhatsApp, password reset, collector role.
-import { html, render, $, money, toast, busy, modal, fmtDate, waLink, debounce, normalizePhone } from '../../ui.js';
+// Admin: customers — search, booking counts, call/WhatsApp, password reset, collector role, blacklist.
+import { html, render, $, money, toast, busy, modal, fmtDate, waLink, debounce, normalizePhone, confirmBox } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store } from '../../store.js';
@@ -17,6 +17,7 @@ export function tempPassword(len = 8) {
 export default async function customersPage(root) {
   setTitle('Customers · Admin');
   const [customers, bookings] = await Promise.all([api.listCustomers(), api.listBookings()]);
+  let blacklist = await api.listBlacklist().catch(() => []);
   const stats = new Map();
   for (const b of bookings) {
     if (!b.user_id) continue;
@@ -30,10 +31,19 @@ export default async function customersPage(root) {
   render(root, shell('customers', 'Customers', html`
     <div class="filter-bar card card-pad"><div class="search-input"><span aria-hidden="true">${icon('search')}</span>
       <input id="cu-q" type="search" placeholder="Name or phone…" aria-label="Search customers" autocomplete="off" spellcheck="false"></div></div>
+    <section id="cu-black"></section>
     <p class="muted small result-line" id="cu-count" aria-live="polite"></p>
     <div id="cu-list"></div>`));
 
+  const drawBlack = () => render($('#cu-black', root), blacklist.length ? html`<details class="card card-pad black-list">
+      <summary><b>Blacklisted numbers (${blacklist.length})</b> <span class="muted small">· can’t book online; staff see a warning on walk-ins</span></summary>
+      <ul>${blacklist.map((x) => html`<li>
+        <span><b>${x.name || 'Unknown'}</b> · <a href="tel:+91${x.phone}">+91 ${x.phone}</a>
+          <span class="sub">${money(x.amount_due)} unpaid · since ${fmtDate(x.created_at)}${x.reason ? ` · ${x.reason}` : ''}${x.booking_id ? html` · <a href="#/admin/booking/${x.booking_id}">booking</a>` : ''}</span></span>
+        <button class="btn btn-sm btn-outline" data-unblack="${x.phone}">Remove</button></li>`)}</ul></details>` : '');
+
   const draw = () => {
+    drawBlack();
     const digits = normalizePhone(q);
     const list = customers.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()) || (digits.length >= 3 && c.phone.includes(digits)))
       .sort((a, b) => (stats.get(b.id)?.last || '').localeCompare(stats.get(a.id)?.last || ''));
@@ -42,7 +52,7 @@ export default async function customersPage(root) {
     render($('#cu-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">
       <thead><tr><th>Customer</th><th>Phone</th><th class="num">Bookings</th><th class="num">Completed value</th><th>Last visit</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${list.map((c) => { const s = stats.get(c.id) || { n: 0, spent: 0, last: '' }; return html`<tr>
-        <td data-label="Customer"><b>${c.name}</b>${c.role === 'collector' ? html` <span class="mini-tag role-tag">Collector${labById(store.settings, c.lab_id) ? ` · ${labById(store.settings, c.lab_id).name}` : ''}</span>` : ''}${c.address ? html`<span class="sub">${c.address}</span>` : ''}</td>
+        <td data-label="Customer"><b>${c.name}</b>${blacklist.some((x) => x.phone === c.phone) ? html` <span class="badge st-ghosted">Blacklisted</span>` : ''}${c.role === 'collector' ? html` <span class="mini-tag role-tag">Collector${labById(store.settings, c.lab_id) ? ` · ${labById(store.settings, c.lab_id).name}` : ''}</span>` : ''}${c.address ? html`<span class="sub">${c.address}</span>` : ''}</td>
         <td data-label="Phone"><a href="tel:+91${c.phone}">+91 ${c.phone}</a></td>
         <td data-label="Bookings" class="num"><a href="#/admin/bookings?status=all&q=${c.phone}">${s.n}</a></td>
         <td data-label="Completed value" class="num">${money(s.spent)}</td>
@@ -84,6 +94,16 @@ export default async function customersPage(root) {
   $('#cu-q', root).addEventListener('input', debounce((e) => { q = e.target.value.trim(); draw(); }, 150));
 
   root.addEventListener('click', (e) => {
+    const ub = e.target.closest('[data-unblack]');
+    if (ub) {
+      const x = blacklist.find((y) => y.phone === ub.dataset.unblack);
+      confirmBox(`Remove +91 ${x.phone} (${x.name || 'unknown'}) from the blacklist? They will be able to book online again.`, { okText: 'Remove' }).then(async (ok) => {
+        if (!ok) return;
+        try { await api.removeBlacklist(x.phone); blacklist = blacklist.filter((y) => y.phone !== x.phone); draw(); toast('Removed from the blacklist'); }
+        catch (ex) { toast(ex.message, 'error'); }
+      });
+      return;
+    }
     const rl = e.target.closest('[data-role]'); if (rl) { roleDialog(customers.find((x) => x.id === rl.dataset.role)); return; }
     const r = e.target.closest('[data-reset]'); if (!r) return;
     const c = customers.find((x) => x.id === r.dataset.reset);

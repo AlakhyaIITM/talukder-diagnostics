@@ -6,7 +6,7 @@ import { setTitle } from '../../nav.js';
 import { shell, statTile } from './shared.js';
 import { recordPaymentDialog } from './invoice-form.js';
 import { PERIODS, periodRange, labDay as dayOf, payBadge } from '../../invoice.js';
-import { paidOf, dueOf, PAY_STATUS } from '../../pricing.js';
+import { paidOf, dueOf, writtenOffOf, PAY_STATUS } from '../../pricing.js';
 
 export default async function invoicesPage(root, { query }) {
   setTitle('Invoices · Admin');
@@ -43,7 +43,7 @@ export default async function invoicesPage(root, { query }) {
       if (from && d < from) return false;
       if (to && d > to) return false;
       if (f.pay === 'paid' && i.payment_status !== 'paid') return false;
-      if (f.pay === 'due' && i.payment_status === 'paid') return false;
+      if (f.pay === 'due' && !(dueOf(i) > 0)) return false;
       if (q && !(i.patient_name.toLowerCase().includes(q) || i.invoice_no.toLowerCase().includes(q) || (i.booking_no || '').toLowerCase().includes(q)
         || (digits.length >= 3 && (i.phone || '').includes(digits)))) return false;
       return true;
@@ -58,6 +58,7 @@ export default async function invoicesPage(root, { query }) {
       ${statTile('Billed', money(sum(list, (i) => i.total)))}
       ${statTile('Collected', money(sum(list, paidOf)), '', 'ok')}
       ${statTile(`Balance due · ${due.length} invoice${due.length === 1 ? '' : 's'}`, money(sum(due, dueOf)), '', due.length ? 'warn' : '')}
+      ${sum(list, writtenOffOf) ? statTile('Written off (ghosted)', money(sum(list, writtenOffOf))) : ''}
       ${statTile('Discounts given', money(sum(list, (i) => Number(i.offer_discount) + Number(i.coupon_discount) + Number(i.extra_discount))))}`);
     $('#iv-count', root).textContent = `${list.length} invoice${list.length === 1 ? '' : 's'}`;
     render($('#iv-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">
@@ -100,7 +101,7 @@ export default async function invoicesPage(root, { query }) {
       const cols = [['Invoice', 'invoice_no'], ['Date', (i) => dayOf(i.created_at)], ['Booking', 'booking_no'], ['Patient', 'patient_name'], ['Phone', 'phone'],
         ['Tests', (i) => i.items.map((l) => l.name).join('; ')], ['List price', 'subtotal'], ['Offer discount', 'offer_discount'], ['Coupon', 'coupon_code'],
         ['Coupon discount', 'coupon_discount'], ['Extra discount', 'extra_discount'], ['Discount reason', 'discount_note'], ['Home charge', 'home_charge'],
-        ['Total', 'total'], ['Paid', paidOf], ['Balance', dueOf], ['Payment', (i) => PAY_STATUS[i.payment_status] || i.payment_status], ['Paid by', (i) => [...new Set((i.payments || []).map((p) => p.mode))].join(' + ') || i.payment_mode], ['Referred by', 'referred_by']];
+        ['Total', 'total'], ['Paid', paidOf], ['Balance', dueOf], ['Written off', writtenOffOf], ['Payment', (i) => PAY_STATUS[i.payment_status] || i.payment_status], ['Paid by', (i) => [...new Set((i.payments || []).map((p) => p.mode))].join(' + ') || i.payment_mode], ['Referred by', 'referred_by']];
       downloadCsv(`invoices-${todayISO()}.csv`, [cols.map(([h]) => h), ...filtered().map((i) => cols.map(([, k]) => (typeof k === 'function' ? k(i) : i[k])))]);
     }
   });

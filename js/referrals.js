@@ -45,7 +45,7 @@ export function readReferrer(form, referrers) {
 
 const SELF = /^(self|none|no|na|n\/a|-)$/i;
 const round2 = (n) => Math.round(n * 100) / 100;
-const DRAWN = ['sample_collected', 'completed'];
+const DRAWN = ['sample_collected', 'completed', 'ghosted']; // the blood was drawn either way
 const paidFor = (payouts, key, id, from, to) => round2(payouts.filter((p) => p[key] === id && p.period_from >= from && p.period_to <= to).reduce((s, p) => s + Number(p.amount || 0), 0));
 
 /**

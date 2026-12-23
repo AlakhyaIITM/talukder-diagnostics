@@ -130,7 +130,11 @@ export function invoiceLines(items = []) {
 /** What has been paid so far (older invoices without a payment list count as fully paid when marked paid). */
 export const paidOf = (inv) => r2(inv?.amount_paid ?? (inv?.payment_status === 'paid' ? inv?.total : 0));
 /** What is still to be paid. */
-export const dueOf = (inv) => Math.max(0, r2((Number(inv?.total) || 0) - paidOf(inv)));
+export const dueOf = (inv) => (inv?.written_off ? 0 : unpaidOf(inv));
+/** Not paid, whether still expected or written off (customer ghosted). */
+export const unpaidOf = (inv) => Math.max(0, r2((Number(inv?.total) || 0) - paidOf(inv)));
+/** Balance given up on when the customer ghosted. */
+export const writtenOffOf = (inv) => (inv?.written_off ? unpaidOf(inv) : 0);
 export const PAY_STATUS = { paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' };
 
 /** Check the payments and set amount_paid, payment_status and payment_mode. Throws like the database does. */

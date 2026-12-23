@@ -327,6 +327,8 @@ export const demoApi = {
     linkReferrer(d, b, isAdmin);
     if (isAdmin && (b.status === 'completed' || b.report_path)) throw new Error('A booking is completed by uploading its report, once the bill is fully paid.');
     if (!isAdmin) {
+      // a blacklisted number can't book online (check_blacklist in the database)
+      if ((d.blacklist || []).some((x) => x.phone === normalizePhone(b.phone) || x.phone === u.phone)) throw new Error('Online booking isn’t available for this number. Please call the lab.');
       // same rules the live database enforces (see price_booking() in the migration)
       Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '', drawn_by: null, collector_id: null, route_order: null, collected_at: null, amount_collected: null, collected_mode: '' });
       const labs = Array.isArray(d.settings.labs) ? d.settings.labs : [];
@@ -383,6 +385,42 @@ export const demoApi = {
     if ('referrer_id' in patch && patch.referrer_id !== b.referrer_id) linkReferrer(d, next, true);
     Object.assign(b, next, { updated_at: nowISO() }); save(); return clone(b);
   },
+  /** The patient never paid / never came back: close the booking, write off the balance, optionally blacklist. */
+  async ghostBooking(id, { blacklist = true, reason = '' } = {}) {
+    requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
+    if (!b) throw new Error('Booking not found');
+    if (b.status !== 'sample_collected') throw new Error('Only a booking whose sample was collected can be closed as ghosted');
+    const inv = d.invoices.find((i) => i.booking_id === id);
+    if (inv && inv.payment_status === 'paid') throw new Error('This bill is fully paid: upload the report instead');
+    const due = inv ? Number(inv.total) - Number(inv.amount_paid || 0) : Number(b.total);
+    if (inv) inv.written_off = true;
+    const day = new Date(todayISO() + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    Object.assign(b, { status: 'ghosted', updated_at: nowISO(), admin_notes: `${b.admin_notes || ''}\nGhosted ${day}: ₹${due} unpaid${reason ? ` – ${String(reason).slice(0, 200)}` : ''}`.trim() });
+    if (blacklist) {
+      d.blacklist ||= [];
+      const acct = d.users.find((x) => x.id === b.user_id)?.phone;
+      for (const ph of [...new Set([b.phone, acct].filter((x) => /^[6-9]\d{9}$/.test(x || '')))]) {
+        const ex = d.blacklist.find((x) => x.phone === ph);
+        if (ex) Object.assign(ex, { reason: String(reason).slice(0, 200), booking_id: b.id, amount_due: Number(ex.amount_due) + due, created_at: nowISO() });
+        else d.blacklist.push({ phone: ph, name: b.patient_name, reason: String(reason).slice(0, 200), booking_id: b.id, amount_due: due, created_at: nowISO() });
+      }
+    }
+    save(); return clone(b);
+  },
+  /** The patient came back: waiting for the report again, balance due again, optionally off the blacklist. */
+  async reopenBooking(id, { unblacklist = true } = {}) {
+    requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
+    if (!b || b.status !== 'ghosted') throw new Error('This booking isn’t closed as ghosted');
+    const inv = d.invoices.find((i) => i.booking_id === id); if (inv) inv.written_off = false;
+    b.status = 'sample_collected'; b.updated_at = nowISO();
+    if (unblacklist) {
+      const acct = d.users.find((x) => x.id === b.user_id)?.phone;
+      d.blacklist = (d.blacklist || []).filter((x) => x.booking_id !== id && x.phone !== b.phone && x.phone !== acct);
+    }
+    save(); return clone(b);
+  },
+  async listBlacklist() { requireAdmin(); return clone(load().blacklist || []).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  async removeBlacklist(phone) { requireAdmin(); const d = load(); d.blacklist = (d.blacklist || []).filter((x) => x.phone !== phone); save(); },
   async cancelBooking(id) {
     const u = requireUser(); const b = load().bookings.find((x) => x.id === id && x.user_id === u.id);
     if (!b || !['pending', 'confirmed'].includes(b.status)) throw new Error('This booking can no longer be cancelled');

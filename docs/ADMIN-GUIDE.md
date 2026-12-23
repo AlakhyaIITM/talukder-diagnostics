@@ -26,6 +26,10 @@ There is no "Mark completed" button: **a booking is completed by uploading its r
 
 ---
 
+## When you're logged in as admin
+
+The public site works as usual, without shopping: there's no cart, and each test shows **Book for a patient**, which opens **New booking** with that test added. Your account menu has the Admin panel and New booking; customer pages (My bookings, My tests, Family) aren't shown to admins. **Profile** is still there to change your password.
+
 ## Bookings
 
 - **Status chips** at the top filter the list. The number on each chip is how many bookings it has. **Remaining** = everything still to do.
@@ -57,6 +61,17 @@ Pick the **lab** (Falakata or Jateswar) at the top of the form.
 6. Save. You land on the new booking.
 
 Prices on walk-ins are the current site prices; there is no online payment anywhere.
+
+## Customer ghosted (never paid, never came back)
+
+Sometimes the blood is drawn but the patient never pays the balance or comes for the report. Open the booking → **Customer ghosted…** (shown while the sample is collected and the bill isn't fully paid).
+- The booking is closed as **Closed – unpaid**. Any advance stays recorded as money received; the rest is **written off**, so it no longer shows as a balance due (the invoices page shows a *Written off* total).
+- **Blacklist** (ticked by default): the phone number can't book online any more, and the walk-in form shows a red warning with what they owe. You can still book them yourself if they pay.
+- Add a note if useful (e.g. "Not answering since 3 Dec"); it goes into the lab notes.
+- The dashboard points out samples over a week old that aren't paid: likely ghosts.
+- **They came back?** Open the booking → **Reopen booking…**: it goes back to *Sample collected*, the balance is due again, and the number comes off the blacklist. Record the payment, then upload the report.
+- **Admin → Customers → Blacklisted numbers** lists everyone on it; **Remove** takes a number off.
+- Nothing is ever deleted: the booking, invoice and advance stay in your records. The patient sees the booking as closed with "please contact the lab".
 
 ## Reports
 

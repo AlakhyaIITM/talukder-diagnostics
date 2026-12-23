@@ -7,7 +7,7 @@ import { shell, ACTIVE, bookingTable, statusPatch } from './shared.js';
 
 const STATUS_FILTERS = [
   ['remaining', 'Remaining'], ['pending', 'New'], ['confirmed', 'Confirmed'], ['sample_collected', 'Collected'],
-  ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['all', 'All'],
+  ['completed', 'Completed'], ['ghosted', 'Ghosted'], ['cancelled', 'Cancelled'], ['all', 'All'],
 ];
 const WHEN = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['week', 'Next 7 days'], ['past', 'Past'], ['all', 'Any date']];
 

@@ -14,7 +14,7 @@ import { referrerField, wireReferrerField, readReferrer } from '../../referrals.
 export default async function walkin(root, { query }) {
   setTitle('New booking · Admin');
   const s = store.settings;
-  const [customers, referrers] = await Promise.all([api.listCustomers(), api.listReferrerNames().catch(() => [])]);
+  const [customers, referrers, blacklist] = await Promise.all([api.listCustomers(), api.listReferrerNames().catch(() => []), api.listBlacklist().catch(() => [])]);
   const staff = customers.filter((c) => c.role === 'collector');
   const st = { items: [], customer: null, collection: 'lab' };
 
@@ -26,7 +26,8 @@ export default async function walkin(root, { query }) {
           <h2 class="step-title"><span class="step-no">1</span>Patient</h2>
           <div class="field"><label for="wk-phone">Mobile number</label>
             <div class="phone-input"><span>+91</span><input id="wk-phone" name="phone" type="tel" inputmode="numeric" autocomplete="off" required placeholder="10-digit number…" value="${query.get('phone') || ''}"></div>
-            <span class="hint" id="wk-match" aria-live="polite">If the number has an account, the booking shows in their dashboard.</span></div>
+            <span class="hint" id="wk-match" aria-live="polite">If the number has an account, the booking shows in their dashboard.</span>
+            <p class="notice notice-bad" id="wk-black" role="alert" hidden></p></div>
           <div class="field"><label for="wk-name">Patient name</label><input id="wk-name" name="patient_name" required autocomplete="off" placeholder="Full name…"></div>
           <div class="field-row">
             <div class="field"><label for="wk-age">Age</label><input id="wk-age" name="age" type="number" inputmode="numeric" min="0" max="120" placeholder="Years…"></div>
@@ -99,6 +100,9 @@ export default async function walkin(root, { query }) {
     const ph = normalizePhone(form.elements.phone.value);
     st.customer = validPhone(ph) ? customers.find((c) => c.phone === ph) || null : null;
     const hint = $('#wk-match', root);
+    const listed = validPhone(ph) && blacklist.find((x) => x.phone === ph);
+    const warn = $('#wk-black', root); warn.hidden = !listed;
+    if (listed) warn.textContent = `Blacklisted: ${listed.name || 'this patient'} left ₹${Number(listed.amount_due).toLocaleString('en-IN')} unpaid${listed.reason ? ` (${listed.reason})` : ''}. Ask them to clear it first; you can still book if you choose.`;
     if (st.customer) {
       hint.innerHTML = html`${icon('check')} Account found: <b>${st.customer.name}</b>. The booking will show in their dashboard.`.s;
       hint.classList.add('ok');
@@ -112,6 +116,9 @@ export default async function walkin(root, { query }) {
       hint.classList.remove('ok');
     }
   };
+  // "Book for a patient" on a test page opens this form with that test added
+  const pre = query.get('item') && store.items.find((i) => i.id === query.get('item') && i.active !== false);
+  if (pre) st.items.push(pre);
   drawItems(); lookup();
 
   form.elements.phone.addEventListener('input', lookup);

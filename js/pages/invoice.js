@@ -7,7 +7,7 @@ import { store, isAdmin } from '../store.js';
 import { setTitle } from '../nav.js';
 import { GENDER } from '../people.js';
 import { rupeesInWords, invoiceMessage } from '../invoice.js';
-import { paidOf, dueOf } from '../pricing.js';
+import { paidOf, unpaidOf } from '../pricing.js';
 import { labsOf } from '../labs.js';
 
 export default async function invoicePage(app, { params }) {
@@ -26,6 +26,7 @@ export default async function invoicePage(app, { params }) {
     setTitle(`Invoice ${inv.invoice_no}`);
     const paid = inv.payment_status === 'paid';
     const part = !paid && paidOf(inv) > 0;
+    const off = !paid && inv.written_off; // customer ghosted: closed unpaid
     const pays = inv.payments || [];
     const back = admin ? (inv.booking_id ? `#/admin/booking/${inv.booking_id}` : '#/admin/invoices') : (inv.booking_id ? `#/account/booking/${inv.booking_id}` : '#/account');
     const who = [inv.patient_age != null && inv.patient_age !== '' ? `${inv.patient_age} yrs` : '', GENDER[inv.patient_gender]].filter(Boolean).join(' · ');
@@ -36,7 +37,7 @@ export default async function invoicePage(app, { params }) {
         <a class="btn btn-ghost btn-sm" href="${back}">${icon('chevron')} Back</a>
         <div class="row" style="gap:8px">
           ${admin ? html`
-            ${paid ? '' : html`<button class="btn btn-outline btn-sm" data-paid>${icon('check')} Record payment</button>`}
+            ${paid || off ? '' : html`<button class="btn btn-outline btn-sm" data-paid>${icon('check')} Record payment</button>`}
             <button class="btn btn-outline btn-sm" data-edit>${icon('edit')} Edit</button>
             ${inv.phone ? html`<a class="btn btn-wa btn-sm" href="${waLink(inv.phone, invoiceMessage(inv, s, inv.user_id ? link : ''))}" target="_blank" rel="noopener">${icon('whatsapp')} Send</a>` : ''}` : ''}
           <button class="btn btn-primary btn-sm" data-print>${icon('printer')} Print / Save PDF</button>
@@ -54,7 +55,7 @@ export default async function invoicePage(app, { params }) {
           </div>
           <div class="inv-title">
             <h1>Invoice</h1>
-            <span class="inv-stamp ${paid ? 'paid' : part ? 'part' : 'unpaid'}">${paid ? 'Paid' : part ? 'Part paid' : 'Unpaid'}</span>
+            <span class="inv-stamp ${paid ? 'paid' : off ? 'unpaid' : part ? 'part' : 'unpaid'}">${paid ? 'Paid' : off && admin ? 'Written off' : part ? 'Part paid' : 'Unpaid'}</span>
           </div>
         </header>
 
@@ -87,7 +88,7 @@ export default async function invoicePage(app, { params }) {
             <span class="inv-k">Amount in words</span>
             <b>${rupeesInWords(inv.total)}</b>
             <p class="inv-pay">${paid ? `Paid${inv.payment_mode && pays.length <= 1 ? ` by ${inv.payment_mode}` : ' in full'}. Thank you!`
-              : part ? `Balance of ${money(dueOf(inv))} is payable when you collect the report.` : 'Payment due at the visit: cash, UPI or card.'}</p>
+              : off ? `${money(unpaidOf(inv))} was not paid.` : part ? `Balance of ${money(unpaidOf(inv))} is payable when you collect the report.` : 'Payment due at the visit: cash, UPI or card.'}</p>
             ${pays.length ? html`<table class="inv-pays"><caption class="inv-k">Payments received</caption>
               <tbody>${pays.map((p) => html`<tr><td>${fmtDate(p.paid_on)}</td><td>${p.mode}${p.note ? html`<span class="sub">${p.note}</span>` : ''}</td><td class="num">${money(p.amount)}</td></tr>`)}</tbody></table>` : ''}
           </div>
@@ -99,7 +100,7 @@ export default async function invoicePage(app, { params }) {
             ${inv.collection_type === 'home' ? html`<div class="summary-line"><span>Home collection</span><span class="num">${Number(inv.home_charge) ? money(inv.home_charge) : 'FREE'}</span></div>` : ''}
             <div class="summary-line total"><span>Total</span><span class="num">${money(inv.total)}</span></div>
             ${part ? html`<div class="summary-line"><span>Paid</span><span class="num">${money(paidOf(inv))}</span></div>
-              <div class="summary-line due"><span>Balance due</span><span class="num">${money(dueOf(inv))}</span></div>` : ''}
+              <div class="summary-line due"><span>${off ? 'Unpaid' : 'Balance due'}</span><span class="num">${money(unpaidOf(inv))}</span></div>` : ''}
           </div>
         </div>
 

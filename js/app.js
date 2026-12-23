@@ -79,6 +79,9 @@ async function router() {
   if (!m) { render(root, notFound()); setTitle('Page not found'); done(); return; }
   if (m.route.guard && !store.profile) { go(`#/login?next=${encodeURIComponent('#' + path)}`); return; }
   if (m.route.guard === 'collector' && !isAdmin() && !isCollector()) { render(root, html`<div class="container empty"><h2>For sample collectors</h2><p>This page shows the home visits assigned to our collectors.</p><a class="btn btn-primary" href="#/account">My bookings</a></div>`); done(); return; }
+  // admins don't shop or keep customer bookings: cart/checkout go to the walk-in form, account pages (except Profile) to the panel
+  if (isAdmin() && /^\/(cart|checkout)$/.test(path)) { go('#/admin/new'); return; }
+  if (isAdmin() && /^\/account(\/(?!profile)|$)/.test(path)) { go('#/admin'); return; }
   if (m.route.guard === 'admin' && !isAdmin()) { render(root, html`<div class="container empty"><h2>Admins only</h2><p>This area is for lab staff.</p><a class="btn btn-primary" href="#/">Go home</a></div>`); done(); return; }
 
   render(root, html`<div class="page-loading"><div class="spinner"></div></div>`);
@@ -113,11 +116,11 @@ function renderHeader() {
     ? html`<div class="user-menu" id="user-menu">
         <button class="user-chip" data-toggle-user aria-expanded="false"><span class="avatar" aria-hidden="true">${initials(p.name)}</span><span class="user-first">${p.name.split(' ')[0] || 'Account'}</span><span class="sr-only"> – account menu</span></button>
         <div class="user-dropdown">
-          ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a>` : ''}
+          ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a><a href="#/admin/new">${icon('plus')} New booking</a>` : ''}
           ${isCollector() ? html`<a href="#/collector">${icon('pin')} My route</a>` : ''}
-          <a href="#/account">${icon('calendar')} My bookings</a>
+          ${isAdmin() ? '' : html`<a href="#/account">${icon('calendar')} My bookings</a>
           <a href="#/account/tests">${icon('file')} My tests & reports</a>
-          <a href="#/account/family">${icon('users')} Family members</a>
+          <a href="#/account/family">${icon('users')} Family members</a>`}
           <a href="#/account/profile">${icon('user')} Profile</a>
           <button data-logout>${icon('logout')} Log out</button>
         </div></div>`
@@ -130,7 +133,8 @@ function renderHeader() {
       </a>
       <nav class="nav" aria-label="Main">${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}</nav>
       <div class="header-actions">
-        <a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>
+        ${isAdmin() ? html`<a class="btn btn-primary btn-sm header-admin" href="#/admin" aria-label="Admin panel">${icon('grid')}<span> Admin panel</span></a>`
+          : html`<a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>`}
         ${userArea}
         <button class="menu-btn" data-open-menu aria-label="Open menu">${icon('menu')}</button>
       </div>
@@ -139,14 +143,14 @@ function renderHeader() {
       <div class="mobile-nav-panel" role="dialog" aria-label="Menu">
         <a href="#/">Home</a>
         ${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}
-        <a href="#/cart">Cart ${n ? `(${n})` : ''}</a>
+        ${isAdmin() ? '' : html`<a href="#/cart">Cart ${n ? `(${n})` : ''}</a>`}
         <hr>
         ${p ? html`
-          ${isAdmin() ? html`<a href="#/admin">Admin panel</a>` : ''}
+          ${isAdmin() ? html`<a href="#/admin">Admin panel</a><a href="#/admin/new">New booking</a>` : ''}
           ${isCollector() ? html`<a href="#/collector">My route</a>` : ''}
-          <a href="#/account">My bookings</a>
+          ${isAdmin() ? '' : html`<a href="#/account">My bookings</a>
           <a href="#/account/tests">My tests & reports</a>
-          <a href="#/account/family">Family members</a>
+          <a href="#/account/family">Family members</a>`}
           <a href="#/account/profile">Profile</a>
           <a href="#/" data-logout>Log out</a>`
         : html`<a href="#/login">Log in</a><a href="#/register">Create account</a>`}
@@ -193,7 +197,7 @@ function renderFloating() {
   const { path } = parseHash();
   const s = store.settings;
   const items = cartItems();
-  const hideBar = !items.length || /^\/(cart|checkout|login|register|booked)/.test(path) || path.startsWith('/admin') || path.startsWith('/invoice');
+  const hideBar = !items.length || isAdmin() || /^\/(cart|checkout|login|register|booked)/.test(path) || path.startsWith('/admin') || path.startsWith('/invoice');
   document.body.classList.toggle('has-cart-bar', !hideBar);
   let bar = '';
   if (!hideBar) {
@@ -202,7 +206,7 @@ function renderFloating() {
       <div><b>${items.length} test${items.length > 1 ? 's' : ''} · ${money(t.total)}</b><span>${homeIsFree(s, t.total) ? 'Home collection FREE · ' : ''}Pay at visit</span></div>
       <a class="btn btn-primary btn-sm" href="#/cart">View cart ${icon('chevron')}</a></div>`;
   }
-  const wa = /^\/(admin|invoice|collector)/.test(path) ? '' /* staff pages: the chat bubble would cover their buttons */ : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
+  const wa = isAdmin() || /^\/(admin|invoice|collector)/.test(path) ? '' /* staff pages: the chat bubble would cover their buttons */ : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
   render($('#floating'), html`${bar}${wa}`);
 }
 

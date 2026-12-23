@@ -1,7 +1,7 @@
 import { html, render, money, waLink } from '../ui.js';
 import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
-import { store, itemById } from '../store.js';
+import { store, itemById, isAdmin } from '../store.js';
 import { itemCard, cartButton, priceBlock, itemUrl } from '../components.js';
 import { priceOf } from '../pricing.js';
 import { setTitle } from '../nav.js';
@@ -62,7 +62,7 @@ export default function itemPage(root, { params }) {
         ${p.offer ? html`<p class="offer-note" style="margin:8px 0 0">${icon('tag')} ${p.offer.title}</p>` : ''}
         <div class="stack" style="margin-top:16px">
           ${cartButton(it.id, { block: true, size: 'lg' })}
-          <a class="btn btn-outline btn-block" href="#/cart">Go to cart</a>
+          ${isAdmin() ? '' : html`<a class="btn btn-outline btn-block" href="#/cart">Go to cart</a>`}
         </div>
         <hr class="divider">
         <div class="perk"><div class="perk-icon">${icon('home')}</div><div><b>Home collection ${fee ? html`<span class="strike small">₹${fee}</span> ` : ''}<span class="free-tag">FREE</span></b><span>Or visit our lab — walk-ins welcome</span></div></div>

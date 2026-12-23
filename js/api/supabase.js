@@ -149,12 +149,16 @@ export function makeSupabaseApi(sb, CONFIG) {
       return chk(await sb.from('bookings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select().single());
     },
     async cancelBooking(id) { chk(await sb.rpc('cancel_booking', { bid: id })); },
+    async ghostBooking(id, { blacklist = true, reason = '' } = {}) { return chk(await sb.rpc('ghost_booking', { bid: id, add_to_blacklist: blacklist, reason: reason || '' })); },
+    async reopenBooking(id, { unblacklist = true } = {}) { return chk(await sb.rpc('reopen_booking', { bid: id, remove_from_blacklist: unblacklist })); },
+    async listBlacklist() { return chk(await sb.from('blacklist').select('*').order('created_at', { ascending: false })); },
+    async removeBlacklist(phone) { chk(await sb.from('blacklist').delete().eq('phone', phone)); },
 
     // ---------- files ----------
     // patch (e.g. { status: 'completed' }) is saved in the same update as the report path
     async uploadReport(booking, file, patch = {}) {
       // checked again by the database (report_needs_payment); asking first avoids storing a file that can't be used
-      const inv = chk(await sb.from('invoices').select('total, amount_paid, payment_status').eq('booking_id', booking.id).maybeSingle());
+      const inv = chk(await sb.from('invoices').select('total, amount_paid, payment_status, written_off').eq('booking_id', booking.id).maybeSingle());
       if (!inv || inv.payment_status !== 'paid') throw new Error(reportBlock(inv) || 'Collect the full payment before uploading the report.');
       const path = `${booking.user_id || 'walkin'}/${booking.id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
       chk(await sb.storage.from('reports').upload(path, file, { upsert: true, contentType: file.type || 'application/pdf' }));
