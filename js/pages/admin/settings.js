@@ -1,16 +1,19 @@
 // Admin: lab settings — details, home collection & booking rules, invoice note, testimonials.
-import { html, render, $, money, toast, busy, formData, validPhone, normalizePhone } from '../../ui.js';
+import { html, render, $, money, toast, busy, formData, validPhone, normalizePhone, confirmBox } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store, notify } from '../../store.js';
 import { setTitle } from '../../nav.js';
 import { shell } from './shared.js';
+import { labsOf } from '../../labs.js';
 
 export default async function settingsPage(root) {
   setTitle('Settings · Admin');
   const s = await api.getSettings();
   const freeRule = s.free_home_collection_above === '' || s.free_home_collection_above == null ? 'never' : Number(s.free_home_collection_above) === 0 ? 'always' : 'above';
   let testimonials = (s.testimonials || []).map((t) => ({ ...t }));
+  let labs = labsOf(s).map((l) => ({ ...l, id: l.id === 'main' ? 'main-lab' : l.id }));
+  const dirty = () => { $('#st-dirty', root).textContent = 'Unsaved changes'; };
 
   const field = (name, label, opts = {}) => html`<div class="field"><label for="st-${name}">${label}</label>
     ${opts.textarea ? html`<textarea id="st-${name}" name="${name}" rows="${opts.rows || 2}">${s[name] ?? ''}</textarea>`
@@ -24,6 +27,15 @@ export default async function settingsPage(root) {
       <button type="button" class="btn btn-ghost btn-sm danger-text" data-del-t="${i}">${icon('trash')} Remove</button></div>`)}
     <button type="button" class="btn btn-outline btn-sm" data-add-t>${icon('plus')} Add testimonial</button>`);
 
+  const labField = (i, k, label, hint = '') => html`<div class="field"><label for="lb-${k}-${i}">${label}</label>
+      <input id="lb-${k}-${i}" data-l="${i}" data-k="${k}" value="${labs[i][k] || ''}" autocomplete="off">${hint ? html`<span class="hint">${hint}</span>` : ''}</div>`;
+  const drawLabs = () => render($('#st-labs', root), html`${labs.map((l, i) => html`<div class="testi-edit" data-lab-row="${l.id}">
+      <div class="field-row">${labField(i, 'name', 'Lab name (place)')}${labField(i, 'timings', 'Opening hours')}</div>
+      ${labField(i, 'address', 'Address')}
+      ${labField(i, 'map_query', 'Map search text', 'What to search on Google Maps, e.g. “Talukder Diagnostics, Falakata”. Collectors’ routes start here too.')}
+      ${labs.length > 1 ? html`<button type="button" class="btn btn-ghost btn-sm danger-text" data-del-l="${i}">${icon('trash')} Remove this lab</button>` : ''}</div>`)}
+    <button type="button" class="btn btn-outline btn-sm" data-add-l>${icon('plus')} Add a lab</button>`);
+
   render(root, shell('settings', 'Settings', html`<form id="settings-form" class="settings-grid" novalidate>
     <div class="form-error" id="st-error" role="alert" hidden></div>
     <section class="card card-pad"><h2 class="side-title">Lab details</h2>
@@ -31,10 +43,11 @@ export default async function settingsPage(root) {
       ${field('tagline', 'Tagline (home page)', { textarea: true })}
       <div class="field-row">${field('phone', 'Phone', { type: 'tel', inputmode: 'numeric', required: true })}${field('whatsapp', 'WhatsApp number', { type: 'tel', inputmode: 'numeric', required: true })}</div>
       ${field('email', 'Email', { type: 'email' })}
-      ${field('address', 'Address', { textarea: true })}
-      ${field('map_query', 'Map search text', { hint: 'What to search on Google Maps for the map on the contact page, e.g. the lab’s name and area.' })}
-      ${field('timings', 'Opening hours')}
     </section>
+
+    <section class="card card-pad"><h2 class="side-title">Our labs</h2>
+      <p class="small muted" style="margin-top:0">Each lab gets its own map and directions on the contact page, and customers choose one when booking.</p>
+      <div id="st-labs" class="stack"></div></section>
 
     <section class="card card-pad"><h2 class="side-title">Home collection & booking</h2>
       <label class="check"><input type="checkbox" name="home_collection_enabled" ${s.home_collection_enabled !== false ? 'checked' : ''}> Offer home sample collection</label>
@@ -66,6 +79,7 @@ export default async function settingsPage(root) {
     <div class="save-bar"><span class="muted small" id="st-dirty" aria-live="polite"></span><button class="btn btn-primary" type="submit">Save settings</button></div>
   </form>`));
   drawTestimonials();
+  drawLabs();
 
   const form = $('#settings-form', root);
   const err = $('#st-error', root);
@@ -73,10 +87,14 @@ export default async function settingsPage(root) {
     e.target.removeAttribute('aria-invalid');
     $('#st-dirty', root).textContent = 'Unsaved changes';
     const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value;
+    const l = e.target.dataset.l; if (l !== undefined) labs[l][e.target.dataset.k] = e.target.value;
   });
   form.addEventListener('change', (e) => { const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value; });
   form.addEventListener('click', (e) => {
     if (e.target.closest('[data-add-t]')) { testimonials.push({ name: '', text: '', rating: 5 }); drawTestimonials(); $('#st-dirty', root).textContent = 'Unsaved changes'; }
+    if (e.target.closest('[data-add-l]')) { labs.push({ id: '', name: '', address: '', map_query: '', timings: labs[0]?.timings || '' }); drawLabs(); dirty(); }
+    const delL = e.target.closest('[data-del-l]');
+    if (delL) confirmBox('Remove this lab? Old bookings keep their history, but customers can no longer choose it.', { okText: 'Remove', danger: true }).then((ok) => { if (ok) { labs.splice(Number(delL.dataset.delL), 1); drawLabs(); dirty(); } });
     const del = e.target.closest('[data-del-t]'); if (del) { testimonials.splice(Number(del.dataset.delT), 1); drawTestimonials(); $('#st-dirty', root).textContent = 'Unsaved changes'; }
   });
 
@@ -93,10 +111,21 @@ export default async function settingsPage(root) {
     const slots = d.slots.split('\n').map((x) => x.trim()).filter(Boolean);
     if (!slots.length) return bad('Please add at least one time slot.', 'slots');
     if (d.free_rule === 'above' && !(d.free_above > 0)) return bad('Enter the order amount above which collection is free.', 'free_above');
+    const cleanLabs = labs.map((l) => ({ ...l, name: (l.name || '').trim(), address: (l.address || '').trim(), map_query: (l.map_query || '').trim(), timings: (l.timings || '').trim() }));
+    const badLab = cleanLabs.findIndex((l) => !l.name || !l.address);
+    if (badLab >= 0) { const k = cleanLabs[badLab].name ? 'address' : 'name'; err.textContent = 'Each lab needs a name and an address.'; err.hidden = false; const el = $(`#lb-${k}-${badLab}`, root); el?.setAttribute('aria-invalid', 'true'); el?.focus(); return; }
+    const used = new Set();
+    for (const l of cleanLabs) {
+      if (!l.id) { const base = l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'lab'; let id = base, n = 2; while (cleanLabs.some((x) => x.id === id) || used.has(id)) id = `${base}-${n++}`; l.id = id; }
+      if (used.has(l.id)) return bad('Two labs have the same name. Please make them different.');
+      used.add(l.id);
+    }
     if (!(d.booking_days_ahead >= 1)) return bad('Customers must be able to book at least 1 day ahead.', 'booking_days_ahead');
     const patch = {
       lab_name: d.lab_name, tagline: d.tagline, phone: normalizePhone(d.phone), whatsapp: normalizePhone(d.whatsapp), email: d.email,
-      address: d.address, map_query: d.map_query, timings: d.timings,
+      labs: cleanLabs,
+      // first lab kept in the old single-lab fields too, for anything that still reads them
+      address: cleanLabs[0].address, map_query: cleanLabs[0].map_query || cleanLabs[0].address, timings: cleanLabs[0].timings,
       home_collection_enabled: d.home_collection_enabled, home_collection_fee: Math.max(0, Math.round(d.home_collection_fee || 0)),
       free_home_collection_above: d.free_rule === 'always' ? 0 : d.free_rule === 'above' ? Math.round(d.free_above) : '',
       slots, slot_capacity: Math.max(0, Math.round(d.slot_capacity || 0)), booking_days_ahead: Math.round(d.booking_days_ahead),
@@ -107,6 +136,7 @@ export default async function settingsPage(root) {
     const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
     try {
       store.settings = await api.saveSettings(patch);
+      labs = labsOf(store.settings).map((l) => ({ ...l })); drawLabs();
       notify();
       $('#st-dirty', root).textContent = '';
       toast('Settings saved');

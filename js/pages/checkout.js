@@ -2,6 +2,7 @@
 import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone } from '../ui.js';
 import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
+import { labsOf, mapsSearch } from '../labs.js';
 import { api } from '../api/index.js';
 import { store, cartItems, clearCart, restoreCoupon, setCoupon, notify } from '../store.js';
 import { cartTotals, homeIsFree } from '../pricing.js';
@@ -31,7 +32,13 @@ export default async function checkoutPage(app) {
     date: todayISO(),
     slot: '',
     counts: {},
+    // the lab whose name is in the customer's saved address, else the first one
+    lab: (labsOf(s).find((l) => l.name && (me.address || '').toLowerCase().includes(l.name.toLowerCase())) || labsOf(s)[0]).id,
+    loc: null, // { lat, lng } when the customer shares their location
   };
+  const labs = Array.isArray(s.labs) ? s.labs : [];
+  const labOf = () => labsOf(s).find((l) => l.id === st.lab) || labsOf(s)[0];
+  const labAddr = () => labOf().address;
 
   const freeDate = async () => {
     // first date (from today) with at least one bookable slot
@@ -121,8 +128,14 @@ export default async function checkoutPage(app) {
             <div class="field" style="margin-top:16px"><label for="c-addr">Full address</label>
               <textarea id="c-addr" name="address" rows="3" autocomplete="street-address" placeholder="House / flat, street, area, landmark, PIN…">${me.address || ''}</textarea></div>
             <label class="check"><input type="checkbox" name="save_address" ${me.address ? '' : 'checked'}> Save as my address</label>
+            <div class="row loc-row"><button type="button" class="btn btn-ghost btn-sm" data-locate>${icon('pin')} Use my current location</button>
+              <span class="small muted" id="loc-status" aria-live="polite"></span></div>
           </div>
-          <p class="small muted" id="lab-address" ${st.collection === 'lab' ? '' : 'hidden'} style="margin:14px 0 0">${icon('pin')} ${s.address}</p>
+          ${labs.length > 1 ? html`<fieldset class="field lab-pick" style="margin:18px 0 0"><legend class="label" id="lab-legend">${st.collection === 'home' ? 'Which lab is nearest to you?' : 'Which lab will you visit?'}</legend>
+            <div class="option-cards">${labs.map((l) => html`<label class="option-card"><input type="radio" name="lab" value="${l.id}" ${st.lab === l.id ? 'checked' : ''}>
+              <b>${l.name}</b><span>${l.address}</span></label>`)}</div></fieldset>` : ''}
+          <p class="small muted" id="lab-address" ${st.collection === 'lab' ? '' : 'hidden'} style="margin:14px 0 0">${icon('pin')} <span id="lab-address-text">${labAddr()}</span>
+            · <a href="${mapsSearch(labOf().map_query || labOf().address)}" id="lab-map-link" target="_blank" rel="noopener">Open in Maps</a></p>
         </section>
 
         <section class="card card-pad" aria-labelledby="h-when">
@@ -172,7 +185,13 @@ export default async function checkoutPage(app) {
       st.collection = t.value;
       $('#address-box', root).hidden = st.collection !== 'home';
       $('#lab-address', root).hidden = st.collection !== 'lab';
+      const lg = $('#lab-legend', root); if (lg) lg.textContent = st.collection === 'home' ? 'Which lab is nearest to you?' : 'Which lab will you visit?';
       drawSlots(); drawSummary();
+    }
+    if (t.name === 'lab') {
+      st.lab = t.value;
+      $('#lab-address-text', root).textContent = labAddr();
+      $('#lab-map-link', root).href = mapsSearch(labOf().map_query || labOf().address);
     }
     if (t.name === 'date') {
       st.date = t.value;
@@ -184,6 +203,16 @@ export default async function checkoutPage(app) {
   });
   form.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
   form.addEventListener('click', (e) => {
+    if (e.target.closest('[data-locate]')) {
+      const out = $('#loc-status', root);
+      if (!navigator.geolocation) { out.textContent = 'Location isn’t available on this device. The address is enough.'; return; }
+      out.textContent = 'Finding you…';
+      navigator.geolocation.getCurrentPosition(
+        (p) => { st.loc = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }; out.textContent = '✓ Location added. Our collector can navigate straight to you.'; },
+        () => { st.loc = null; out.textContent = 'Couldn’t get your location. The address is enough.'; },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+      return;
+    }
     if (e.target.closest('[data-drop-coupon]')) { setCoupon(null); err.hidden = true; drawSummary(); }
   });
 
@@ -240,6 +269,8 @@ export default async function checkoutPage(app) {
         patient_name: patient.name, patient_age: patient.age, patient_gender: patient.gender, family_member_id: patient.fam,
         phone: normalizePhone(val('phone')), collection_type: st.collection,
         address: st.collection === 'home' ? val('address') : '',
+        lab_id: labs.length ? st.lab : '',
+        ...(st.collection === 'home' && st.loc ? { lat: st.loc.lat, lng: st.loc.lng } : {}),
         slot_date: st.date, slot_time: st.slot,
         items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
         coupon_code: store.coupon?.coupon_code || null, coupon_discount: t.couponDiscount,

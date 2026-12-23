@@ -7,6 +7,7 @@ import { store, isAdmin } from '../store.js';
 import { setTitle } from '../nav.js';
 import { GENDER } from '../people.js';
 import { rupeesInWords, invoiceMessage } from '../invoice.js';
+import { labsOf } from '../labs.js';
 
 export default async function invoicePage(app, { params }) {
   const root = document.createElement('div'); // own element so listeners leave with the page
@@ -44,7 +45,7 @@ export default async function invoicePage(app, { params }) {
           <div class="inv-lab">
             <img src="assets/logo.svg" alt="" width="44" height="44">
             <div><b class="inv-lab-name">${s.lab_name}</b>
-              <span>${s.address}</span>
+              ${labsOf(s).map((l) => html`<span>${labsOf(s).length > 1 ? `${l.name}: ` : ''}${l.address}</span>`)}
               <span>Phone ${s.phone}${s.email ? html` · ${s.email}` : ''}</span>
               ${s.reg_no ? html`<span>${s.reg_no}</span>` : ''}</div>
           </div>

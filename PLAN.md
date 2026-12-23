@@ -139,6 +139,7 @@ js/api/supabase.js       live backend (Supabase)
 js/pages/*.js            public + customer pages
 js/pages/admin/*.js      admin pages
 supabase/migrations/…_init.sql  the database: tables, security rules, server-side pricing, functions, storage
+supabase/migrations/…_labs_collectors.sql  labs, collector role, routes, "mark collected"
 supabase/seed.sql        starting catalogue, offers, settings (generated from js/seed.js)
 supabase/config.jsonc    local Supabase (Docker) config used for testing
 tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
@@ -273,13 +274,15 @@ Code review and tech-debt pass (engineering plugins) found and fixed: hosted Sup
 ✔ Checked with a printed A4 PDF and a 375 px phone screenshot. Tests: unit (amount in words, invoice lines, periods, India-time dates, WhatsApp text, demo create/edit/delete rules), `admin.test.mjs` (create with an edited price, an added test, discount and payment; list filters, mark paid, CSV; delete and re-bill; another customer can't open it), `test:local` (same rules against Postgres + RLS) and `test:local-ui` (invoice made in the browser on the real database; the customer sees only their own).
 Review fixes: `render()` printed commas between list items (also visible in the walk-in search results); invoice totals could go negative with a large coupon; "collected this month" used UTC instead of India dates; two admins creating the same invoice now get a clear message.
 
-### Phase 6A: Collector app & routes
-- [ ] Migration: `collector` role, booking columns (collector_id, route_order, lat/lng, collected_at, amount_collected), RLS and a trigger so collectors can only mark their own stops collected
-- [ ] Admin: create collector accounts; assign/reassign from the bookings list and booking detail; reorder a day's route
-- [ ] `/collector` view (phone-first, installable): today/tomorrow tabs, stops in order, call / WhatsApp / Navigate, "Mark collected" with amount and payment mode
-- [ ] "Open full route" in Google Maps (multi-stop directions link, no API key)
-- [ ] "Use my location" at checkout (browser geolocation, optional)
-- [ ] Live tests: a collector cannot read unassigned bookings, change prices or set any status other than "sample collected"
+### Phase 6A: Two labs, collector app & routes ✅
+- [x] Migration: `collector` role, booking columns (collector_id, route_order, lat/lng, collected_at, amount_collected), RLS and a trigger so collectors can only mark their own stops collected
+- [x] Admin: create collector accounts; assign/reassign from the bookings list and booking detail; reorder a day's route
+- [x] `/collector` view (phone-first, installable): today/tomorrow tabs, stops in order, call / WhatsApp / Navigate, "Mark collected" with amount and payment mode
+- [x] "Open full route" in Google Maps (multi-stop directions link, no API key)
+- [x] "Use my location" at checkout (browser geolocation, optional)
+- [x] Live tests: a collector cannot read unassigned bookings, change prices or set any status other than "sample collected"
+
+- [x] Two labs (Falakata, Jateswar): lab cards with maps and directions on the contact page, lab choice at checkout and walk-in, labs editor in Settings (exact map pins / Maps API can come later)
 
 **Done when:** the admin assigns three home visits, the collector opens the route on a phone, and marking a stop collected shows up on the admin dashboard.
 
@@ -325,7 +328,7 @@ Bugs found and fixed during this phase:
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
-  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/seed.sql`
+  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/seed.sql`
   3. Authentication → Email provider → turn **off** "Confirm email" (leave "Secure password change" off too; the site checks the current password itself)
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**

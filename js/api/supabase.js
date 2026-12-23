@@ -132,7 +132,7 @@ export function makeSupabaseApi(sb, CONFIG) {
       const uidNow = await requireUid();
       const isAdmin = (profileCache ?? await loadProfile())?.role === 'admin';
       const row = clean({ ...payload, user_id: isAdmin ? (payload.user_id || null) : uidNow, source: isAdmin ? (payload.source || 'walkin') : 'online' });
-      if (!isAdmin) { row.status = 'pending'; delete row.report_path; delete row.invoice_id; delete row.admin_notes; } // RLS enforces this too
+      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode']) delete row[k]; } // the database enforces this too
       return chk(await sb.from('bookings').insert(row).select().single());
     },
     async listMyBookings() {
@@ -217,7 +217,23 @@ export function makeSupabaseApi(sb, CONFIG) {
     async listMyInvoices() { const id = await requireUid(); return chk(await sb.from('invoices').select('*').eq('user_id', id)); },
 
     // ---------- customers ----------
-    async listCustomers() { return fetchAll(() => sb.from('profiles').select('*').eq('role', 'customer').order('created_at', { ascending: false }).order('id')); },
+    /** Customers and collectors (everyone except admins). */
+    async listCustomers() { return fetchAll(() => sb.from('profiles').select('*').in('role', ['customer', 'collector']).order('created_at', { ascending: false }).order('id')); },
+    async listCollectors() { return chk(await sb.from('profiles').select('*').eq('role', 'collector').order('name')); },
+    async setRole(userId, role, labId = '') { chk(await sb.rpc('admin_set_role', { target_user: userId, new_role: role, lab: labId || '' })); },
+
+    // ---------- collector routes ----------
+    /** Admin: these bookings go to the collector in this order (collectorId null = unassign). */
+    async setRoute(ids, collectorId) { chk(await sb.rpc('set_route', { ids, collector: collectorId || null })); },
+    /** Collector: own assigned visits between two dates (inclusive). */
+    async listMyStops(from, to = from) {
+      const id = await requireUid();
+      return chk(await sb.from('bookings').select('*').eq('collector_id', id).gte('slot_date', from).lte('slot_date', to)
+        .order('slot_date').order('route_order', { nullsFirst: false }).order('slot_time'));
+    },
+    async markCollected(bookingId, { amount = null, mode = '' } = {}) {
+      chk(await sb.rpc('collector_mark_collected', { bid: bookingId, amount: amount === '' ? null : amount, mode: mode || '' }));
+    },
     async adminResetPassword(userId, newPassword) { chk(await sb.rpc('admin_reset_password', { target_user: userId, new_password: newPassword })); },
   };
 }

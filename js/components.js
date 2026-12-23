@@ -2,6 +2,7 @@
 import { html, raw, money, fmtDate, waLink } from './ui.js';
 import { needsFasting } from './items.js';
 import { icon } from './icons.js';
+import { labsOf, mapsEmbed, mapsDirections } from './labs.js';
 import { priceOf, offerIsLive, homeIsFree } from './pricing.js';
 import { store, inCart, itemById } from './store.js';
 
@@ -103,23 +104,31 @@ export function offerCard(o, i = 0) {
 
 export const liveOffers = () => store.offers.filter((o) => offerIsLive(o));
 
+/** One card per lab (address, timings, map, directions) plus the shared phone / WhatsApp. */
 export function contactBlock(s) {
-  const mapSrc = `https://www.google.com/maps?q=${encodeURIComponent(s.map_query || s.address || '')}&output=embed`;
-  return html`<div class="contact-grid">
-    <div class="card card-pad">
-      <h3>Visit or call us</h3>
-      <ul class="contact-list">
-        <li>${icon('pin')}<div><b>Address</b><br><span class="muted">${s.address}</span></div></li>
-        <li>${icon('clock')}<div><b>Timings</b><br><span class="muted">${s.timings}</span></div></li>
-        <li>${icon('phone')}<div><b>Phone</b><br><a href="tel:+91${s.phone}">+91 ${s.phone}</a></div></li>
-        ${s.email ? html`<li>${icon('file')}<div><b>Email</b><br><a href="mailto:${s.email}">${s.email}</a></div></li>` : ''}
-      </ul>
-      <div class="row" style="margin-top:12px">
-        <a class="btn btn-primary" href="tel:+91${s.phone}">${icon('phone')} Call now</a>
-        <a class="btn btn-wa" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`)}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
+  const labs = labsOf(s);
+  return html`<div class="lab-cards">
+    ${labs.map((l) => html`<div class="card lab-card" data-lab="${l.id}">
+      <iframe class="map-frame" title="Map of our ${l.name} lab" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${mapsEmbed(l.map_query || l.address)}"></iframe>
+      <div class="card-pad">
+        <h3>${l.name}${labs.length > 1 ? ' lab' : ''}</h3>
+        <ul class="contact-list">
+          <li>${icon('pin')}<div><b>Address</b><br><span class="muted">${l.address}</span></div></li>
+          ${l.timings ? html`<li>${icon('clock')}<div><b>Timings</b><br><span class="muted">${l.timings}</span></div></li>` : ''}
+        </ul>
+        <a class="btn btn-ghost btn-sm" href="${mapsDirections(l.map_query || l.address)}" target="_blank" rel="noopener">${icon('pin')} Directions</a>
       </div>
+    </div>`)}
+  </div>
+  <div class="card card-pad contact-bar">
+    <ul class="contact-list">
+      <li>${icon('phone')}<div><b>Phone</b><br><a href="tel:+91${s.phone}">+91 ${s.phone}</a></div></li>
+      ${s.email ? html`<li>${icon('file')}<div><b>Email</b><br><a href="mailto:${s.email}">${s.email}</a></div></li>` : ''}
+    </ul>
+    <div class="row">
+      <a class="btn btn-primary" href="tel:+91${s.phone}">${icon('phone')} Call now</a>
+      <a class="btn btn-wa" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`)}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
     </div>
-    <iframe class="map-frame" title="Map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${mapSrc}"></iframe>
   </div>`;
 }
 

@@ -1,6 +1,7 @@
 // Admin: new walk-in or phone booking (customer may or may not have an account).
 import { html, render, $, money, toast, busy, todayISO, validPhone, normalizePhone, debounce } from '../../ui.js';
 import { icon } from '../../icons.js';
+import { labsOf } from '../../labs.js';
 import { api } from '../../api/index.js';
 import { store, itemById } from '../../store.js';
 import { cartTotals, priceOf } from '../../pricing.js';
@@ -46,6 +47,7 @@ export default async function walkin(root, { query }) {
             <label class="option-card"><input type="radio" name="collection" value="home"><b>${icon('home')} Home collection</b><span>${Number(s.home_collection_fee) ? `Normally ${money(s.home_collection_fee)}` : 'Free'}</span></label>
           </div>
           <div class="field" id="wk-addr-box" hidden style="margin-top:16px"><label for="wk-addr">Address</label><textarea id="wk-addr" name="address" rows="2" placeholder="House / flat, street, area, landmark, PIN…"></textarea></div>
+          ${labsOf(s).length > 1 ? html`<div class="field" style="margin:16px 0 0"><label for="wk-lab">Lab</label><select id="wk-lab" name="lab_id">${labsOf(s).map((l) => html`<option value="${l.id}">${l.name}</option>`)}</select></div>` : ''}
           <div class="field-row" style="margin-top:16px">
             <div class="field"><label for="wk-date">Date</label><input id="wk-date" name="slot_date" type="date" value="${todayISO()}" required></div>
             <div class="field"><label for="wk-slot">Time</label><select id="wk-slot" name="slot_time"><option value="Walk-in">Now (walk-in)</option>${(s.slots || []).map((sl) => html`<option>${sl}</option>`)}</select></div>
@@ -146,7 +148,7 @@ export default async function walkin(root, { query }) {
         user_id: st.customer?.id || null, source: 'walkin', status: v('status'),
         patient_name: v('patient_name'), patient_age: v('age') === '' ? null : Number(v('age')), patient_gender: v('gender'),
         phone: normalizePhone(v('phone')), collection_type: st.collection, address: st.collection === 'home' ? v('address') : '',
-        slot_date: v('slot_date'), slot_time: v('slot_time'),
+        slot_date: v('slot_date'), slot_time: v('slot_time'), lab_id: v('lab_id'),
         items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, coupon_code: null, coupon_discount: 0,
         home_charge: t.homeCharge, total: t.total, referred_by: v('referred_by'), admin_notes: v('admin_notes'), notes: '',
       });

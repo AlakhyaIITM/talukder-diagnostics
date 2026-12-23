@@ -4,6 +4,7 @@ const SECTIONS = {
   bookings: () => import('./bookings.js'),
   booking: () => import('./booking.js'),
   invoices: () => import('./invoices.js'),
+  routes: () => import('./routes.js'),
   new: () => import('./walkin.js'),
   tests: () => import('./catalog.js'),
   offers: () => import('./offers.js'),

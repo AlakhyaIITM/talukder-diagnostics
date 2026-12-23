@@ -9,6 +9,7 @@ export const NAV = [
   ['', 'Dashboard', 'grid'],
   ['bookings', 'Bookings', 'calendar'],
   ['invoices', 'Invoices', 'file'],
+  ['routes', 'Routes', 'pin'],
   ['new', 'New booking', 'plus'],
   ['tests', 'Tests & packages', 'flask'],
   ['offers', 'Offers', 'tag'],

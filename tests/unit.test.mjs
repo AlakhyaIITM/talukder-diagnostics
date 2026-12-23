@@ -276,7 +276,7 @@ await test('saveFamily returns the saved row (checkout links the booking to it)'
 await test('no slot limit by default; the optional limit works when set', async () => {
   await api.signIn({ phone: '9876543210', password: 'demo123' });
   const day = addDays(T, 3), slot = (await api.getSettings()).slots[0];
-  const mk = () => api.createBooking({ patient_name: 'X', phone: '9876543210', collection_type: 'home', address: '1 Road, Kolkata', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
+  const mk = () => api.createBooking({ patient_name: 'X', phone: '9876543210', collection_type: 'home', address: '1 Road, Falakata', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
   for (let i = 0; i < 6; i++) await mk();
   await api.signOut(); await api.signIn({ phone: '9999999999', password: 'admin123' });
   await api.saveSettings({ slot_capacity: 2 }); await api.signOut();
@@ -315,6 +315,91 @@ await test('live lists page past the 1000-row server cap', async () => {
   const exact = await fetchAll(() => ({ range: async (a) => ({ data: a < 1000 ? all.slice(0, 1000) : [], error: null }) }));
   assert.equal(exact.length, 1000);
   await assert.rejects(fetchAll(() => ({ range: async () => ({ data: null, error: { message: 'boom' } }) })), /boom/);
+});
+
+console.log('labs & collectors');
+await test('labs: settings list, old single-address fallback, Maps links', async () => {
+  const { labsOf, placeOf, mapsDirections, labName } = await import('../js/labs.js');
+  const s = await api.getSettings();
+  assert.deepEqual(labsOf(s).map((l) => l.id), ['falakata', 'jateswar']);
+  assert.equal(labName(s, 'jateswar'), 'Jateswar lab');
+  const old = labsOf({ lab_name: 'X', address: '1 Main Rd', timings: '9-5' });
+  assert.equal(old.length, 1); assert.equal(old[0].map_query, '1 Main Rd');
+  assert.equal(placeOf({ address: 'Ward 3', lat: 26.5, lng: 89.2 }), '26.5,89.2');
+  assert.equal(placeOf({ address: 'Ward 3', lat: null, lng: null }), 'Ward 3');
+  assert.match(mapsDirections('A & B'), /destination=A%20%26%20B&travelmode=driving$/);
+});
+await test('route links: 9 stops between start and end, long routes continue where the last link ended', async () => {
+  const { routeLinks } = await import('../js/labs.js');
+  assert.deepEqual(routeLinks('Lab', []), []);
+  const one = routeLinks('Lab', ['P1']);
+  assert.equal(one.length, 1); assert.ok(!one[0].url.includes('waypoints')); assert.match(one[0].url, /origin=Lab&destination=P1/);
+  const stops = Array.from({ length: 23 }, (_, i) => `P${i + 1}`);
+  const links = routeLinks('Lab', stops);
+  assert.deepEqual(links.map((l) => [l.from, l.to]), [[1, 10], [11, 20], [21, 23]]);
+  assert.match(links[0].url, /origin=Lab&destination=P10&waypoints=P1%7CP2%7CP3%7CP4%7CP5%7CP6%7CP7%7CP8%7CP9&/);
+  assert.match(links[1].url, /origin=P10&destination=P20/);
+  assert.match(links[2].url, /origin=P20&destination=P23&waypoints=P21%7CP22&/);
+});
+await test('demo seed: collectors per lab, today\'s home visits are routed', async () => {
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const cols = await api.listCollectors();
+  assert.deepEqual(cols.map((c) => c.lab_id).sort(), ['falakata', 'jateswar']);
+  const all = await api.listBookings();
+  assert.ok(all.filter((b) => b.source === 'online').every((b) => ['falakata', 'jateswar'].includes(b.lab_id)));
+  const routed = all.filter((b) => b.collector_id && b.slot_date === T);
+  assert.ok(routed.length >= 1);
+  for (const b of routed) assert.equal(b.lab_id, cols.find((c) => c.id === b.collector_id).lab_id);
+  assert.ok((await api.listCustomers()).some((c) => c.role === 'collector'));
+});
+await test('customers: lab must be one of ours, collector fields are ignored', async () => {
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  const it = (await api.listItems()).find((i) => i.active);
+  const base = { patient_name: 'Lab Test', phone: '9123456789', collection_type: 'lab', slot_date: T, slot_time: '07:00 – 08:00 AM', items: [{ id: it.id, name: it.name, price: 1, final: 1 }], subtotal: 1, total: 1 };
+  await assert.rejects(api.createBooking({ ...base, lab_id: 'kolkata' }), /choose one of our labs/);
+  const b = await api.createBooking({ ...base, lab_id: '', collector_id: 'x', route_order: 1, amount_collected: 5, collected_mode: 'Cash' });
+  assert.equal(b.lab_id, 'falakata');
+  assert.equal(b.collector_id, null); assert.equal(b.amount_collected, null); assert.equal(b.collected_mode, '');
+  const j = await api.createBooking({ ...base, lab_id: 'jateswar', lat: 26.6, lng: 89.3 });
+  assert.equal(j.lab_id, 'jateswar');
+  await assert.rejects(api.createBooking({ ...base, lat: 26.6 }), /location/);
+  await assert.rejects(api.setRoute([b.id], null), /Admin access only/);
+  await assert.rejects(api.markCollected(b.id, {}), /Collectors only/);
+  const p = await api.updateProfile({ lab_id: 'jateswar', role: 'admin' });
+  assert.equal(p.role, 'customer'); assert.ok(!p.lab_id);
+});
+await test('collector: role, route order, sees only own stops, marks collected once', async () => {
+  const admin = await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const cust = (await api.listCustomers()).find((c) => c.phone === '9123456789');
+  await assert.rejects(api.setRole(cust.id, 'admin'), /customer or collector/);
+  await assert.rejects(api.setRole(admin.id, 'customer'), /admin accounts/);
+  await api.setRole(cust.id, 'collector', 'jateswar');
+  const it = (await api.listItems()).find((i) => i.active);
+  const mk = (n) => api.createBooking({ patient_name: `Stop ${n}`, phone: '9000000100', collection_type: 'home', address: `House ${n}, Jateswar`, lab_id: 'jateswar', slot_date: T, slot_time: '07:00 – 08:00 AM', items: [{ id: it.id, name: it.name, price: 100, final: 100 }], subtotal: 100, total: 100, status: 'confirmed' });
+  const [a, b, c] = [await mk(1), await mk(2), await mk(3)];
+  await assert.rejects(api.setRoute([a.id], admin.id), /not a collector/);
+  await api.setRoute([c.id, a.id, b.id], cust.id);
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  let mine = (await api.listMyStops(T)).filter((x) => x.patient_name.startsWith('Stop '));
+  assert.deepEqual(mine.map((x) => x.patient_name), ['Stop 3', 'Stop 1', 'Stop 2']);
+  assert.ok((await api.listMyStops(T)).every((x) => x.collector_id === cust.id));
+  assert.equal((await api.getBooking(a.id)).id, a.id); // assigned stop opens
+  await assert.rejects(api.markCollected(a.id, { amount: -5, mode: 'Cash' }), /negative/);
+  await api.markCollected(a.id, { amount: 100, mode: 'UPI' });
+  await assert.rejects(api.markCollected(a.id, { amount: 100, mode: 'UPI' }), /can’t be marked collected/);
+  await assert.rejects(api.updateBooking(b.id, { status: 'completed' }), /Admin access only/);
+  await assert.rejects(api.listBookings(), /Admin access only/);
+  mine = await api.listMyStops(T);
+  const got = mine.find((x) => x.id === a.id);
+  assert.equal(got.status, 'sample_collected'); assert.equal(got.amount_collected, 100); assert.equal(got.collected_mode, 'UPI'); assert.ok(got.collected_at);
+  // back to customer: open stops are unassigned, done ones keep their history
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  await api.setRole(cust.id, 'customer');
+  const after = await api.listBookings();
+  assert.equal(after.find((x) => x.id === b.id).collector_id, null);
+  assert.equal(after.find((x) => x.id === a.id).collector_id, cust.id);
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await assert.rejects(api.markCollected(c.id, {}), /Collectors only/);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

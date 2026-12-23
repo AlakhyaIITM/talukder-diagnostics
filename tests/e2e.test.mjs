@@ -130,7 +130,7 @@ await test('package detail: no test list yet -> ask on WhatsApp; with a list -> 
   assert.match(await desktop.textContent('.detail-grid'), /full list of tests/);
   assert.match(decodeURIComponent(await desktop.getAttribute('.detail-grid .notice a[href*="wa.me"]', 'href')), /Comprehensive Full Body Checkup/);
   // once the lab lists the tests, the page shows them and the saving
-  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'lft', 'kft', 'thy', 'vitd', 'b12', 'hba1c']; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v2')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'lft', 'kft', 'thy', 'vitd', 'b12', 'hba1c']; localStorage.setItem('td_demo_v2', JSON.stringify(d)); });
   await desktop.reload(); await desktop.waitForSelector('.included-list li');
   assert.equal((await desktop.$$('.included-list li')).length, 8);
   assert.match(await desktop.textContent('.notice-ok'), /you save/i);
@@ -138,7 +138,7 @@ await test('package detail: no test list yet -> ask on WhatsApp; with a list -> 
   await desktop.waitForURL(/#\/test\/cbc/);
   // the old page's h1 is still there until the new one renders
   await desktop.waitForFunction(() => /Complete Blood Count/.test(document.querySelector('h1')?.textContent || ''), null, { polling: 100, timeout: 10000 });
-  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.items.find((i) => i.id === 'pkg-full').includes = []; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+  await desktop.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v2')); d.items.find((i) => i.id === 'pkg-full').includes = []; localStorage.setItem('td_demo_v2', JSON.stringify(d)); });
   await go(mobile, '#/test/pkg-full');
   await shot(mobile, 'package-mobile');
 });
@@ -164,11 +164,14 @@ await test('offers page lists auto offers + public coupons only; copy code', asy
   await desktop.waitForSelector('.toast');
   await shot(desktop, 'offers');
 });
-await test('contact page shows address, call & WhatsApp links', async () => {
+await test('contact page shows both labs (map + directions), call & WhatsApp links', async () => {
   await go(desktop, '#/contact');
   assert.ok(await desktop.$('a[href^="tel:+91"]'));
   assert.ok(await desktop.$('a[href^="https://wa.me/91"]'));
-  assert.ok(await desktop.$('iframe.map-frame'));
+  assert.equal(await desktop.$$eval('.lab-card iframe.map-frame', (f) => f.length), 2);
+  assert.match(await desktop.getAttribute('.lab-card[data-lab="falakata"] iframe', 'src'), /q=Falakata/);
+  assert.ok(await desktop.$('.lab-card[data-lab="jateswar"] a[href*="maps/dir"][href*="Jateswar"]'));
+  assert.match(await desktop.textContent('#site-footer'), /Falakata.*Jateswar/s);
 });
 await test('protected pages redirect to login; demo reset works', async () => {
   await go(desktop, '#/account');
@@ -246,7 +249,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
 
   // cart: a package plus a test it already includes (the lab adds a package's tests in the admin panel)
   await nav('#/test/pkg-full');
-  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'fbs']; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v2')); d.items.find((i) => i.id === 'pkg-full').includes = ['cbc', 'lipid', 'fbs']; localStorage.setItem('td_demo_v2', JSON.stringify(d)); });
   await p.reload(); await p.waitForSelector('.mobile-buy [data-cart-id="pkg-full"]'); await p.click('.mobile-buy [data-cart-id="pkg-full"]');
   await nav('#/test/cbc'); await p.click('.mobile-buy [data-cart-id="cbc"]');
   await nav('#/cart');
@@ -281,7 +284,9 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   await p.fill('#c-pname', 'Sunita Das'); await p.fill('#c-age', '58'); await p.selectOption('#c-gender', 'F'); await p.selectOption('#c-rel', 'Mother');
   await p.click('#checkout [type=submit]');
   assert.match(await p.textContent('#co-error'), /address/);
-  await p.fill('#c-addr', '14 Lake Road, Near Park, Kolkata 700029');
+  await p.fill('#c-addr', '14 Station Road, near Kali Mandir, Jateswar');
+  // the customer picks their nearest lab
+  await p.click('label.option-card:has(input[name="lab"][value="jateswar"])');
   await p.click('#checkout [type=submit]');
   assert.match(await p.textContent('#co-error'), /time slot/);
   await p.click('.date-chip:nth-child(2)');
@@ -294,6 +299,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   const no = await p.textContent('.booking-no');
   assert.match(no, /^TD\d+$/);
   assert.match(await p.textContent('.booked-facts'), /Sunita Das/);
+  assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v2')))).bookings.find((b) => b.booking_no === no).lab_id, 'jateswar');
   assert.match(await p.textContent('.booked-facts'), /₹2,(3|2)\d\d|₹1,\d{3}/, 'total shown');
   const wa = await p.getAttribute('.booked-actions .btn-wa', 'href');
   assert.ok(decodeURIComponent(wa).includes(no), 'WhatsApp message has the booking number');
@@ -302,11 +308,11 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
 
   // stored with server-side rules: pending, coupon applied, family member saved and linked
   const saved = await p.evaluate((n) => {
-    const d = JSON.parse(localStorage.getItem('td_demo_v1'));
+    const d = JSON.parse(localStorage.getItem('td_demo_v2'));
     const b = d.bookings.find((x) => x.booking_no === n);
     return { status: b.status, coupon: b.coupon_code, home: b.home_charge, fam: d.family.find((f) => f.id === b.family_member_id)?.name, addr: d.users.find((u) => u.id === b.user_id)?.address };
   }, no);
-  assert.deepEqual(saved, { status: 'pending', coupon: 'FIRST100', home: 0, fam: 'Sunita Das', addr: '14 Lake Road, Near Park, Kolkata 700029' });
+  assert.deepEqual(saved, { status: 'pending', coupon: 'FIRST100', home: 0, fam: 'Sunita Das', addr: '14 Station Road, near Kali Mandir, Jateswar' });
 
   // the family member is offered next time
   await nav('#/test/lipid'); await p.click('.mobile-buy [data-cart-id="lipid"]');
@@ -323,7 +329,7 @@ await test('checkout with an empty cart goes to the cart; booking page is privat
   await desktop.evaluate(() => localStorage.setItem('td_cart_v1', '[]'));
   await desktop.goto(BASE + '#/checkout'); await desktop.reload();
   await hashIs(desktop, /#\/cart$/); await desktop.waitForSelector('.empty h2');
-  const other = await desktop.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v1')).bookings.find((b) => b.user_id !== JSON.parse(localStorage.getItem('td_demo_v1')).session).id);
+  const other = await desktop.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v2')).bookings.find((b) => b.user_id !== JSON.parse(localStorage.getItem('td_demo_v2')).session).id);
   await go(desktop, `#/booked/${other}`);
   assert.match(await desktop.textContent('#app'), /Booking not found/);
   await desktop.evaluate(() => document.querySelector('[data-logout]').click());
@@ -400,7 +406,7 @@ await test('dashboard: family add/edit/remove, profile save, password change', a
   assert.match(await p.textContent('#profile-form .form-error'), /valid email/);
   await p.fill('#p-email', 'amit@example.com'); await p.fill('#p-name', 'Amit K Kumar');
   await p.click('#profile-form [type=submit]');
-  await p.waitForFunction(() => document.querySelector('.account-head h1')?.textContent.includes('Amit') && JSON.parse(localStorage.getItem('td_demo_v1')).users.some((u) => u.name === 'Amit K Kumar'));
+  await p.waitForFunction(() => document.querySelector('.account-head h1')?.textContent.includes('Amit') && JSON.parse(localStorage.getItem('td_demo_v2')).users.some((u) => u.name === 'Amit K Kumar'));
   await shot(p, 'm-profile');
 
   await p.fill('#pw-cur', 'wrong-one'); await p.fill('#pw-new', 'newpass1'); await p.click('#pass-form [type=submit]');
@@ -423,7 +429,7 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   await p.goto(BASE + '#/'); await p.waitForSelector('.hero');
   // the slot limit is off by default (0 = no limit); switch it on for this test
-  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.settings.slot_capacity = 4; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v2')); d.settings.slot_capacity = 4; localStorage.setItem('td_demo_v2', JSON.stringify(d)); });
   await p.reload(); await p.waitForSelector('.hero');
   await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
   await p.waitForSelector('.user-chip');
@@ -431,7 +437,7 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   await p.goto(BASE + '#/checkout'); await p.waitForSelector('#checkout');
   await p.click('label.option-card:has(input[value="new"])');
   await p.fill('#c-pname', 'Retry Person'); await p.fill('#c-age', '40'); await p.selectOption('#c-gender', 'M');
-  await p.fill('#c-addr', '9 Retry Lane, Kolkata 700001');
+  await p.fill('#c-addr', '9 Retry Lane, Falakata');
   await p.click('.date-chip:nth-child(4)'); await p.waitForSelector('.slot-chip:not(.disabled)');
   const date = await p.$eval('.date-chip input:checked', (e) => e.value);
   const slot = await p.$eval('.slot-chip:not(.disabled) input', (e) => e.value);
@@ -450,7 +456,7 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   await p.click('.slot-chip:not(.disabled) >> nth=0');
   await p.click('#checkout [type=submit]');
   await hashIs(p, /#\/booked\//);
-  const count = await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v1')).family.filter((f) => f.name === 'Retry Person').length);
+  const count = await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v2')).family.filter((f) => f.name === 'Retry Person').length);
   assert.equal(count, 1, 'family member saved once');
   await ctx.close();
 });

@@ -1,15 +1,16 @@
 // App shell: router, header, footer, floating buttons.
 import { api } from './api/index.js';
-import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, inCart } from './store.js';
+import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
 import { html, render, $, money, toast, waLink, esc, closeAllModals } from './ui.js';
 import { icon } from './icons.js';
+import { labsOf } from './labs.js';
 import { refreshCartButtons } from './components.js';
 import { cartTotals, homeIsFree } from './pricing.js';
 import { go, setTitle } from './nav.js';
 
 // ---------------------------------------------------------------------
 // Routes: path pattern → page module. Pages export default (root, ctx).
-// guard: 'auth' = must be logged in, 'admin' = admin only
+// guard: 'auth' = must be logged in, 'admin' = admin only, 'collector' = sample collectors (and admins)
 // ---------------------------------------------------------------------
 const ROUTES = [
   { path: '/', page: () => import('./pages/home.js') },
@@ -26,6 +27,7 @@ const ROUTES = [
   { path: '/account/*', page: () => import('./pages/account.js'), guard: 'auth' },
   { path: '/admin/*', page: () => import('./pages/admin/index.js'), guard: 'admin' },
   { path: '/invoice/:id', page: () => import('./pages/invoice.js'), guard: 'auth' },
+  { path: '/collector', page: () => import('./pages/collector.js'), guard: 'collector' },
 ];
 
 const NAV = [
@@ -75,6 +77,7 @@ async function router() {
   const done = () => { document.body.dataset.nav = `${Date.now()}-${token}`; }; // lets automated tests know the page finished rendering
   if (!m) { render(root, notFound()); setTitle('Page not found'); done(); return; }
   if (m.route.guard && !store.profile) { go(`#/login?next=${encodeURIComponent('#' + path)}`); return; }
+  if (m.route.guard === 'collector' && !isAdmin() && !isCollector()) { render(root, html`<div class="container empty"><h2>For sample collectors</h2><p>This page shows the home visits assigned to our collectors.</p><a class="btn btn-primary" href="#/account">My bookings</a></div>`); done(); return; }
   if (m.route.guard === 'admin' && !isAdmin()) { render(root, html`<div class="container empty"><h2>Admins only</h2><p>This area is for lab staff.</p><a class="btn btn-primary" href="#/">Go home</a></div>`); done(); return; }
 
   render(root, html`<div class="page-loading"><div class="spinner"></div></div>`);
@@ -110,6 +113,7 @@ function renderHeader() {
         <button class="user-chip" data-toggle-user aria-expanded="false" aria-label="Account menu"><span class="avatar">${initials(p.name)}</span><span class="user-first">${p.name.split(' ')[0] || 'Account'}</span></button>
         <div class="user-dropdown">
           ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a>` : ''}
+          ${isCollector() ? html`<a href="#/collector">${icon('pin')} My route</a>` : ''}
           <a href="#/account">${icon('calendar')} My bookings</a>
           <a href="#/account/family">${icon('users')} Family members</a>
           <a href="#/account/profile">${icon('user')} Profile</a>
@@ -137,6 +141,7 @@ function renderHeader() {
         <hr>
         ${p ? html`
           ${isAdmin() ? html`<a href="#/admin">Admin panel</a>` : ''}
+          ${isCollector() ? html`<a href="#/collector">My route</a>` : ''}
           <a href="#/account">My bookings</a>
           <a href="#/account/family">Family members</a>
           <a href="#/account/profile">Profile</a>
@@ -162,8 +167,7 @@ function renderFooter() {
     <div class="container footer-grid">
       <div>
         <div class="brand"><img src="assets/logo.svg" alt="" width="36" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>${s.accreditation || 'Pathology & Blood Tests'}</small></span></div>
-        <p>${s.address}</p>
-        <p>${s.timings}</p>
+        ${labsOf(s).map((l) => html`<p><b>${l.name}</b> · ${l.address}<br><span class="small">${l.timings}</span></p>`)}
       </div>
       <div><h2 class="footer-title">Quick links</h2><ul>
         ${NAV.map(([h, t]) => html`<li><a href="${h}">${t}</a></li>`)}

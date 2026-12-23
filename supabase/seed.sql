@@ -452,9 +452,22 @@ insert into public.settings (id, data) values
   "phone": "9800000000",
   "whatsapp": "9800000000",
   "email": "info@talukderdiagnostics.in",
-  "address": "12 Station Road, Near City Hospital, Kolkata, West Bengal 700001",
-  "map_query": "Station Road, Kolkata",
-  "timings": "Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM",
+  "labs": [
+    {
+      "id": "falakata",
+      "name": "Falakata",
+      "address": "Falakata, Alipurduar, West Bengal",
+      "map_query": "Falakata, West Bengal",
+      "timings": "Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM"
+    },
+    {
+      "id": "jateswar",
+      "name": "Jateswar",
+      "address": "Jateswar, Alipurduar, West Bengal",
+      "map_query": "Jateswar, West Bengal",
+      "timings": "Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM"
+    }
+  ],
   "home_collection_fee": 100,
   "free_home_collection_above": 0,
   "slots": [

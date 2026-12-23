@@ -1,5 +1,6 @@
 import { html, render, waLink } from '../ui.js';
 import { icon } from '../icons.js';
+import { labsOf } from '../labs.js';
 import { store } from '../store.js';
 import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories } from '../components.js';
 import { go, setTitle } from '../nav.js';
@@ -109,7 +110,7 @@ export default function home(root) {
 
   <section class="section" style="padding-top:0" id="contact">
     <div class="container">
-      <div class="section-head"><div><h2>Visit our lab</h2><p>Walk-ins welcome · ${s.timings}</p></div></div>
+      <div class="section-head"><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
       ${contactBlock(s)}
     </div>
   </section>`);

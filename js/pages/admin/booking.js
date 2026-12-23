@@ -6,6 +6,8 @@ import { setTitle, go } from '../../nav.js';
 import { GENDER } from '../../people.js';
 import { shell, NEXT, waTemplates, priceChanges, whenText } from './shared.js';
 import { invoiceDialog, markPaidDialog } from './invoice-form.js';
+import { store } from '../../store.js';
+import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
 
@@ -15,7 +17,13 @@ export default async function bookingAdmin(root, { id }) {
     render(root, shell('bookings', 'Booking not found', html`<div class="empty card card-pad"><a class="btn btn-primary" href="#/admin/bookings">Back to bookings</a></div>`));
     return;
   }
-  const invoices = await api.listInvoices().catch(() => []);
+  const [invoices, collectors] = await Promise.all([api.listInvoices().catch(() => []), api.listCollectors().catch(() => [])]);
+  const s = store.settings;
+  const labs = labsOf(s);
+  const collector = collectors.find((c) => c.id === b.collector_id);
+  // this lab's collectors first
+  const sortedCollectors = [...collectors].sort((x, y) => (y.lab_id === b.lab_id) - (x.lab_id === b.lab_id) || x.name.localeCompare(y.name));
+  const openStop = ['pending', 'confirmed'].includes(b.status);
   const inv = invoices.find((i) => i.booking_id === b.id);
   setTitle(`${b.booking_no} · Admin`);
   const home = b.collection_type === 'home';
@@ -50,12 +58,28 @@ export default async function bookingAdmin(root, { id }) {
             <div><dt>Patient</dt><dd><b>${b.patient_name}</b>${b.patient_age != null ? ` · ${b.patient_age} yrs` : ''}${GENDER[b.patient_gender] ? ` · ${GENDER[b.patient_gender]}` : ''}</dd></div>
             <div><dt>Phone</dt><dd><a href="tel:+91${b.phone}">+91 ${b.phone}</a></dd></div>
             <div><dt>${home ? 'Home collection' : 'Lab visit'}</dt><dd>${whenText(b)}</dd></div>
-            ${home ? html`<div><dt>Address</dt><dd>${b.address} <a class="small" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}" target="_blank" rel="noopener">Open in Maps</a></dd></div>` : ''}
+            ${home ? html`<div><dt>Address</dt><dd>${b.address}${b.lat != null ? html` <span class="mini-tag">${icon('pin')} Location shared</span>` : ''} <a class="small" href="${mapsSearch(placeOf(b))}" target="_blank" rel="noopener">Open in Maps</a></dd></div>` : ''}
+            ${labs.length > 1 || b.lab_id ? html`<div><dt>Lab</dt><dd><label class="sr-only" for="bk-lab">Lab</label><select id="bk-lab" class="input" data-lab-select>
+              ${!labById(s, b.lab_id) ? html`<option value="" selected>Not set</option>` : ''}
+              ${labs.map((l) => html`<option value="${l.id}" ${l.id === b.lab_id ? 'selected' : ''}>${l.name}</option>`)}</select></dd></div>` : ''}
+            ${b.collected_at ? html`<div><dt>Collected</dt><dd>${fmtDateTime(b.collected_at)}${collector ? ` by ${collector.name}` : ''}${b.amount_collected != null ? html` · <b>${money(b.amount_collected)}</b>` : ''}${b.collected_mode ? ` (${b.collected_mode})` : ''}</dd></div>` : ''}
             ${b.referred_by ? html`<div><dt>Referred by</dt><dd>${b.referred_by}</dd></div>` : ''}
             ${b.notes ? html`<div><dt>Customer notes</dt><dd>${b.notes}</dd></div>` : ''}
             ${b.prescription_path ? html`<div><dt>Prescription</dt><dd><button class="link-btn" data-rx>View prescription</button></dd></div>` : ''}
           </dl>
         </section>
+
+        ${home && (openStop || collector) ? html`<section class="card card-pad" id="collector-box">
+          <h2 class="side-title">Sample collector</h2>
+          ${collectors.length ? html`<div class="row" style="gap:10px;align-items:flex-end">
+            <div class="field" style="margin:0;flex:1;min-width:200px"><label for="bk-collector">Assigned to</label>
+              <select id="bk-collector" class="input" ${openStop ? '' : 'disabled'}>
+                <option value="">Not assigned</option>
+                ${sortedCollectors.map((c) => html`<option value="${c.id}" ${c.id === b.collector_id ? 'selected' : ''}>${c.name}${labById(s, c.lab_id) ? ` · ${labById(s, c.lab_id).name}` : ''}</option>`)}</select></div>
+            <a class="btn btn-ghost btn-sm" href="#/admin/routes?date=${b.slot_date}&lab=${b.lab_id || ''}">${icon('pin')} Day’s route</a></div>
+            <p class="small muted" style="margin:8px 0 0">${openStop ? 'They’ll see this visit in their route on their phone.' : 'This visit is done.'}</p>`
+          : html`<p class="small muted" style="margin:0">No collectors yet. Open <a href="#/admin/customers">Customers</a> and choose “Make collector” for a staff member’s account.</p>`}
+        </section>` : ''}
 
         <section class="card card-pad">
           <h2 class="side-title">Report</h2>
@@ -131,6 +155,21 @@ export default async function bookingAdmin(root, { id }) {
     }
     if (e.target.closest('[data-inv-paid]')) {
       markPaidDialog(inv).then((saved) => { if (saved) go(`#/admin/booking/${b.id}`); });
+    }
+  });
+
+  root.addEventListener('change', async (e) => {
+    if (e.target.id === 'bk-collector') {
+      const sel = e.target; sel.disabled = true;
+      // a new assignment goes to the end of that collector's day; reorder on the Routes page
+      try { b = await api.updateBooking(b.id, { collector_id: sel.value || null, route_order: null }); toast(sel.value ? `Assigned to ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Collector removed'); }
+      catch (ex) { toast(ex.message, 'error'); sel.value = b.collector_id || ''; }
+      sel.disabled = false;
+    }
+    if (e.target.id === 'bk-lab') {
+      const sel = e.target;
+      try { b = await api.updateBooking(b.id, { lab_id: sel.value }); toast(`Lab: ${sel.selectedOptions[0].textContent}`); }
+      catch (ex) { toast(ex.message, 'error'); sel.value = b.lab_id || ''; }
     }
   });
 

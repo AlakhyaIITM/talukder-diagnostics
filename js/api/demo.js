@@ -1,10 +1,11 @@
 // DEMO backend — everything stored in this browser's localStorage.
 // Same interface as supabase.js so pages don't care which one runs.
-import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_PEOPLE, DEMO_DOCTORS } from '../seed.js';
+import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_DOCTORS } from '../seed.js';
+import { labsOf } from '../labs.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
-const KEY = 'td_demo_v1';
+const KEY = 'td_demo_v2'; // v2: two labs and collectors
 let db = null;
 const listeners = new Set();
 
@@ -42,7 +43,8 @@ function buildSeed() {
     d.users.push(u); return u;
   };
   mkUser(DEMO_ADMIN.name, DEMO_ADMIN.phone, DEMO_ADMIN.password, 'admin', 'M', 40, '');
-  const amit = mkUser(DEMO_CUSTOMER.name, DEMO_CUSTOMER.phone, DEMO_CUSTOMER.password, 'customer', 'M', 34, '21 Rashbehari Avenue, Kolkata 700029');
+  const collectors = DEMO_COLLECTORS.map((c) => Object.assign(mkUser(c.name, c.phone, c.password, 'collector', 'M', 30, ''), { lab_id: c.lab_id }));
+  const amit = mkUser(DEMO_CUSTOMER.name, DEMO_CUSTOMER.phone, DEMO_CUSTOMER.password, 'customer', 'M', 34, 'Ward 7, near Falakata Bus Stand, Falakata');
   d.family.push({ id: uid(), user_id: amit.id, name: 'Sunita Kumar', relation: 'Mother', gender: 'F', age: 61, created_at: nowISO() });
   d.family.push({ id: uid(), user_id: amit.id, name: 'Rakesh Kumar', relation: 'Father', gender: 'M', age: 66, created_at: nowISO() });
   const customers = [amit, ...DEMO_PEOPLE.map(([n, p, g, a, addr]) => mkUser(n, p, 'demo123', 'customer', g, a, addr))];
@@ -61,7 +63,7 @@ function buildSeed() {
     if (cust === amit && r() < 0.4) { const f = pick(amitFam); patient = { name: f.name, gender: f.gender, age: f.age, fam: f.id }; }
     const count = 1 + Math.floor(r() * 3);
     const chosen = [...new Set(Array.from({ length: count }, () => pick(r() < 0.35 ? items.filter((i) => i.type === 'package') : popular)))];
-    const home = r() < 0.65;
+    const home = n < 4 || r() < 0.65; // today always has home visits to route
     const walkin = !home && r() < 0.4;
     const t = cartTotals(chosen, d.offers, null, d.settings, home ? 'home' : 'lab');
     let status;
@@ -73,6 +75,8 @@ function buildSeed() {
       id: uid(), booking_no: 'TD' + (++d.seq.booking), user_id: walkin ? null : cust.id, source: walkin ? 'walkin' : 'online',
       patient_name: patient.name, patient_age: patient.age, patient_gender: patient.gender, family_member_id: patient.fam,
       phone: cust.phone, collection_type: home ? 'home' : 'lab', address: home ? cust.address : '',
+      lab_id: /Jateswar/i.test(cust.address) ? 'jateswar' : 'falakata',
+      collector_id: null, route_order: null, lat: null, lng: null, collected_at: null, amount_collected: null, collected_mode: '',
       slot_date: date, slot_time: pick(slots), items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
       coupon_code: null, coupon_discount: 0, home_charge: t.homeCharge, total: t.total, status,
       referred_by: pick(DEMO_DOCTORS), notes: r() < 0.2 ? 'Please call before coming' : '', admin_notes: '',
@@ -85,6 +89,16 @@ function buildSeed() {
       d.invoices.push(makeInvoice(d, b, extra, { payment_status: 'paid', payment_mode: pick(['Cash', 'UPI', 'UPI', 'Card']), created_at: b.report_uploaded_at }));
     }
     d.bookings.push(b);
+  }
+  // home visits from today on go to their lab's collector, in slot order; today's collected ones show what was paid
+  for (const c of collectors) {
+    const mine = d.bookings.filter((b) => b.collection_type === 'home' && b.lab_id === c.lab_id && b.slot_date >= today && b.status !== 'cancelled')
+      .sort((a, b) => (a.slot_date + a.slot_time).localeCompare(b.slot_date + b.slot_time));
+    const perDay = {};
+    for (const b of mine) {
+      b.collector_id = c.id; b.route_order = (perDay[b.slot_date] = (perDay[b.slot_date] || 0) + 1);
+      if (b.status === 'sample_collected') Object.assign(b, { collected_at: new Date(b.slot_date + 'T07:40:00').toISOString(), amount_collected: b.total, collected_mode: 'Cash' });
+    }
   }
   d.bookings.sort((a, b) => a.created_at.localeCompare(b.created_at));
   // renumber in creation order
@@ -118,6 +132,7 @@ function makeInvoice(d, b, extra, more = {}) {
 function me() { const d = load(); return d.users.find((u) => u.id === d.session) || null; }
 function requireUser() { const u = me(); if (!u) throw new Error('Please log in first'); return u; }
 function requireAdmin() { const u = requireUser(); if (u.role !== 'admin') throw new Error('Admin access only'); return u; }
+function requireCollector() { const u = requireUser(); if (u.role !== 'collector' && u.role !== 'admin') throw new Error('Collectors only'); return u; }
 const profileOf = (u) => { if (!u) return null; const { password, ...p } = u; return clone(p); };
 const emit = () => { const p = profileOf(me()); listeners.forEach((cb) => cb(p)); };
 
@@ -129,7 +144,7 @@ function demoReportPdf(b) {
   const pe = (s) => String(s).replace(/[^\x20-\x7E]/g, '-').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
   const s = load().settings;
   const lines = [
-    `${s.lab_name}`.toUpperCase(), s.address, '', 'LABORATORY REPORT  (SAMPLE / DEMO DATA)', '',
+    `${s.lab_name}`.toUpperCase(), labsOf(s).map((l) => l.address).join('  |  '), '', 'LABORATORY REPORT  (SAMPLE / DEMO DATA)', '',
     `Patient: ${b.patient_name}   Age/Sex: ${b.patient_age || '-'} / ${b.patient_gender || '-'}`,
     `Booking: ${b.booking_no}   Sample date: ${b.slot_date}   Ref. by: ${b.referred_by || 'Self'}`, '',
     '-------------------------------------------------------------------------',
@@ -179,7 +194,7 @@ export const demoApi = {
   async signOut() { load().session = null; save(); emit(); },
   async changePassword(newPassword) { const u = requireUser(); u.password = newPassword; save(); },
   async updateProfile(patch) {
-    const u = requireUser(); const { role, id, phone, ...safe } = patch;
+    const u = requireUser(); const { role, id, phone, lab_id, ...safe } = patch;
     Object.assign(u, safe); save(); emit(); return profileOf(u);
   },
 
@@ -249,13 +264,20 @@ export const demoApi = {
       id: uid(), booking_no: 'TD' + (++d.seq.booking), status: 'pending', admin_notes: '', report_path: null,
       report_uploaded_at: null, invoice_id: null, created_at: nowISO(), updated_at: nowISO(),
       coupon_code: null, coupon_discount: 0, prescription_path: null, notes: '', referred_by: '',
+      lab_id: '', collector_id: null, route_order: null, lat: null, lng: null, collected_at: null, amount_collected: null, collected_mode: '',
       ...payload,
       user_id: isAdmin ? (payload.user_id || null) : u.id,
       source: isAdmin ? (payload.source || 'walkin') : 'online',
     };
     if (!isAdmin) {
       // same rules the live database enforces (see price_booking() in the migration)
-      Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '' });
+      Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '', collector_id: null, route_order: null, collected_at: null, amount_collected: null, collected_mode: '' });
+      const labs = Array.isArray(d.settings.labs) ? d.settings.labs : [];
+      if (labs.length) {
+        if (!b.lab_id) b.lab_id = labs[0].id;
+        else if (!labs.some((l) => l.id === b.lab_id)) throw new Error('Please choose one of our labs');
+      } else b.lab_id = '';
+      if ((b.lat == null) !== (b.lng == null) || (b.lat != null && (Math.abs(b.lat) > 90 || Math.abs(b.lng) > 180))) throw new Error('That location doesn’t look right. Please try again or type the address.');
       const today = todayISO(); const s = d.settings;
       const days = Number(s.booking_days_ahead) || 30;
       if (!b.items?.length) throw new Error('Please add at least one test');
@@ -289,7 +311,7 @@ export const demoApi = {
   async listBookings() { requireAdmin(); return clone(load().bookings).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
   async getBooking(id) {
     const u = requireUser(); const b = load().bookings.find((x) => x.id === id);
-    if (!b || (u.role !== 'admin' && b.user_id !== u.id)) throw new Error('Booking not found');
+    if (!b || (u.role !== 'admin' && b.user_id !== u.id && !(u.role === 'collector' && b.collector_id === u.id))) throw new Error('Booking not found');
     return clone(b);
   },
   async updateBooking(id, patch) {
@@ -364,7 +386,41 @@ export const demoApi = {
   async listMyInvoices() { const u = requireUser(); return clone(load().invoices.filter((i) => i.user_id === u.id)); },
 
   // ---------- customers ----------
-  async listCustomers() { requireAdmin(); return load().users.filter((u) => u.role === 'customer').map(profileOf); },
+  async listCustomers() { requireAdmin(); return load().users.filter((u) => u.role === 'customer' || u.role === 'collector').map(profileOf); },
+  async listCollectors() { requireAdmin(); return load().users.filter((u) => u.role === 'collector').map(profileOf).sort((a, b) => a.name.localeCompare(b.name)); },
+  async setRole(userId, role, labId = '') {
+    requireAdmin(); const d = load();
+    if (!['customer', 'collector'].includes(role)) throw new Error('Role must be customer or collector');
+    const u = d.users.find((x) => x.id === userId && x.role !== 'admin');
+    if (!u) throw new Error('Account not found (admin accounts can’t be changed here)');
+    u.role = role; u.lab_id = role === 'collector' ? labId || '' : '';
+    if (role === 'customer') d.bookings.filter((b) => b.collector_id === userId && ['pending', 'confirmed'].includes(b.status)).forEach((b) => { b.collector_id = null; b.route_order = null; });
+    save();
+  },
+
+  // ---------- collector routes ----------
+  async setRoute(ids, collectorId) {
+    requireAdmin(); const d = load();
+    if (collectorId && !d.users.some((u) => u.id === collectorId && u.role === 'collector')) throw new Error('That account is not a collector');
+    ids.forEach((id, i) => {
+      const b = d.bookings.find((x) => x.id === id); if (!b) return;
+      b.collector_id = collectorId || null; b.route_order = collectorId ? i + 1 : null; b.updated_at = nowISO();
+    });
+    save();
+  },
+  async listMyStops(from, to = from) {
+    const u = requireUser();
+    return clone(load().bookings.filter((b) => b.collector_id === u.id && b.slot_date >= from && b.slot_date <= to))
+      .sort((a, b) => a.slot_date.localeCompare(b.slot_date) || (a.route_order ?? 1e9) - (b.route_order ?? 1e9) || (a.slot_time || '').localeCompare(b.slot_time || ''));
+  },
+  async markCollected(bookingId, { amount = null, mode = '' } = {}) {
+    const u = requireCollector(); const d = load();
+    if (amount != null && amount !== '' && Number(amount) < 0) throw new Error('Amount can’t be negative');
+    const b = d.bookings.find((x) => x.id === bookingId && (x.collector_id === u.id || u.role === 'admin') && ['pending', 'confirmed'].includes(x.status));
+    if (!b) throw new Error('This visit can’t be marked collected (not assigned to you, or already done)');
+    Object.assign(b, { status: 'sample_collected', collected_at: nowISO(), amount_collected: amount === '' || amount == null ? null : Number(amount), collected_mode: mode || '', updated_at: nowISO() });
+    save();
+  },
   async adminResetPassword(userId, newPassword) {
     requireAdmin(); const u = load().users.find((x) => x.id === userId);
     if (!u) throw new Error('Customer not found'); u.password = newPassword; save();

@@ -1,7 +1,7 @@
 // Login and register (phone + password). Used for #/login and #/register.
 import { html, render, $, toast, busy, formData, validPhone, normalizePhone, waLink } from '../ui.js';
 import { api } from '../api/index.js';
-import { store, notify, isAdmin } from '../store.js';
+import { store, notify, isAdmin, isCollector } from '../store.js';
 import { go, setTitle } from '../nav.js';
 
 /** Only allow in-app redirects (#/...), never other sites. */
@@ -16,7 +16,7 @@ export default function authPage(root, { path, query }) {
   setTitle(isLogin ? 'Log in' : 'Create account');
   const s = store.settings;
 
-  if (store.profile) { go(next || (isAdmin() ? '#/admin' : '#/account')); return; }
+  if (store.profile) { go(next || (isAdmin() ? '#/admin' : isCollector() ? '#/collector' : '#/account')); return; }
 
   const keep = next ? `?next=${encodeURIComponent(next)}` : '';
   render(root, html`
@@ -77,7 +77,7 @@ export default function authPage(root, { path, query }) {
         : await api.signUp({ name: d.name, phone, password: d.password });
       notify();
       toast(isLogin ? `Welcome back, ${store.profile.name.split(' ')[0]}` : 'Account created');
-      go(next || (isAdmin() ? '#/admin' : store.cart.length ? '#/checkout' : '#/account'));
+      go(next || (isAdmin() ? '#/admin' : isCollector() ? '#/collector' : store.cart.length ? '#/checkout' : '#/account'));
     } catch (ex) {
       busy(btn, false);
       showError(ex.message);

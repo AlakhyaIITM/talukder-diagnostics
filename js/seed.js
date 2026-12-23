@@ -20,9 +20,12 @@ export const SETTINGS = {
   phone: '9800000000',
   whatsapp: '9800000000',
   email: 'info@talukderdiagnostics.in',
-  address: '12 Station Road, Near City Hospital, Kolkata, West Bengal 700001',
-  map_query: 'Station Road, Kolkata',
-  timings: 'Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM',
+  // The two labs. Exact street addresses can be filled in from Admin → Settings;
+  // map_query is what Google Maps searches for (no API key needed).
+  labs: [
+    { id: 'falakata', name: 'Falakata', address: 'Falakata, Alipurduar, West Bengal', map_query: 'Falakata, West Bengal', timings: 'Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM' },
+    { id: 'jateswar', name: 'Jateswar', address: 'Jateswar, Alipurduar, West Bengal', map_query: 'Jateswar, West Bengal', timings: 'Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM' },
+  ],
   home_collection_fee: 100,          // normal fee, shown struck out: ~~₹100~~ FREE
   free_home_collection_above: 0,     // 0 = always free · 999 = free from ₹999 · '' = always charged
   slots: ['06:30 – 07:30 AM', '07:30 – 08:30 AM', '08:30 – 09:30 AM', '09:30 – 10:30 AM', '10:30 – 11:30 AM', '11:30 AM – 12:30 PM', '04:00 – 05:00 PM', '05:00 – 06:00 PM'],
@@ -46,18 +49,24 @@ export const SETTINGS = {
 // ------------------------------------------------------------------
 export const DEMO_ADMIN = { phone: '9999999999', password: 'admin123', name: 'Lab Admin' };
 export const DEMO_CUSTOMER = { phone: '9876543210', password: 'demo123', name: 'Amit Kumar' };
+// Phlebotomists who collect home samples, one per lab
+export const DEMO_COLLECTORS = [
+  { phone: '9000000009', password: 'collect123', name: 'Ratan Barman', lab_id: 'falakata' },
+  { phone: '9000000008', password: 'collect123', name: 'Bijoy Roy', lab_id: 'jateswar' },
+];
 
+// [name, phone, gender, age, address]; addresses are made up, around the two labs
 export const DEMO_PEOPLE = [
-  ['Ananya Das', '9830011122', 'F', 29, 'Flat 3B, Lake Gardens, Kolkata 700045'],
-  ['Rohit Sharma', '9831022233', 'M', 41, '45 Park Street, Kolkata 700016'],
-  ['Priya Banerjee', '9832033344', 'F', 35, '22/1 Jodhpur Park, Kolkata 700068'],
-  ['Sourav Ghosh', '9833044455', 'M', 52, '7 Hazra Road, Kolkata 700026'],
-  ['Meera Iyer', '9834055566', 'F', 63, 'Salt Lake Sector 2, BD-114, Kolkata 700091'],
-  ['Arjun Roy', '9835066677', 'M', 24, '12 Gariahat Road, Kolkata 700019'],
-  ['Fatima Khatun', '9836077788', 'F', 38, '3 Park Circus, Kolkata 700017'],
-  ['Debashis Mondal', '9837088899', 'M', 67, '89 Dum Dum Road, Kolkata 700030'],
-  ['Neha Gupta', '9838099900', 'F', 31, '15 Camac Street, Kolkata 700017'],
-  ['Kunal Sen', '9839000011', 'M', 45, '5 Behala Chowrasta, Kolkata 700034'],
+  ['Ananya Das', '9830011122', 'F', 29, 'Ward 3, near Falakata Bus Stand, Falakata'],
+  ['Rohit Sharma', '9831022233', 'M', 41, 'Hospital Road, Falakata'],
+  ['Priya Barman', '9832033344', 'F', 35, 'College Para, Falakata'],
+  ['Sourav Ghosh', '9833044455', 'M', 52, 'Station Road, Falakata'],
+  ['Meera Roy', '9834055566', 'F', 63, 'Subhash Pally, Falakata'],
+  ['Arjun Sarkar', '9835066677', 'M', 24, 'Jateswar Bazar, Jateswar'],
+  ['Fatima Khatun', '9836077788', 'F', 38, 'School Para, Jateswar'],
+  ['Debashis Mondal', '9837088899', 'M', 67, 'Near Jateswar Rail Gate, Jateswar'],
+  ['Neha Gupta', '9838099900', 'F', 31, 'Main Road, Jateswar'],
+  ['Kunal Sen', '9839000011', 'M', 45, 'Netaji Para, Falakata'],
 ];
 
 export const DEMO_DOCTORS = ['Dr. S. Mukherjee', 'Dr. R. Basu', 'Dr. P. Sarkar', 'Self', 'Self', 'Self'];

@@ -43,7 +43,7 @@ try {
   await p.goto(B + '#/cart'); await p.fill('#coupon-form input', 'SENIOR15'); await p.click('#coupon-form button');
   await p.waitForSelector('.coupon-applied'); step('hidden coupon via RPC');
   await p.click('#to-checkout'); await hash('checkout$'); await p.waitForSelector('#checkout');
-  await p.fill('#c-age', '64'); await p.selectOption('#c-gender', 'M'); await p.fill('#c-addr', '22 Park Street, Kolkata 700016');
+  await p.fill('#c-age', '64'); await p.selectOption('#c-gender', 'M'); await p.fill('#c-addr', '22 Station Road, Falakata');
   await p.setInputFiles('#c-rx', { name: 'rx.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
   await p.click('.date-chip:nth-child(3)'); await p.waitForSelector('.slot-chip:not(.disabled)'); await p.click('.slot-chip:not(.disabled) >> nth=0');
   await p.click('#checkout [type=submit]');
@@ -146,10 +146,53 @@ try {
   if (own.error || own.data.length !== 1 || own.data[0].id !== invRow.data.id) throw new Error('customer should see exactly their one invoice: ' + JSON.stringify(own.data || own.error));
   step('admin password reset (RPC) → customer logs in with it and sees only their invoice');
 
+  // collector: admin makes a staff account a collector, routes a home visit to them, they mark it collected on their phone
+  const colPhone = '6' + String(Date.now()).slice(-9);
+  const cs = await anonSb.auth.signUp({ email: `91${colPhone}@phone.talukderdiagnostics.in`, password: 'collect1', options: { data: { name: 'Smoke Collector', phone: colPhone } } });
+  if (cs.error) throw cs.error;
+  await p.keyboard.press('Escape'); // close the password dialog
+  await p.goto(B + '#/admin'); await p.waitForSelector('.admin-stats');
+  await p.goto(B + '#/admin/customers'); await p.waitForSelector('#cu-q');
+  await p.fill('#cu-q', colPhone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 1, null, { polling: 100, timeout: 15000 });
+  await p.click('[data-role]'); await p.selectOption('#rl-lab', 'falakata'); await p.click('.modal [data-promote]');
+  await text('Collector · Falakata');
+  const colRow = await service.from('profiles').select('role, lab_id').eq('id', cs.data.user.id).single();
+  if (colRow.data?.role !== 'collector' || colRow.data?.lab_id !== 'falakata') throw new Error('collector role not saved: ' + JSON.stringify(colRow.data || colRow.error));
+  await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
+  await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
+  await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');
+  await p.click('label.option-card:has(input[name="collection"][value="home"])');
+  await p.fill('#wk-addr', '5 Hospital Para, Falakata'); await p.selectOption('#wk-lab', 'falakata');
+  await p.click('#walkin [type=submit]'); await hash('admin/booking/');
+  const homeId = decodeURIComponent((await p.evaluate(() => location.hash)).split('/').pop());
+  const hb = await service.from('bookings').select('slot_date, lab_id').eq('id', homeId).single();
+  await p.goto(B + `#/admin/routes?date=${hb.data.slot_date}&lab=falakata`);
+  await p.waitForSelector(`[data-stop="${homeId}"] [data-assign]`);
+  await p.selectOption(`[data-stop="${homeId}"] [data-assign]`, cs.data.user.id);
+  await p.waitForSelector(`[data-collector="${cs.data.user.id}"] [data-stop="${homeId}"]`);
+  step('make collector (RPC), home walk-in at Falakata, assigned on the Routes page (RPC)');
+
+  const cctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const cp = await cctx.newPage();
+  cp.on('pageerror', (e) => errs.push('collector: ' + e.message));
+  await cp.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body:
+    `export const CONFIG = { SUPABASE_URL: '${env.API_URL}', SUPABASE_ANON_KEY: '${env.ANON_KEY}', PHONE_LOGIN_DOMAIN: 'phone.talukderdiagnostics.in', COUNTRY_CODE: '91', CURRENCY: 'INR' }; export const DEMO_MODE = false;` }));
+  await cp.goto(B + '#/login'); await cp.waitForSelector('#f-phone');
+  await cp.fill('#f-phone', colPhone); await cp.fill('#f-pass', 'collect1'); await cp.click('#auth-form [type=submit]');
+  await cp.waitForFunction(() => /#\/collector$/.test(location.hash), null, { polling: 100, timeout: 15000 });
+  if (hb.data.slot_date !== (await cp.evaluate(() => new Date(Date.now() + 19800000).toISOString().slice(0, 10)))) await cp.click('[data-day]:nth-child(2)');
+  await cp.waitForSelector(`[data-collect="${homeId}"]`, { timeout: 15000 });
+  await cp.click(`[data-collect="${homeId}"]`); await cp.fill('#cl-amount', '300'); await cp.click('#collect-form [type=submit]');
+  await cp.waitForSelector(`[data-visit="${homeId}"].visit-done`, { timeout: 15000 });
+  const done = await service.from('bookings').select('status, amount_collected, collected_mode, collected_at').eq('id', homeId).single();
+  if (done.data?.status !== 'sample_collected' || Number(done.data.amount_collected) !== 300 || done.data.collected_mode !== 'Cash' || !done.data.collected_at) throw new Error('collection not saved: ' + JSON.stringify(done.data || done.error));
+  await cctx.close();
+  step('collector logs in → My route → marks the visit collected, ₹300 cash (RPC)');
+
   if (errs.length) throw new Error('browser errors: ' + errs.join(' | '));
   console.log(`\n${n} passed`);
 } catch (e) {
-  console.error('  ✗', e.message.split('\n')[0]);
+  console.error('  ✗', e.message.split('\n').slice(0, process.env.SMOKE_DEBUG ? 12 : 1).join('\n'));
   process.exitCode = 1;
 } finally {
   await browser.close(); srv.close();

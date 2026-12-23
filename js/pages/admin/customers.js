@@ -1,10 +1,11 @@
-// Admin: customers — search, booking counts, call/WhatsApp, password reset.
+// Admin: customers — search, booking counts, call/WhatsApp, password reset, collector role.
 import { html, render, $, money, toast, busy, modal, fmtDate, waLink, debounce, normalizePhone } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store } from '../../store.js';
 import { setTitle } from '../../nav.js';
 import { shell } from './shared.js';
+import { labsOf, labById } from '../../labs.js';
 
 /** Easy-to-read temporary password: no look-alike characters (0/O, 1/l). */
 export function tempPassword(len = 8) {
@@ -36,11 +37,12 @@ export default async function customersPage(root) {
     const digits = normalizePhone(q);
     const list = customers.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()) || (digits.length >= 3 && c.phone.includes(digits)))
       .sort((a, b) => (stats.get(b.id)?.last || '').localeCompare(stats.get(a.id)?.last || ''));
-    $('#cu-count', root).textContent = `${list.length} customer${list.length === 1 ? '' : 's'}`;
+    const nCol = list.filter((c) => c.role === 'collector').length;
+    $('#cu-count', root).textContent = `${list.length} account${list.length === 1 ? '' : 's'}${nCol ? ` · ${nCol} collector${nCol === 1 ? '' : 's'}` : ''}`;
     render($('#cu-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">
       <thead><tr><th>Customer</th><th>Phone</th><th class="num">Bookings</th><th class="num">Completed value</th><th>Last visit</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${list.map((c) => { const s = stats.get(c.id) || { n: 0, spent: 0, last: '' }; return html`<tr>
-        <td data-label="Customer"><b>${c.name}</b>${c.address ? html`<span class="sub">${c.address}</span>` : ''}</td>
+        <td data-label="Customer"><b>${c.name}</b>${c.role === 'collector' ? html` <span class="mini-tag role-tag">Collector${labById(store.settings, c.lab_id) ? ` · ${labById(store.settings, c.lab_id).name}` : ''}</span>` : ''}${c.address ? html`<span class="sub">${c.address}</span>` : ''}</td>
         <td data-label="Phone"><a href="tel:+91${c.phone}">+91 ${c.phone}</a></td>
         <td data-label="Bookings" class="num"><a href="#/admin/bookings?status=all&q=${c.phone}">${s.n}</a></td>
         <td data-label="Completed value" class="num">${money(s.spent)}</td>
@@ -48,14 +50,41 @@ export default async function customersPage(root) {
         <td class="row-actions">
           <a class="icon-btn" href="${waLink(c.phone, `Hello ${c.name}, `)}" target="_blank" rel="noopener" aria-label="WhatsApp ${c.name}">${icon('whatsapp')}</a>
           <a class="icon-btn" href="#/admin/new?phone=${c.phone}" aria-label="New booking for ${c.name}">${icon('plus')}</a>
+          <button class="btn btn-sm btn-ghost" data-role="${c.id}">${c.role === 'collector' ? 'Collector…' : 'Make collector'}</button>
           <button class="btn btn-sm btn-ghost" data-reset="${c.id}">Reset password</button>
         </td></tr>`; })}</tbody></table></div>`
       : html`<div class="empty card card-pad"><h2>No customers found</h2><p>Customers appear here when they create an account on the website.</p></div>`);
   };
   draw();
+
+  // staff who collect samples at home log in with their own account and see their route
+  const roleDialog = (c) => {
+    const labs = labsOf(store.settings);
+    const isCol = c.role === 'collector';
+    const m = modal(html`<h2>${isCol ? 'Collector settings' : 'Make collector'}</h2>
+      <p><b>${c.name}</b> (+91 ${c.phone}) ${isCol ? 'collects samples at home.' : 'will see the home visits you assign them, in order, with call, WhatsApp and Maps buttons.'}
+        Collectors can’t see prices of other bookings or change anything except marking a sample collected.</p>
+      <div class="field"><label for="rl-lab">Works from</label><select id="rl-lab" class="input">${labs.map((l) => html`<option value="${l.id}" ${l.id === c.lab_id ? 'selected' : ''}>${l.name}</option>`)}</select></div>
+      <div class="row-end">
+        ${isCol ? html`<button class="btn btn-ghost danger-text" data-demote>Make customer again</button>` : html`<button class="btn btn-ghost" data-close>Cancel</button>`}
+        <button class="btn btn-primary" data-promote>${isCol ? 'Save' : 'Make collector'}</button></div>`);
+    const run = async (btn, role) => {
+      busy(btn, true, 'Saving…');
+      try {
+        const lab = m.el.querySelector('#rl-lab').value;
+        await api.setRole(c.id, role, role === 'collector' ? lab : '');
+        Object.assign(c, { role, lab_id: role === 'collector' ? lab : '' });
+        m.close(); draw();
+        toast(role === 'collector' ? `${c.name} is now a collector. They log in with their usual phone and password.` : `${c.name} is a customer again. Their open visits were unassigned.`);
+      } catch (ex) { busy(btn, false); toast(ex.message, 'error'); }
+    };
+    m.el.querySelector('[data-promote]').addEventListener('click', (ev) => run(ev.currentTarget, 'collector'));
+    m.el.querySelector('[data-demote]')?.addEventListener('click', (ev) => run(ev.currentTarget, 'customer'));
+  };
   $('#cu-q', root).addEventListener('input', debounce((e) => { q = e.target.value.trim(); draw(); }, 150));
 
   root.addEventListener('click', (e) => {
+    const rl = e.target.closest('[data-role]'); if (rl) { roleDialog(customers.find((x) => x.id === rl.dataset.role)); return; }
     const r = e.target.closest('[data-reset]'); if (!r) return;
     const c = customers.find((x) => x.id === r.dataset.reset);
     const pwd = tempPassword();

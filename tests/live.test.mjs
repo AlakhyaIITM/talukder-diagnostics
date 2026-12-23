@@ -17,7 +17,7 @@ const service = createClient(URL_, SERVICE, { auth: { persistSession: false } })
 let passed = 0, failed = 0;
 const test = async (name, fn) => {
   try { await fn(); passed++; console.log('  ✓', name); }
-  catch (e) { failed++; console.error('  ✗', name, '\n     ', e.stack?.split('\n').slice(0, 3).join('\n      ')); }
+  catch (e) { failed++; console.error('  ✗', name, '\n     ', e.stack?.split('\n').slice(0, 9).join('\n      ')); }
 };
 const rejects = async (p, re) => assert.rejects(p, re);
 const rnd = () => '7' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
@@ -387,6 +387,78 @@ await test('storage: cannot upload into another user’s folder or list their fi
 await test('storage: file type & size limits enforced', async () => {
   const { error } = await rawA.storage.from('prescriptions').upload(`${ctx.A.id}/x.exe`, new Blob(['MZ'], { type: 'application/x-msdownload' }));
   assert.ok(error, 'exe accepted');
+});
+
+console.log('\nLabs & collectors');
+const C = newApi(); phones.C = rnd();
+const homeBooking = (extra = {}) => {
+  const it = items.find((i) => i.id === 'cbc');
+  const t = cartTotals([it], offers, null, settings, 'home');
+  return { patient_name: 'Home Visit', patient_age: 50, patient_gender: 'F', phone: phones.A, collection_type: 'home', address: 'Ward 5, Falakata',
+    slot_date: T, slot_time: settings.slots[settings.slots.length - 1], items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
+    coupon_code: null, coupon_discount: 0, home_charge: t.homeCharge, total: t.total, ...extra };
+};
+await test('settings have both labs; customer booking defaults to the first lab, unknown lab rejected, collector fields ignored', async () => {
+  assert.deepEqual((settings.labs || []).map((l) => l.id), ['falakata', 'jateswar']);
+  ctx.h1 = await A.createBooking(homeBooking({ lab_id: '', lat: 26.512345, lng: 89.201234 }));
+  assert.equal(ctx.h1.lab_id, 'falakata');
+  assert.equal(Number(ctx.h1.lat), 26.512345);
+  await rejects(A.createBooking(homeBooking({ lab_id: 'kolkata' })), /choose one of our labs/);
+  const { data, error } = await rawA.from('bookings').insert({ ...homeBooking({ lab_id: 'jateswar' }), user_id: ctx.A.id, collector_id: ctx.A.id, route_order: 1, amount_collected: 99, collected_mode: 'Cash', collected_at: new Date().toISOString() }).select().single();
+  assert.ifError(error);
+  assert.equal(data.lab_id, 'jateswar'); assert.equal(data.collector_id, null); assert.equal(data.amount_collected, null); assert.equal(data.collected_at, null);
+  ctx.h2 = data;
+  await denied(rawA.from('bookings').insert({ ...homeBooking(), user_id: ctx.A.id, lat: 26.5 }).select(), 'half a location');
+});
+await test('admin makes an account a collector; customers cannot; admins cannot be demoted here', async () => {
+  ctx.C = await C.signUp({ name: 'Collector C', phone: phones.C, password: 'collC1' });
+  await rejects(A.setRole(ctx.C.id, 'collector', 'falakata'), /Admin access only/);
+  await rejects(admin.setRole(ctx.C.id, 'admin'), /customer or collector/);
+  await rejects(admin.setRole(ctx.admin.id, 'customer'), /admin accounts/);
+  await admin.setRole(ctx.C.id, 'collector', 'falakata');
+  const p = await C.signIn({ phone: phones.C, password: 'collC1' }); assert.equal(p.role, 'collector'); assert.equal(p.lab_id, 'falakata');
+  assert.ok((await admin.listCollectors()).some((c) => c.id === ctx.C.id));
+  assert.ok((await admin.listCustomers()).some((c) => c.id === ctx.C.id), 'collectors still listed under customers');
+  const back = await C.updateProfile({ lab_id: 'jateswar', role: 'admin' });
+  assert.equal(back.role, 'collector'); assert.equal(back.lab_id, 'falakata');
+});
+await test('set_route orders stops; only admins; only real collectors', async () => {
+  await rejects(A.setRoute([ctx.h1.id], ctx.C.id), /Admin access only/);
+  await rejects(admin.setRoute([ctx.h1.id], ctx.B.id), /not a collector/);
+  await admin.setRoute([ctx.h2.id, ctx.h1.id], ctx.C.id);
+  const stops = await C.listMyStops(T);
+  assert.deepEqual(stops.map((b) => b.id), [ctx.h2.id, ctx.h1.id]);
+  assert.deepEqual(stops.map((b) => b.route_order), [1, 2]);
+});
+await test('collector reads only assigned visits; cannot update, see others or reach admin data', async () => {
+  const rawC = await rawClient(phones.C, 'collC1');
+  const { data: seen } = await rawC.from('bookings').select('id');
+  assert.deepEqual(seen.map((b) => b.id).sort(), [ctx.h1.id, ctx.h2.id].sort());
+  await rejects(C.getBooking(ctx.b1.id), /not found/i);
+  await denied(rawC.from('bookings').update({ status: 'completed', total: 1 }).eq('id', ctx.h1.id).select(), 'collector update');
+  await denied(rawC.from('bookings').update({ collector_id: null }).eq('id', ctx.h1.id).select(), 'collector unassign');
+  await denied(rawC.from('invoices').select('id'), 'collector invoices');
+  const { data: profs } = await rawC.from('profiles').select('id');
+  assert.deepEqual(profs.map((p) => p.id), [ctx.C.id], 'collector sees other profiles');
+  await rejects(C.setRoute([ctx.h1.id], ctx.C.id), /Admin access only/);
+  await rejects(C.adminResetPassword(ctx.A.id, 'hacked1'));
+});
+await test('collector marks own stop collected once with payment; not others’; customers cannot', async () => {
+  await rejects(A.markCollected(ctx.h1.id, { amount: 10, mode: 'Cash' }), /Collectors only/);
+  await rejects(C.markCollected(ctx.b1.id, { amount: 10, mode: 'Cash' }), /can't be marked collected/);
+  await rejects(C.markCollected(ctx.h1.id, { amount: -1, mode: 'Cash' }), /negative/);
+  await C.markCollected(ctx.h1.id, { amount: 250, mode: 'UPI' });
+  await rejects(C.markCollected(ctx.h1.id, { amount: 250, mode: 'UPI' }), /can't be marked collected/);
+  const b = await admin.getBooking(ctx.h1.id);
+  assert.equal(b.status, 'sample_collected'); assert.equal(Number(b.amount_collected), 250); assert.equal(b.collected_mode, 'UPI'); assert.ok(b.collected_at);
+  const mine = await A.getBooking(ctx.h1.id); assert.equal(mine.status, 'sample_collected', 'customer sees the progress');
+});
+await test('back to customer: open stops unassigned, done stops keep history, no more collector access', async () => {
+  await admin.setRole(ctx.C.id, 'customer');
+  const h1 = await admin.getBooking(ctx.h1.id), h2 = await admin.getBooking(ctx.h2.id);
+  assert.equal(h1.collector_id, ctx.C.id); assert.equal(h2.collector_id, null); assert.equal(h2.route_order, null);
+  assert.deepEqual(await C.listMyStops(T), []);
+  await rejects(C.markCollected(ctx.h2.id, {}), /Collectors only/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

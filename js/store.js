@@ -34,6 +34,7 @@ export async function refreshCatalog() {
 
 export const itemById = (id) => store.items.find((i) => i.id === id);
 export const isAdmin = () => store.profile?.role === 'admin';
+export const isCollector = () => store.profile?.role === 'collector';
 
 function persistCart() { localStorage.setItem(CART_KEY, JSON.stringify(store.cart)); }
 

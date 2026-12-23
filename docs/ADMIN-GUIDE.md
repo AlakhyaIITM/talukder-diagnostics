@@ -43,6 +43,8 @@ A booking moves through: **New → Confirmed → Sample collected → Completed*
 
 ## New booking (walk-in or phone call)
 
+Pick the **lab** (Falakata or Jateswar) at the top of the form.
+
 **Admin → New booking.**
 1. Type the customer's mobile number. If they have an account, their name, age, gender and address fill in, and the booking will show in their dashboard.
 2. Search and add tests or packages.
@@ -97,10 +99,25 @@ Customers see their invoice in **My bookings** and can print or save it themselv
 
 A customer's phone number is their login, so only you can change it (ask the developer).
 
+## Sample collectors & routes
+
+**Make a collector:** the collector signs up on the site with their own phone number. Then **Admin → Customers** → find them → **Make collector**, and pick their lab. To undo, open the same button and press **Make customer again**.
+
+**Plan the day: Admin → Routes.** Pick **Today** or **Tomorrow** (or a date) and a lab.
+- **Not assigned:** home visits with no collector. Choose a collector in the box next to each one.
+- Each collector's list is their **route order**. Use the up/down arrows to reorder and **×** to take a visit off.
+- **Open in Google Maps** opens the whole route, starting from the collector's lab. Long routes are split into parts of up to 10 stops.
+- You can also pick the collector inside a booking (**Sample collector** card). The dashboard warns you about home visits today or tomorrow that have no collector.
+
+**The collector's phone:** collectors log in and land on **My route**. For each visit they see the address, tests, fasting warning and amount due, with **Call**, **On my way** (WhatsApp) and **Navigate** buttons. After drawing blood they press **Sample collected** and enter the amount and how it was paid (Cash, UPI, Card or Not paid). The booking then shows "Sample collected" with the amount, so you can check the cash at the end of the day.
+
+Collectors only see visits assigned to them, and the only thing they can change is marking a visit collected.
+
 ## Settings
 
 **Admin → Settings.** Press **Save** at the bottom when done.
-- **Lab details:** name, tagline, phone, WhatsApp, email, address, opening hours, and the **map search text** used for the Google Maps link.
+- **Lab details:** name, tagline, phone, WhatsApp and email.
+- **Our labs:** each lab's name, address, opening hours and **map search text** (what Google Maps searches for, e.g. `Falakata, West Bengal`; put the exact shop name or a plus code here once you have it). These show on the contact page, footer, invoices and checkout. Add a lab with **Add a lab**; the first lab is the main one.
 - **Home collection:** on/off, fee, and when it is free (always / above an order value / never). Currently free, shown as ~~₹100~~ FREE.
 - **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book.
 - **Reports & invoices:** pathologist name, registration number, quality line for the footer, invoice footer note.

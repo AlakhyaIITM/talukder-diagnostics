@@ -34,7 +34,7 @@ const login = async (p, phone, pass) => {
   await nav(p, '#/login'); await p.fill('#f-phone', phone); await p.fill('#f-pass', pass);
   await p.click('#auth-form [type=submit]'); await p.waitForSelector('.user-chip');
 };
-const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v1')));
+const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v2')));
 const toastHas = (p, re) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(s).test(t.textContent)), re.source, { polling: 100, timeout: 8000 });
 
 const A = await page();
@@ -197,7 +197,7 @@ await test('offers: create a secret coupon, use it, switch it off', async () => 
   // a customer uses it
   const c = await page();
   await c.goto(BASE + '#/test/lipid'); await c.click('aside [data-cart-id="lipid"]');
-  await c.evaluate((offers) => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.offers = offers; localStorage.setItem('td_demo_v1', JSON.stringify(d)); }, (await db(A)).offers);
+  await c.evaluate((offers) => { const d = JSON.parse(localStorage.getItem('td_demo_v2')); d.offers = offers; localStorage.setItem('td_demo_v2', JSON.stringify(d)); }, (await db(A)).offers);
   await c.goto(BASE + '#/cart'); await c.reload(); await c.waitForSelector('#coupon-form');
   await c.fill('#coupon-form input', 'staff30'); await c.click('#coupon-form button');
   await c.waitForSelector('.coupon-applied');
@@ -219,7 +219,7 @@ await test('customers: reset password lets the customer log in with the new one'
   assert.match(decodeURIComponent(await A.getAttribute('.modal .btn-wa', 'href')), /New password: fresh123/);
   const users = (await db(A)).users;
   const c = await page();
-  await c.goto(BASE); await c.waitForSelector('.hero'); await c.evaluate((u) => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.users = u; localStorage.setItem('td_demo_v1', JSON.stringify(d)); }, users);
+  await c.goto(BASE); await c.waitForSelector('.hero'); await c.evaluate((u) => { const d = JSON.parse(localStorage.getItem('td_demo_v2')); d.users = u; localStorage.setItem('td_demo_v2', JSON.stringify(d)); }, users);
   await c.reload(); await login(c, '9876543210', 'fresh123');
   await c.context().close();
 });
@@ -295,7 +295,7 @@ await test('invoices list: filters, totals, mark paid, CSV', async () => {
   assert.match(A.url(), /pay=unpaid/);
   // make one unpaid invoice for the test if the demo data has none
   if (!unpaid.length) {
-    await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v1')); d.invoices[0].payment_status = 'unpaid'; d.invoices[0].payment_mode = ''; localStorage.setItem('td_demo_v1', JSON.stringify(d)); });
+    await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v2')); d.invoices[0].payment_status = 'unpaid'; d.invoices[0].payment_mode = ''; localStorage.setItem('td_demo_v2', JSON.stringify(d)); });
     await nav(A, '#/admin/invoices?period=all&pay=unpaid');
   }
   const id = await A.getAttribute('#iv-list [data-paid] >> nth=0', 'data-paid');
@@ -331,7 +331,7 @@ await test('unpaid invoice can be deleted and the booking billed again; customer
   // another customer can't open someone else's invoice
   const c = await page();
   await c.goto(BASE); await c.waitForSelector('.hero');
-  await c.evaluate((data) => localStorage.setItem('td_demo_v1', data), JSON.stringify({ ...(await db(A)), session: null }));
+  await c.evaluate((data) => localStorage.setItem('td_demo_v2', data), JSON.stringify({ ...(await db(A)), session: null }));
   await c.reload(); await login(c, '9876543210', 'fresh123');
   const amit = (await db(c)).users.find((u) => u.phone === '9876543210');
   const others = (await db(c)).invoices.find((i) => i.user_id && i.user_id !== amit.id);
@@ -346,10 +346,124 @@ await test('unpaid invoice can be deleted and the booking billed again; customer
   await c.context().close();
 });
 
+await test('settings: labs editor adds a lab that customers can then pick; contact page shows every lab', async () => {
+  await nav(A, '#/admin/settings');
+  await A.waitForSelector('#st-labs [data-lab-row="falakata"]');
+  await A.click('[data-add-l]');
+  await A.click('#settings-form [type=submit]');
+  await A.waitForSelector('#st-error:not([hidden])');
+  assert.match(await A.textContent('#st-error'), /name and an address/);
+  await A.fill('#lb-name-2', 'Birpara'); await A.fill('#lb-address-2', 'Birpara Chowpathi, Alipurduar');
+  await A.click('#settings-form [type=submit]');
+  await toastHas(A, /Settings saved/);
+  const labs = (await db(A)).settings.labs;
+  assert.deepEqual(labs.map((l) => l.id), ['falakata', 'jateswar', 'birpara']);
+  await nav(A, '#/contact');
+  assert.equal(await A.$$eval('.lab-card', (c) => c.length), 3);
+  assert.match(await A.textContent('.lab-cards'), /Birpara Chowpathi/);
+  assert.ok(await A.$('.lab-card[data-lab="jateswar"] a[href*="destination=Jateswar"]'), 'directions link');
+  // remove it again (asks first)
+  await nav(A, '#/admin/settings');
+  await A.click('[data-lab-row="birpara"] [data-del-l]');
+  await A.click('.modal [data-ok]');
+  await A.waitForFunction(() => !document.querySelector('[data-lab-row="birpara"]'));
+  await A.click('#settings-form [type=submit]'); await toastHas(A, /Settings saved/);
+  assert.equal((await db(A)).settings.labs.length, 2);
+});
+
+await test('customers: make a customer a collector for Jateswar, then a customer again', async () => {
+  await nav(A, '#/admin/customers');
+  await A.fill('#cu-q', '9876543210');
+  await A.waitForFunction(() => document.querySelectorAll('#cu-list tbody tr').length === 1);
+  await A.click('#cu-list [data-role]');
+  await A.selectOption('#rl-lab', 'jateswar');
+  await A.click('.modal [data-promote]');
+  await toastHas(A, /is now a collector/);
+  let amit = (await db(A)).users.find((u) => u.phone === '9876543210');
+  assert.equal(amit.role, 'collector'); assert.equal(amit.lab_id, 'jateswar');
+  assert.match(await A.textContent('#cu-list'), /Collector · Jateswar/);
+  await A.click('#cu-list [data-role]');
+  await A.click('.modal [data-demote]');
+  await toastHas(A, /customer again/);
+  amit = (await db(A)).users.find((u) => u.phone === '9876543210');
+  assert.equal(amit.role, 'customer'); assert.equal(amit.lab_id, '');
+});
+
+await test('routes: assign a home visit, reorder, open the route in Maps; booking page shows the collector', async () => {
+  // a fresh unassigned home visit today at Falakata
+  await A.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('td_demo_v2'));
+    const src = d.bookings.find((b) => b.collection_type === 'home');
+    d.bookings.push({ ...src, id: 'route-test', booking_no: 'TD9001', patient_name: 'Route Tester', lab_id: 'falakata', collector_id: null, route_order: null, status: 'confirmed', collected_at: null, slot_date: new Date(Date.now() + 19800000).toISOString().slice(0, 10), address: 'Ward 9, Falakata', lat: 26.52, lng: 89.2 });
+    localStorage.setItem('td_demo_v2', JSON.stringify(d));
+  });
+  await A.reload();
+  await nav(A, '#/admin/routes?lab=falakata');
+  await A.waitForSelector('[data-stop="route-test"] [data-assign]');
+  const ratan = (await db(A)).users.find((u) => u.phone === '9000000009');
+  await A.selectOption('[data-stop="route-test"] [data-assign]', ratan.id);
+  await toastHas(A, /Added to Ratan Barman/);
+  await A.waitForSelector(`[data-collector="${ratan.id}"] [data-stop="route-test"]`);
+  const order = () => A.$$eval(`[data-collector="${ratan.id}"] .stop:not(.stop-done)`, (els) => els.map((e) => e.dataset.stop));
+  let ids = await order();
+  assert.equal(ids[ids.length - 1], 'route-test', 'new stop goes last');
+  if (ids.length > 1) {
+    await A.click('[data-stop="route-test"] [data-move="-1"]');
+    await A.waitForFunction(([cid]) => { const s = [...document.querySelectorAll(`[data-collector="${cid}"] .stop:not(.stop-done)`)].map((e) => e.dataset.stop); return s[s.length - 2] === 'route-test'; }, [ratan.id]);
+    ids = await order();
+    const d = await db(A);
+    assert.deepEqual(ids, d.bookings.filter((b) => ids.includes(b.id)).sort((a, b) => a.route_order - b.route_order).map((b) => b.id));
+  }
+  const href = await A.getAttribute(`[data-collector="${ratan.id}"] a[href*="google.com/maps/dir"]`, 'href');
+  assert.match(href, /origin=Falakata%2C%20West%20Bengal/);
+  assert.match(href, /26\.52%2C89\.2/, 'exact location used for the stop');
+  await nav(A, '#/admin/booking/route-test');
+  assert.equal(await A.$eval('#bk-collector', (s) => s.selectedOptions[0].textContent), 'Ratan Barman · Falakata');
+  await A.selectOption('#bk-collector', '');
+  await toastHas(A, /Collector removed/);
+  assert.equal((await db(A)).bookings.find((b) => b.id === 'route-test').collector_id, null);
+  await A.selectOption('#bk-collector', ratan.id);
+  await toastHas(A, /Assigned to Ratan Barman/);
+});
+
+await test('collector app: sees only own route, marks a visit collected with payment, admin sees it', async () => {
+  const c = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true });
+  await c.goto(BASE);
+  await c.evaluate((data) => localStorage.setItem('td_demo_v2', data), JSON.stringify({ ...(await db(A)), session: null }));
+  await c.reload();
+  await nav(c, '#/login'); await c.fill('#f-phone', '9000000009'); await c.fill('#f-pass', 'collect123'); await c.click('#auth-form [type=submit]');
+  await hashIs(c, /#\/collector$/);
+  await c.waitForSelector('[data-visit="route-test"]');
+  const d = await db(c);
+  const ratan = d.users.find((u) => u.phone === '9000000009');
+  const shown = await c.$$eval('[data-visit]', (els) => els.map((e) => e.dataset.visit));
+  assert.ok(shown.every((id) => d.bookings.find((b) => b.id === id).collector_id === ratan.id), 'only own visits');
+  assert.ok(await c.$('[data-visit="route-test"] a[href*="google.com/maps/dir"]'), 'navigate button');
+  assert.ok(await c.$('[data-visit="route-test"] a[href*="wa.me"]'), 'on my way button');
+  assert.ok(await c.$('.route-links a[href*="origin=Falakata"]'), 'full route');
+  await c.click('[data-collect="route-test"]');
+  await c.click('.modal .pay-chip:has(input[value="UPI"])');
+  await c.fill('#cl-amount', '450');
+  await c.click('#collect-form [type=submit]');
+  await toastHas(c, /Marked collected/);
+  const b = (await db(c)).bookings.find((x) => x.id === 'route-test');
+  assert.equal(b.status, 'sample_collected'); assert.equal(b.amount_collected, 450); assert.equal(b.collected_mode, 'UPI');
+  assert.match(await c.textContent('[data-visit="route-test"]'), /₹450.*UPI/s);
+  // collectors can't open the admin panel
+  await nav(c, '#/admin');
+  assert.match(await c.textContent('#app'), /Admins only/);
+  // admin sees what was collected
+  await A.evaluate((data) => localStorage.setItem('td_demo_v2', data), JSON.stringify({ ...(await db(c)), session: (await db(A)).session }));
+  await A.reload();
+  await nav(A, '#/admin/booking/route-test');
+  assert.match(await A.textContent('.detail-facts'), /Collected.*by Ratan Barman.*₹450.*UPI/s);
+  await c.context().close();
+});
+
 await test('admin pages fit a phone screen', async () => {
   const p = await page({ width: 375, height: 760 }, { isMobile: true, hasTouch: true });
   await login(p, '9999999999', 'admin123');
-  for (const h of ['#/admin', '#/admin/bookings', '#/admin/invoices?period=all', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/settings']) {
+  for (const h of ['#/admin', '#/admin/bookings', '#/admin/invoices?period=all', '#/admin/routes', '#/collector', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/settings']) {
     await nav(p, h);
     const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 1, `${h} overflows by ${overflow}px`);

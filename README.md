@@ -5,7 +5,7 @@ A free-to-host website for a blood test lab:
 - **Customers** browse tests and health packages, apply offers and coupons, and book a **home sample collection** or a **lab visit** with a time slot. They track bookings, download reports and view invoices from their dashboard.
 - **The lab admin** edits prices, adds tests and packages, runs offers and coupons, manages bookings (completed or remaining), uploads reports, and generates **printable invoices with a discount section**.
 
-No online payment: customers pay at the visit. Everything runs on free tiers (GitHub, Cloudflare Pages, Supabase).
+Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: customers pay at the visit. Everything runs on free tiers (GitHub, Cloudflare Pages, Supabase).
 
 > **Status:** in development. See **[PLAN.md](PLAN.md)** for the full phase-by-phase plan and progress.
 
@@ -16,7 +16,7 @@ No online payment: customers pay at the visit. Everything runs on free tiers (Gi
 | Health packages showing the savings | Add, edit or hide tests and packages; bulk price change |
 | Automatic offers and coupon codes | Offers (%, flat, by item) and coupons (min order, cap, expiry) |
 | Phone + password login | Bookings: status flow, call/WhatsApp, report upload |
-| Book for self or family, home or lab, choose a slot | Walk-in / phone bookings |
+| Book for self or family, home or lab (Falakata or Jateswar), choose a slot | Walk-in / phone bookings |
 | Prescription upload | Invoices with extra discount; print/PDF; WhatsApp share |
 | Booking history, reports, invoices, book again | Customers list, password reset, lab settings |
 | Free home collection (~~₹100~~ FREE), "Use my location" | **Collector app**: assigned home visits in route order, one-tap Google Maps route |
@@ -34,7 +34,7 @@ Without Supabase keys the site runs in **demo mode**, with fake data stored in t
 npm install
 npm start          # http://127.0.0.1:8080 (demo mode, fake data)
 ```
-Demo logins are shown in the yellow banner.
+Demo logins are shown in the yellow banner. Sample collectors: **9000000009 / collect123** (Falakata) and **9000000008 / collect123** (Jateswar).
 
 ## Tests
 | Command | What it checks |
