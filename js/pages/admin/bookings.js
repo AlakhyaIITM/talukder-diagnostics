@@ -13,7 +13,7 @@ const WHEN = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcomi
 
 export default async function bookingsPage(root, { query }) {
   setTitle('Bookings · Admin');
-  const all = await api.listBookings();
+  const [all, invoices] = await Promise.all([api.listBookings(), api.listInvoices().catch(() => [])]);
   const f = {
     status: query.get('status') || 'remaining',
     when: query.get('when') || 'all',
@@ -87,7 +87,7 @@ export default async function bookingsPage(root, { query }) {
     const list = sortFor(all.filter((b) => matches(b)));
     const total = list.filter((b) => b.status !== 'cancelled').reduce((s, b) => s + Number(b.total || 0), 0);
     $('#bk-count', root).textContent = `${list.length} booking${list.length === 1 ? '' : 's'}${list.length ? ` · ${money(total)}` : ''}`;
-    render($('#bk-list', root), list.length ? bookingTable(list.slice(0, 300))
+    render($('#bk-list', root), list.length ? bookingTable(list.slice(0, 300), invoices)
       : html`<div class="empty card card-pad"><div class="empty-icon">${icon('calendar')}</div><h2>No bookings match</h2><p>Try another status or date.</p></div>`);
     syncUrl();
   };

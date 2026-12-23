@@ -90,14 +90,28 @@ await test('booking detail: notes, WhatsApp templates, report upload completes t
   await A.waitForSelector('.steps li.current');
   // no report until the bill is fully paid: create the invoice with an advance, then clear the balance
   await A.waitForSelector('.report-lock'); assert.ok(!(await A.$('#report-form')), 'upload is locked without an invoice');
+  // no "Mark completed": the next step is "Upload report", disabled until the bill is fully paid
+  assert.ok(!(await A.$('[data-status="completed"]')), 'no Mark completed button');
+  assert.ok(await A.isDisabled('.status-actions .up-step button'), 'Upload report is disabled without an invoice');
+  assert.match(await A.textContent('.status-actions .up-why'), /Invoice not made yet/);
   await A.click('.report-lock [data-inv-new]'); await A.waitForSelector('#invoice-form');
   await A.fill('#inv-paid', '100'); await A.selectOption('#inv-mode', 'Cash');
   await A.click('#invoice-form [type=submit]'); await hashIs(A, /#\/invoice\//); await A.waitForSelector('.invoice-sheet');
   await nav(A, `#/admin/booking/${b.id}`);
   assert.match(await A.textContent('.report-lock'), /Collect the balance of ₹/); assert.ok(!(await A.$('#report-form')), 'upload is locked with a balance');
+  assert.ok(await A.isDisabled('.status-actions .up-step button'), 'an advance alone is not enough');
+  assert.match(await A.textContent('.status-actions .up-why'), /still to pay/);
+  // the bookings list shows the same disabled "Upload report"
+  await nav(A, `#/admin/bookings?status=all&when=all&q=${b.booking_no}`);
+  await A.waitForFunction(() => document.querySelectorAll('#bk-list tbody tr').length === 1);
+  assert.ok(await A.isDisabled('#bk-list .row-actions button'), 'list: Upload report disabled while money is due');
+  await nav(A, `#/admin/booking/${b.id}`);
   await A.click('.report-lock [data-inv-pay]'); await A.waitForSelector('#pay-form');
   await A.click('#pay-form [type=submit]'); await toastHas(A, /fully paid/);
   await nav(A, `#/admin/booking/${b.id}`); await A.waitForSelector('#report-form');
+  // now "Upload report" works and takes you to the report form
+  await A.click('.status-actions [data-upload]');
+  await A.waitForFunction(() => document.activeElement?.id === 'rep-file');
   assert.ok(!(await A.$('.report-lock')));
   await A.setInputFiles('#rep-file', { name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await A.click('#report-form [type=submit]');

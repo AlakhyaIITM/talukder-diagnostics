@@ -22,6 +22,8 @@ How to run the lab from the website. You need a phone or computer with a browser
 
 A booking moves through: **New → Confirmed → Sample collected → Completed**. It can be **Cancelled** at any time before completion, and restored later.
 
+There is no "Mark completed" button: **a booking is completed by uploading its report**, and the report can be uploaded only once the invoice is **fully paid** (an advance is not enough). After *Sample collected*, the next step shows **Upload report**; it stays greyed out, with what is missing underneath (*Invoice not made yet* or *₹… still to pay*), until the balance is recorded.
+
 ---
 
 ## Bookings
@@ -33,7 +35,7 @@ A booking moves through: **New → Confirmed → Sample collected → Completed*
 - Filters are kept in the address bar, so you can bookmark "today's home visits".
 
 ### Inside a booking
-- **Status buttons:** next step, cancel (asks first), restore a cancelled booking, undo a completed one.
+- **Status buttons:** next step (**Upload report** after the sample is collected), cancel (asks first), restore a cancelled booking, undo a completed one.
 - **Price changed?** If you changed a test's price after the customer booked, a yellow note shows the old and new price. The booking keeps the price the customer saw.
 - **Prescription:** opens the file the customer uploaded. **Attach a photo or PDF** adds one for them (for example a paper prescription brought to the lab); it shows in their **My tests**.
 - **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. **A report can be uploaded only once the bill is fully paid.** Until then a yellow note says what is missing (*Create the invoice…* or *Collect the balance of ₹…*) with the button to fix it.

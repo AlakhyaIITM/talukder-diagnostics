@@ -157,7 +157,7 @@ await test('admin: walk-in booking → complete → invoice with discount', asyn
   const t = cartTotals(items, [], null, await api.getSettings(), 'lab');
   const b = await api.createBooking({ patient_name: 'Walk In', phone: '9000000001', collection_type: 'lab', slot_date: T, slot_time: '', items: t.lines, subtotal: t.subtotal, offer_discount: 0, home_charge: 0, total: t.total });
   assert.equal(b.source, 'walkin'); assert.equal(b.user_id, null);
-  await api.updateBooking(b.id, { status: 'completed' });
+  await assert.rejects(api.updateBooking(b.id, { status: 'completed' }), /Create the invoice/, 'no completing without an invoice');
   const inv = await api.createInvoice(b.id, { extra_discount_type: 'flat', extra_discount_value: 50, discount_note: 'Staff', payment_status: 'paid', payment_mode: 'UPI' });
   assert.equal(inv.total, t.total - 50); assert.match(inv.invoice_no, /^INV-\d{4}-\d{4}$/);
   await assert.rejects(api.createInvoice(b.id, {}), /already/);
@@ -244,6 +244,25 @@ await test('no report until the bill is fully paid', async () => {
   await assert.rejects(api.uploadReport(b, file), /Create the invoice/);
   const inv = await api.createInvoice(b.id, { payments: [{ amount: 1, mode: 'Cash', paid_on: T, note: '' }] });
   if (inv.total > 1) await assert.rejects(api.uploadReport(b, file), /Collect the balance/);
+});
+await test('a booking is completed only by uploading its report, after full payment', async () => {
+  globalThis.FileReader ??= class { readAsDataURL(b) { b.arrayBuffer().then((buf) => { this.result = `data:${b.type};base64,${Buffer.from(buf).toString('base64')}`; this.onload(); }); } };
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const items = (await api.listItems()).slice(0, 1);
+  const t = cartTotals(items, [], null, await api.getSettings(), 'lab');
+  const base = { patient_name: 'Done Check', phone: '9000000002', collection_type: 'lab', slot_date: T, slot_time: '', items: t.lines, subtotal: t.subtotal, offer_discount: 0, home_charge: 0, total: t.total };
+  await assert.rejects(api.createBooking({ ...base, status: 'completed' }), /uploading its report/);
+  const b = await api.createBooking({ ...base, status: 'sample_collected' });
+  const inv = await api.createInvoice(b.id, { payments: [{ amount: 1, mode: 'Cash', paid_on: T, note: '' }] });
+  if (inv.total > 1) await assert.rejects(api.updateBooking(b.id, { status: 'completed' }), /Collect the balance/, 'an advance is not enough');
+  await api.addPayment(inv.id, { amount: inv.total - 1, mode: 'UPI' });
+  await assert.rejects(api.updateBooking(b.id, { status: 'completed' }), /Upload the report/);
+  const file = new Blob(['%PDF'], { type: 'application/pdf' }); file.name = 'r.pdf';
+  const done = await api.uploadReport(b, file, { status: 'completed' });
+  assert.equal(done.status, 'completed'); assert.ok(done.report_path);
+  // undo and complete again is fine: report and payment are there
+  await api.updateBooking(b.id, { status: 'sample_collected' });
+  assert.equal((await api.updateBooking(b.id, { status: 'completed' })).status, 'completed');
 });
 await test('a customer can attach a prescription to their own booking only', async () => {
   globalThis.FileReader ??= class { readAsDataURL(b) { b.arrayBuffer().then((buf) => { this.result = `data:${b.type};base64,${Buffer.from(buf).toString('base64')}`; this.onload(); }); } };

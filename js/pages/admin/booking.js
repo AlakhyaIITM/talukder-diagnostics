@@ -4,7 +4,7 @@ import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
 import { GENDER } from '../../people.js';
-import { shell, NEXT, waTemplates, priceChanges, whenText, statusPatch } from './shared.js';
+import { shell, NEXT, waTemplates, priceChanges, whenText, statusPatch, uploadButton } from './shared.js';
 import { invoiceDialog, recordPaymentDialog } from './invoice-form.js';
 import { payBadge, paymentRows, reportBlock } from '../../invoice.js';
 import { dueOf, paidOf } from '../../pricing.js';
@@ -13,7 +13,7 @@ import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
 
-export default async function bookingAdmin(root, { id }) {
+export default async function bookingAdmin(root, { id, query }) {
   let b;
   try { b = await api.getBooking(id); } catch {
     render(root, shell('bookings', 'Booking not found', html`<div class="empty card card-pad"><a class="btn btn-primary" href="#/admin/bookings">Back to bookings</a></div>`));
@@ -46,6 +46,7 @@ export default async function bookingAdmin(root, { id }) {
             <ol class="steps" aria-label="Status">${FLOW.map((s, i) => html`<li class="${i < idx ? 'done' : i === idx ? 'current' : ''}">${STATUS[s].label}</li>`)}</ol>`}
           <div class="status-actions">
             ${next ? html`<button class="btn btn-primary" data-status="${next[0]}">${icon('check')} ${next[1]}</button>` : ''}
+            ${b.status === 'sample_collected' ? html`<span class="up-step">${uploadButton(b, inv, 'btn-primary')}</span>` : ''}
             ${b.status === 'cancelled' ? html`<button class="btn btn-outline" data-status="pending">Restore booking</button>` : ''}
             ${b.status === 'completed' ? html`<button class="btn btn-ghost" data-status="sample_collected">Undo completed</button>` : ''}
             ${!['completed', 'cancelled'].includes(b.status) ? html`<button class="btn btn-ghost danger-text" data-status="cancelled">Cancel booking</button>` : ''}
@@ -91,7 +92,7 @@ export default async function bookingAdmin(root, { id }) {
           : html`<p class="small muted" style="margin:0">No collectors yet. Open <a href="#/admin/customers">Customers</a> and choose “Make collector” for a staff member’s account.</p>`}
         </section>` : ''}
 
-        <section class="card card-pad">
+        <section class="card card-pad" id="report-box">
           <h2 class="side-title">Report</h2>
           ${lock ? html`<div class="notice notice-warn due-notice report-lock" role="note">${icon('rupee')} <span>${lock}${inv && paidOf(inv) > 0 ? ` ${money(paidOf(inv))} was paid earlier.` : ''}</span>
             ${b.status === 'cancelled' ? '' : inv ? html`<button class="btn btn-primary btn-sm" data-inv-pay>Record payment</button>` : html`<button class="btn btn-primary btn-sm" data-inv-new>Create invoice</button>`}</div>` : ''}
@@ -99,7 +100,7 @@ export default async function bookingAdmin(root, { id }) {
           ${lock ? '' : html`<form id="report-form" class="report-form" novalidate>
             <label class="sr-only" for="rep-file">Report file</label>
             <input id="rep-file" name="file" type="file" accept="application/pdf,image/*">
-            ${b.status !== 'completed' ? html`<label class="check"><input type="checkbox" name="complete" checked> Mark booking as completed</label>` : ''}
+            ${b.status !== 'completed' ? html`<p class="small muted" style="margin:0">Uploading the report completes the booking.</p>` : ''}
             <button class="btn btn-primary" type="submit">${icon('download', 'flip')} ${b.report_path ? 'Replace report' : 'Upload report'}</button>
           </form>`}
         </section>
@@ -148,11 +149,13 @@ export default async function bookingAdmin(root, { id }) {
 
   const setStatus = async (to, btn) => {
     if (to === 'cancelled' && !(await confirmBox(`Cancel booking ${b.booking_no} for ${b.patient_name}?`, { okText: 'Cancel booking', danger: true }))) return;
-    if (to === 'completed' && !b.report_path && !(await confirmBox('No report has been uploaded. Mark as completed anyway?', { okText: 'Mark completed' }))) return;
     busy(btn, true, 'Saving…');
     try { await api.updateBooking(b.id, statusPatch(b, to)); toast(`Status: ${STATUS[to].label}`); go(`#/admin/booking/${b.id}`); }
     catch (ex) { busy(btn, false); toast(ex.message, 'error'); }
   };
+  // "Upload report" (here or from a list, ?report=1) jumps to the report form
+  const goToReport = () => { $('#report-box', root).scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#rep-file', root)?.focus({ preventScroll: true }); };
+  if (query?.get('report')) requestAnimationFrame(goToReport);
   const openFile = async (getUrl) => {
     const w = window.open('', '_blank');
     try { const url = await getUrl(); if (w) { w.opener = null; w.location = url; } else location.href = url; }
@@ -161,6 +164,7 @@ export default async function bookingAdmin(root, { id }) {
 
   root.addEventListener('click', (e) => {
     const s = e.target.closest('[data-status]'); if (s) setStatus(s.dataset.status, s);
+    if (e.target.closest('[data-upload]')) { e.preventDefault(); goToReport(); return; }
     if (e.target.closest('[data-report]')) openFile(() => api.reportUrl(b));
     if (e.target.closest('[data-rx]')) openFile(() => api.prescriptionUrl(b.prescription_path));
     if (e.target.closest('[data-inv-new]')) {
@@ -213,7 +217,7 @@ export default async function bookingAdmin(root, { id }) {
     if (file.size > 10 * 1024 * 1024) { toast('Please use a file under 10 MB', 'error'); return; }
     const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Uploading…');
     try {
-      await api.uploadReport(b, file, form.elements.complete?.checked ? { status: 'completed' } : {});
+      await api.uploadReport(b, file, b.status !== 'completed' ? { status: 'completed' } : {});
       toast('Report uploaded'); go(`#/admin/booking/${b.id}`);
     } catch (ex) { busy(btn, false); toast(ex.message, 'error'); }
   });

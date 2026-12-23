@@ -131,7 +131,7 @@ export default async function reportsPage(root, { query }) {
     const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Uploading…');
     try {
       // uploading the report finishes the booking (same as the booking page's default)
-      const saved = await api.uploadReport(b, file, b.status === 'sample_collected' ? { status: 'completed' } : {});
+      const saved = await api.uploadReport(b, file, b.status !== 'completed' ? { status: 'completed' } : {});
       bookings = bookings.map((x) => (x.id === saved.id ? saved : x));
       sent.add(saved.id);
       toast(`Report uploaded for ${saved.patient_name}`);

@@ -4,6 +4,7 @@ import { needsFasting } from '../../items.js';
 import { icon } from '../../icons.js';
 import { store, itemById } from '../../store.js';
 import { priceOf, dueOf } from '../../pricing.js';
+import { reportBlock } from '../../invoice.js';
 import { reviewUrlFor, reviewMessage } from '../../reviews.js';
 
 export const NAV = [
@@ -35,10 +36,11 @@ export function shell(current, title, body, actions = '') {
 
 // ---- booking status flow ----
 export const ACTIVE = ['pending', 'confirmed', 'sample_collected'];
+// There is no "Mark completed": a booking is completed by uploading its report, which needs the
+// invoice fully paid (see uploadButton and the report_needs_payment rule in the database).
 export const NEXT = {
   pending: ['confirmed', 'Confirm'],
   confirmed: ['sample_collected', 'Sample collected'],
-  sample_collected: ['completed', 'Mark completed'],
 };
 
 /** Status change; a home visit marked collected counts for its assigned collector (staff incentive) unless someone else is recorded. */
@@ -76,9 +78,21 @@ export function waTemplates(b, inv = null) {
   ].map(([k, label, text]) => ({ k, label, href: waLink(b.phone, text) }));
 }
 
-/** One booking as a responsive table row (cards on phones). */
-export function bookingRow(b) {
+/**
+ * "Upload report" for a booking whose sample is collected: a link to the booking's report section once the
+ * bill is fully paid; until then a disabled button that says what is missing.
+ */
+export function uploadButton(b, inv, cls = 'btn-sm btn-outline') {
+  const why = reportBlock(inv);
+  if (!why) return html`<a class="btn ${cls}" href="#/admin/booking/${b.id}?report=1" data-upload="${b.id}">${icon('download', 'flip')} Upload report</a>`;
+  return html`<button class="btn ${cls}" disabled aria-describedby="why-${b.id}">${icon('download', 'flip')} Upload report</button>
+    <span class="sub up-why" id="why-${b.id}">${inv ? `${money(dueOf(inv))} still to pay` : 'Invoice not made yet'}</span>`;
+}
+
+/** One booking as a responsive table row (cards on phones). Pass invoices to show "Upload report" correctly. */
+export function bookingRow(b, invoices = null) {
   const next = NEXT[b.status];
+  const inv = invoices && invoices.find((i) => i.booking_id === b.id);
   return html`<tr>
     <td data-label="Booking"><a class="strong-link" href="#/admin/booking/${b.id}" translate="no">${b.booking_no}</a>${b.source === 'walkin' ? html`<span class="mini-tag">Walk-in</span>` : ''}</td>
     <td data-label="Patient"><b>${b.patient_name}</b><span class="sub">+91 ${b.phone}</span></td>
@@ -86,12 +100,14 @@ export function bookingRow(b) {
     <td data-label="Tests" class="tests-cell">${testsText(b)}</td>
     <td data-label="Total" class="num">${money(b.total)}</td>
     <td data-label="Status">${statusBadge(b.status)}${b.report_path ? html`<span class="sub ok">${icon('file')} Report</span>` : ''}</td>
-    <td class="row-actions">${next ? html`<button class="btn btn-sm btn-outline" data-next="${b.id}" data-to="${next[0]}">${next[1]}</button>` : html`<a class="btn btn-sm btn-ghost" href="#/admin/booking/${b.id}">Open</a>`}</td>
+    <td class="row-actions">${next ? html`<button class="btn btn-sm btn-outline" data-next="${b.id}" data-to="${next[0]}">${next[1]}</button>`
+      : b.status === 'sample_collected' && invoices ? uploadButton(b, inv)
+      : html`<a class="btn btn-sm btn-ghost" href="#/admin/booking/${b.id}">Open</a>`}</td>
   </tr>`;
 }
 
-export const bookingTable = (list) => html`<div class="table-wrap"><table class="table admin-table">
+export const bookingTable = (list, invoices = null) => html`<div class="table-wrap"><table class="table admin-table">
   <thead><tr><th>Booking</th><th>Patient</th><th>When</th><th>Tests</th><th class="num">Total</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
-  <tbody>${list.map(bookingRow)}</tbody></table></div>`;
+  <tbody>${list.map((b) => bookingRow(b, invoices))}</tbody></table></div>`;
 
 export const statTile = (label, value, href = '', tone = '') => html`<a class="stat-tile admin-stat ${tone}" ${href ? raw(`href="${href}"`) : ''}><b class="num">${value}</b><span>${label}</span></a>`;

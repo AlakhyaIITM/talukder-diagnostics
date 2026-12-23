@@ -53,12 +53,12 @@ export default async function dashboard(root) {
     <section class="admin-section">
       <div class="row-between"><h2 class="section-sub">Today · ${todays.length} visit${todays.length === 1 ? '' : 's'}</h2>
         <a class="btn btn-sm btn-ghost" href="#/admin/bookings?when=today&status=all">See all</a></div>
-      ${todays.length ? bookingTable(todays) : html`<div class="empty card card-pad"><p>No visits booked for today.</p><a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New walk-in booking</a></div>`}
+      ${todays.length ? bookingTable(todays, invoices) : html`<div class="empty card card-pad"><p>No visits booked for today.</p><a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New walk-in booking</a></div>`}
     </section>
 
     <section class="admin-section">
       <div class="row-between"><h2 class="section-sub">Latest bookings</h2><a class="btn btn-sm btn-ghost" href="#/admin/bookings?status=all&when=all">All bookings</a></div>
-      ${bookingTable(recent)}
+      ${bookingTable(recent, invoices)}
     </section>`, html`<a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New booking</a>`));
 
   root.addEventListener('click', async (e) => {

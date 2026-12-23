@@ -1078,3 +1078,6 @@ body.has-cart-bar main { padding-bottom: 84px; }
 }
 .rp-lock { margin: 0; max-width: 34ch; text-align: right; color: #6b4a00; display: flex; gap: 6px; align-items: baseline; }
 @media (max-width: 560px) { .rp-lock { text-align: left; max-width: none; } }
+/* "Upload report" replaces "Mark completed"; disabled until the bill is fully paid */
+.up-step { display: inline-grid; gap: 2px; justify-items: start; }
+.up-why { color: #6b4a00; }

@@ -2,7 +2,7 @@
 // Same interface as supabase.js so pages don't care which one runs.
 import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS } from '../seed.js';
 import { labsOf } from '../labs.js';
-import { reportBlock } from '../invoice.js';
+import { reportBlock, completeBlock } from '../invoice.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive, syncPayments } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
@@ -325,6 +325,7 @@ export const demoApi = {
       source: isAdmin ? (payload.source || 'walkin') : 'online',
     };
     linkReferrer(d, b, isAdmin);
+    if (isAdmin && (b.status === 'completed' || b.report_path)) throw new Error('A booking is completed by uploading its report, once the bill is fully paid.');
     if (!isAdmin) {
       // same rules the live database enforces (see price_booking() in the migration)
       Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '', drawn_by: null, collector_id: null, route_order: null, collected_at: null, amount_collected: null, collected_mode: '' });
@@ -374,6 +375,11 @@ export const demoApi = {
     requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
     if (!b) throw new Error('Booking not found');
     const next = { ...b, ...patch };
+    // completed only with a report and a fully paid invoice (the database checks the same)
+    if (next.status === 'completed' && b.status !== 'completed') {
+      const why = completeBlock(next, d.invoices.find((i) => i.booking_id === id));
+      if (why) throw new Error(why);
+    }
     if ('referrer_id' in patch && patch.referrer_id !== b.referrer_id) linkReferrer(d, next, true);
     Object.assign(b, next, { updated_at: nowISO() }); save(); return clone(b);
   },

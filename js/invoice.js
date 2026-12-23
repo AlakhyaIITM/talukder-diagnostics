@@ -63,6 +63,11 @@ export function reportBlock(inv) {
   return due > 0 ? `Collect the balance of ${money(due)} before uploading the report.` : '';
 }
 
+/** A booking is completed only by uploading its report, which needs the bill fully paid. '' when allowed. */
+export function completeBlock(b, inv) {
+  return reportBlock(inv) || (b.report_path ? '' : 'Upload the report to complete the booking.');
+}
+
 /** Status pill: Paid · Part paid ₹x of ₹y · Not paid. */
 export function payBadge(inv) {
   if (inv.payment_status === 'paid') return html`<span class="badge st-completed">Paid${inv.payment_mode && (inv.payments || []).length <= 1 ? ` · ${inv.payment_mode}` : ''}</span>`;

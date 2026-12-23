@@ -233,8 +233,9 @@ await test('home collection free rule (0 = always free, N = free from N, blank =
   assert.equal(Number((await mk()).home_charge), 0);
 });
 await test('admin walk-in booking keeps admin prices, no user', async () => {
-  const b = await admin.createBooking({ patient_name: 'Walk In', phone: '9000000001', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'cbc', name: 'CBC', price: 350, final: 300 }], subtotal: 350, offer_discount: 50, home_charge: 0, total: 300, status: 'completed' });
-  assert.equal(b.source, 'walkin'); assert.equal(b.user_id, null); assert.equal(Number(b.total), 300); assert.equal(b.status, 'completed');
+  const b = await admin.createBooking({ patient_name: 'Walk In', phone: '9000000001', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'cbc', name: 'CBC', price: 350, final: 300 }], subtotal: 350, offer_discount: 50, home_charge: 0, total: 300, status: 'sample_collected' });
+  assert.equal(b.source, 'walkin'); assert.equal(b.user_id, null); assert.equal(Number(b.total), 300); assert.equal(b.status, 'sample_collected');
+  await rejects(admin.createBooking({ patient_name: 'Walk In', phone: '9000000001', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'cbc', name: 'CBC', price: 350, final: 300 }], subtotal: 350, offer_discount: 50, home_charge: 0, total: 300, status: 'completed' }), /uploading its report/);
   ctx.walk = b;
 });
 await test('invoices: create with extra discount, no duplicates, update recomputes', async () => {
@@ -282,14 +283,17 @@ await test('customer sees own invoice only; cannot create/edit invoices', async 
 console.log('\nFiles (storage)');
 await test('no report until the bill is fully paid, even with the service key', async () => {
   await rejects(admin.uploadReport(ctx.b1, pdf()), /Collect the balance/);
+  await rejects(admin.updateBooking(ctx.b1.id, { status: 'completed' }), /full payment/);
   const { error } = await service.from('bookings').update({ report_path: `${ctx.A.id}/fake.pdf` }).eq('id', ctx.b1.id).select().single();
   assert.match(error?.message || '', /full payment/);
   const part = await admin.addPayment(ctx.inv.id, { amount: 100, mode: 'Cash', note: 'Advance at blood draw' });
   assert.equal(part.payment_status, 'partial');
   await rejects(admin.uploadReport(ctx.b1, pdf()), /Collect the balance of ₹/);
   await rejects(admin.uploadReport(ctx.b2, pdf()), /Create the invoice/);
+  await rejects(admin.updateBooking(ctx.b1.id, { status: 'completed' }), /full payment/, 'an advance alone is not enough');
   ctx.inv = await admin.addPayment(ctx.inv.id, { amount: Number(part.total) - 100, mode: 'UPI', note: 'Balance at report pickup' });
   assert.equal(ctx.inv.payment_status, 'paid');
+  await rejects(admin.updateBooking(ctx.b1.id, { status: 'completed' }), /Upload the report/);
 });
 await test('admin uploads report; owner downloads; others cannot', async () => {
   const b = await admin.uploadReport(ctx.b1, pdf('CBC report (final).pdf'));
