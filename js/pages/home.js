@@ -11,8 +11,9 @@ const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'
 const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FINE = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-// a heartbeat line across the hero: flat, a beat, flat
+// a heartbeat trace across the hero: flat, a beat, flat, a beat
 const PULSE = 'M0 60 H260 l14 -6 l10 6 h18 l10 -42 l14 84 l12 -54 l8 12 h30 l12 -8 l12 8 H700 l14 -6 l10 6 h18 l10 -42 l14 84 l12 -54 l8 12 h30 l12 -8 l12 8 H1200';
+
 
 export default function home(root) {
   setTitle('');
@@ -30,12 +31,10 @@ export default function home(root) {
   const firstSlot = (s.slots?.[0] || '06:30 – 07:30 AM').split('–')[0].trim();
   const wa = waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a home collection.`);
   const phone = phonesOf(s)[0] || s.phone;
-  const ticker = [...new Set([...tests.filter((t) => t.popular), ...tests].map((t) => t.name))].slice(0, 16);
 
   render(root, html`
   <section class="hero">
     <div class="hero-bg" aria-hidden="true">
-      <i class="aurora a1"></i><i class="aurora a2"></i><i class="aurora a3"></i>
       <svg class="hero-pulse" viewBox="0 0 1200 120" preserveAspectRatio="none"><path class="pulse-base" d="${PULSE}"/><path class="pulse-run" d="${PULSE}" pathLength="1000"/></svg>
     </div>
     <div class="container hero-inner">
@@ -50,7 +49,7 @@ export default function home(root) {
         </form>
         <div class="quick-chips">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
         <div class="hero-ctas">
-          <a class="btn btn-glow btn-lg" href="#/packages">View health packages ${icon('chevron')}</a>
+          <a class="btn btn-light btn-lg" href="#/packages">View health packages</a>
           <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} Book on WhatsApp</a>
         </div>
         <div class="stats">
@@ -74,17 +73,14 @@ export default function home(root) {
             <div class="hv-foot">${icon('download')} Download PDF</div>
           </div>
           <div class="hv-float hv-float-b"><div class="hv-card hv-wa">${icon('whatsapp')}<span>Report sent on WhatsApp</span></div></div>
-          <div class="hv-float hv-float-c"><div class="hv-card hv-chip">${icon('clock')}<span><b>24 h</b> most reports</span></div></div>
         </div>
       </div>
     </div>
   </section>
 
-  ${ticker.length > 5 ? html`<div class="ticker" aria-hidden="true"><div class="ticker-track">${[0, 1].map(() => html`<div class="ticker-set">${ticker.map((n) => html`<span>${icon('drop')}${n}</span>`)}</div>`)}</div></div>` : ''}
-
   <section class="section bento-wrap" aria-labelledby="why-title">
     <div class="container">
-      <div class="section-head" data-reveal><div><span class="kicker">Why ${s.lab_name}</span><h2 id="why-title">Everything a lab visit should be. Without the visit.</h2></div></div>
+      <div class="section-head" data-reveal><div><h2 id="why-title">Why book with us</h2></div></div>
       <div class="bento" data-stagger>
         <div class="tile tile-hero">
           <span class="tile-icon">${icon('home')}</span>
@@ -116,7 +112,7 @@ export default function home(root) {
 
   <section class="section">
     <div class="container">
-      <div class="section-head" data-reveal><div><span class="kicker">Health packages</span><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div>
+      <div class="section-head" data-reveal><div><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div>
       <div class="grid grid-3" data-stagger>${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
     </div>
   </section>
@@ -125,14 +121,14 @@ export default function home(root) {
 
   <section class="section defer">
     <div class="container">
-      <div class="section-head" data-reveal><div><span class="kicker">Individual tests</span><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
+      <div class="section-head" data-reveal><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
       <div class="grid grid-4" data-stagger>${popularTests.map(itemCard)}</div>
     </div>
   </section>
 
   <section class="section defer" style="padding-top:0">
     <div class="container">
-      <div class="section-head" data-reveal><div><span class="kicker">Browse</span><h2>Browse by category</h2></div></div>
+      <div class="section-head" data-reveal><div><h2>Browse by category</h2></div></div>
       <div class="grid grid-4" data-stagger>${cats.map((c) => html`
         <a class="card cat-tile" href="#/tests?cat=${encodeURIComponent(c)}">
           <span class="perk-icon">${icon(CATEGORY_ICON[c] || 'flask')}</span>
@@ -147,19 +143,19 @@ export default function home(root) {
 
   <section class="section defer section-white how" aria-labelledby="how-title">
     <div class="container">
-      <div class="section-head" data-reveal><div><span class="kicker">How it works</span><h2 id="how-title">From booking to report in four steps</h2><p>Book in under a minute, no payment needed online</p></div></div>
+      <div class="section-head" data-reveal><div><h2 id="how-title">How it works</h2><p>Book in under a minute, no payment needed online</p></div></div>
       <ol class="how-steps" data-stagger>
-        <li><span class="how-no" data-n="01" aria-hidden="true"></span><span class="tile-icon">${icon('calendar')}</span><h3>Book online</h3><p>Pick your tests and a time slot, for yourself or family.</p></li>
-        <li><span class="how-no" data-n="02" aria-hidden="true"></span><span class="tile-icon">${icon('drop')}</span><h3>We collect the sample</h3><p>At your home${fee && alwaysFree ? ' for free' : ''}, or visit our lab with no waiting.</p></li>
-        <li><span class="how-no" data-n="03" aria-hidden="true"></span><span class="tile-icon">${icon('file')}</span><h3>Get your report</h3><p>Download it from your account. We’ll also WhatsApp you.</p></li>
-        <li><span class="how-no" data-n="04" aria-hidden="true"></span><span class="tile-icon">${icon('rupee')}</span><h3>Pay at visit</h3><p>Cash, UPI or card. You get a proper invoice.</p></li>
+        <li><h3>Book online</h3><p>Pick your tests and a time slot, for yourself or family.</p></li>
+        <li><h3>We collect the sample</h3><p>At your home${fee && alwaysFree ? ' for free' : ''}, or visit our lab with no waiting.</p></li>
+        <li><h3>Get your report</h3><p>Download it from your account. We’ll also WhatsApp you.</p></li>
+        <li><h3>Pay at visit</h3><p>Cash, UPI or card. You get a proper invoice.</p></li>
       </ol>
     </div>
   </section>
 
   ${s.google_api_key || (s.testimonials || []).length || reviewButtons(s) ? html`<section class="section defer" id="reviews" aria-labelledby="reviews-title">
     <div class="container">
-      <div class="section-head" data-reveal><div><span class="kicker">Reviews</span><h2 id="reviews-title">What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
+      <div class="section-head" data-reveal><div><h2 id="reviews-title">What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
       <div id="rv-body" aria-live="polite">${(s.testimonials || []).length || !s.google_api_key ? testimonialCards(s.testimonials || []) : html`<p class="muted">Loading reviews from Google…</p>`}</div>
     </div>
   </section>` : ''}
@@ -168,11 +164,11 @@ export default function home(root) {
     <div class="container">
       <div class="cta-panel" data-reveal>
         <div class="cta-copy">
-          <h2 id="cta-title">Book today. <em>Tested tomorrow morning.</em></h2>
-          <p>Choose your tests online, or just message us and we’ll arrange everything.</p>
+          <h2 id="cta-title">Book a home collection</h2>
+          <p>Choose your tests online, or message us on WhatsApp and we’ll arrange it for you.</p>
         </div>
         <div class="cta-actions">
-          <a class="btn btn-glow btn-lg" href="#/tests">Book a test ${icon('chevron')}</a>
+          <a class="btn btn-light btn-lg" href="#/tests">Book a test</a>
           <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
           ${phone ? html`<a class="btn btn-glass btn-lg" href="tel:+91${phone}">${icon('phone')} Call</a>` : ''}
         </div>
@@ -182,13 +178,15 @@ export default function home(root) {
 
   <section class="section defer" style="padding-top:0" id="contact">
     <div class="container">
-      <div class="section-head" data-reveal><div><span class="kicker">Visit us</span><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
+      <div class="section-head" data-reveal><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
       ${contactBlock(s)}
     </div>
   </section>`);
 
   reveal(root);
   tilt(root.querySelector('.hero'));
+  countUp(root.querySelectorAll('.hero .stat b'));
+  const offHero = heroHeader(root.querySelector('.hero'));
 
   // Google reviews load when the section comes near the screen; the lab's own quotes stay if they can't
   const rv = root.querySelector('#reviews');
@@ -217,6 +215,19 @@ export default function home(root) {
     const q = e.target.q.value.trim();
     go(q ? `#/tests?q=${encodeURIComponent(q)}` : '#/tests');
   });
+  return offHero; // the router calls this when the page is left
+}
+
+// While the dark hero is under the header, the header turns to dark glass and joins it; past the hero it
+// goes back to frosted white. Returns the clean-up for when the page is left.
+function heroHeader(hero) {
+  const b = document.body;
+  if (!hero || !('IntersectionObserver' in window)) return () => {};
+  b.classList.add('on-hero');
+  const h = document.getElementById('site-header')?.offsetHeight || 60;
+  const io = new IntersectionObserver(([e]) => b.classList.toggle('on-hero', e.isIntersecting), { rootMargin: `-${h}px 0px 0px 0px` });
+  io.observe(hero);
+  return () => { io.disconnect(); b.classList.remove('on-hero'); };
 }
 
 // Sections rise in once, as they first come on screen. Nothing is hidden unless motion is welcome and the
@@ -235,7 +246,8 @@ function reveal(root) {
   });
 }
 
-// The report card leans gently toward the pointer (mouse only; off for reduced motion)
+
+// The report card leans a little toward the mouse (mouse only; off for reduced motion)
 function tilt(hero) {
   const stage = hero?.querySelector('.hv-stage');
   if (!stage || REDUCED() || !FINE()) return;
@@ -247,11 +259,30 @@ function tilt(hero) {
       const r = stage.getBoundingClientRect();
       const x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2 + 200)));
       const y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2 + 200)));
-      stage.style.setProperty('--ry', `${(x * 6).toFixed(2)}deg`);
-      stage.style.setProperty('--rx', `${(-y * 5).toFixed(2)}deg`);
+      stage.style.setProperty('--ry', `${(x * 5).toFixed(2)}deg`);
+      stage.style.setProperty('--rx', `${(-y * 4).toFixed(2)}deg`);
     });
   });
   hero.addEventListener('pointerleave', () => { stage.style.setProperty('--ry', '0deg'); stage.style.setProperty('--rx', '0deg'); });
+}
+
+// The hero's numbers count up once, quickly, from zero to their real value ("25,000+" keeps its comma and plus)
+function countUp(els) {
+  if (REDUCED()) return;
+  els.forEach((el) => {
+    const text = el.textContent; const m = text.match(/^(\D*)([\d,]+)(.*)$/);
+    if (!m) return;
+    const end = Number(m[2].replace(/,/g, '')); if (!end) return;
+    const t0 = performance.now(); const dur = 900;
+    el.style.minWidth = `${el.offsetWidth}px`; // no layout shift while the digits change
+    const step = (now) => {
+      if (!el.isConnected) return;
+      const k = Math.min(1, (now - t0) / dur); const eased = 1 - (1 - k) ** 3;
+      el.textContent = k < 1 ? `${m[1]}${Math.round(end * eased).toLocaleString('en-IN')}${m[3]}` : text;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 // The reference lab we send specialised tests to. Their own published figures, in our words, linked back.

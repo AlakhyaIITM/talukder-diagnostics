@@ -199,7 +199,7 @@ Apple-inspired, applied with the `audit-suite` design plugins (emil-design-engin
 - Touch: 44 px tap targets, 16 px inputs (no iOS zoom), safe-area insets, `touch-action: manipulation`, modals don't scroll the page behind them
 - Accessibility: skip link, visible focus rings, `aria-live` toasts, labelled icon buttons, focus returns to the opener when a dialog closes
 - Fixed z-index scale; long lists use `content-visibility` to stay fast on low-end phones
-- **Home page (redesign):** a dark deep-teal hero with slowly drifting aurora light, a lab-paper grid, a heartbeat line, a headline in gradient colours and the report card leaning gently toward the mouse; a slow ribbon of test names; a bento grid of reasons to book; the sections rise in as they come on screen; a closing call-to-action band. Under reduced motion all of it stands still and fades only.
+- **Home page (redesign):** solid colours only, no neon, glows or gradient text. A deep-teal hero with faint ECG-paper squares and a heartbeat trace behind the report card, a thin ring with one dot travelling round it, the card leaning a little toward the mouse, the hero numbers counting up once; the header takes the hero's colour while over it. Plain headings, a grid of reasons to book, a numbered how-it-works, a closing call to action. Sections rise in as they come on screen. Under reduced motion all of it stands still and fades only.
 
 ## 5. Phases
 
