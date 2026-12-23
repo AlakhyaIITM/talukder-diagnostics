@@ -47,7 +47,7 @@ export default async function invoicePage(app, { params }) {
       <article class="invoice-sheet" aria-label="Invoice ${inv.invoice_no}">
         <header class="inv-head">
           <div class="inv-lab">
-            <img src="assets/logo.svg" alt="" width="44" height="44">
+            <img src="assets/logo.svg" alt="" width="71" height="44">
             <div><b class="inv-lab-name">${s.lab_name}</b>
               ${labsOf(s).map((l) => html`<span>${labsOf(s).length > 1 ? `${l.name}: ` : ''}${l.address}</span>`)}
               <span>Phone ${phonesOf(s).map(fmtPhone).join(' / ') || s.phone}${s.email ? html` · ${s.email}` : ''}</span>

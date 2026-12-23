@@ -128,7 +128,7 @@ function renderHeader() {
   render($('#site-header'), html`
     <div class="container header-inner">
       <a class="brand" href="#/">
-        <img src="assets/logo.svg" alt="" width="36" height="36">
+        <img src="assets/logo.svg" alt="" width="58" height="36">
         <span class="brand-name" translate="no">${s.lab_name}<small>Pathology & Blood Tests</small></span>
       </a>
       <nav class="nav" aria-label="Main">${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}</nav>
@@ -173,7 +173,7 @@ function renderFooter() {
   render($('#site-footer'), html`
     <div class="container footer-grid">
       <div>
-        <div class="brand"><img src="assets/logo.svg" alt="" width="36" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>${s.accreditation || 'Pathology & Blood Tests'}</small></span></div>
+        <div class="brand"><img src="assets/logo.svg" alt="" width="58" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>${s.accreditation || 'Pathology & Blood Tests'}</small></span></div>
         ${labsOf(s).map((l) => html`<p><b>${l.name}</b> · ${l.address}<br><span class="small">${l.timings}</span></p>`)}
       </div>
       <div><h2 class="footer-title">Quick links</h2><ul>

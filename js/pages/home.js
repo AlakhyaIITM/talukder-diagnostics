@@ -48,17 +48,17 @@ export default function home(root) {
         ${partner ? html`<a class="hero-trust" href="#partner">${icon('shield')}<span>Advanced tests processed with <b>${partner.name}</b>${(partner.accreditations || []).length ? html` · ${partner.accreditations.slice(0, 2).map((a) => a.name).join(' & ')} accredited` : ''}</span></a>` : ''}
       </div>
       <div class="hero-visual" aria-hidden="true">
-        <div class="hv-card hv-booked">
+        <div class="hv-float hv-float-a"><div class="hv-card hv-booked">
           <span class="hv-dot">${icon('check')}</span>
           <div><b>Home collection booked</b><span>Tomorrow · ${(s.slots?.[0] || '06:30 – 07:30 AM').split('–')[0].trim()} · ${alwaysFree ? 'Free' : 'At your door'}</span></div>
-        </div>
+        </div></div>
         <div class="hv-card hv-report">
           <div class="hv-head"><span class="perk-icon">${icon('file')}</span><div><b>Your report is ready</b><span>Sample report · verified by pathologist</span></div></div>
-          ${[['Haemoglobin', '13.8 g/dL', 62], ['TSH', '2.1 µIU/mL', 40], ['Vitamin D', '32 ng/mL', 55], ['HbA1c', '5.4 %', 35]].map(([n, v, pos]) => html`
-          <div class="hv-row"><span>${n}</span><b>${v}</b><span class="hv-bar"><i style="left:${pos}%"></i></span></div>`)}
+          ${[['Haemoglobin', '13.8 g/dL', 62], ['TSH', '2.1 µIU/mL', 40], ['Vitamin D', '32 ng/mL', 55], ['HbA1c', '5.4 %', 35]].map(([n, v, pos], i) => html`
+          <div class="hv-row" style="--i:${i}"><span>${n}</span><b>${v}</b><span class="hv-bar"><i style="left:${pos}%"></i></span></div>`)}
           <div class="hv-foot">${icon('download')} Download PDF</div>
         </div>
-        <div class="hv-card hv-wa">${icon('whatsapp')}<span>Report sent on WhatsApp</span></div>
+        <div class="hv-float hv-float-b"><div class="hv-card hv-wa">${icon('whatsapp')}<span>Report sent on WhatsApp</span></div></div>
       </div>
     </div>
   </section>
