@@ -1,4 +1,4 @@
-import { html, render, waLink } from '../ui.js';
+import { html, render, waLink, phonesOf } from '../ui.js';
 import { icon } from '../icons.js';
 import { labsOf } from '../labs.js';
 import { store } from '../store.js';
@@ -8,6 +8,11 @@ import { reviewButtons } from '../reviews.js';
 import { loadGoogleReviews, googleReviewCards } from '../google-reviews.js';
 
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
+const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FINE = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+// a heartbeat line across the hero: flat, a beat, flat
+const PULSE = 'M0 60 H260 l14 -6 l10 6 h18 l10 -42 l14 84 l12 -54 l8 12 h30 l12 -8 l12 8 H700 l14 -6 l10 6 h18 l10 -42 l14 84 l12 -54 l8 12 h30 l12 -8 l12 8 H1200';
 
 export default function home(root) {
   setTitle('');
@@ -22,13 +27,20 @@ export default function home(root) {
   const fee = Number(s.home_collection_fee) || 0;
   const partner = s.partner?.show && s.partner?.name ? s.partner : null;
   const alwaysFree = s.free_home_collection_above === 0 || s.free_home_collection_above === '0';
+  const firstSlot = (s.slots?.[0] || '06:30 – 07:30 AM').split('–')[0].trim();
+  const wa = waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a home collection.`);
+  const phone = phonesOf(s)[0] || s.phone;
+  const ticker = [...new Set([...tests.filter((t) => t.popular), ...tests].map((t) => t.name))].slice(0, 16);
 
   render(root, html`
   <section class="hero">
-    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-bg" aria-hidden="true">
+      <i class="aurora a1"></i><i class="aurora a2"></i><i class="aurora a3"></i>
+      <svg class="hero-pulse" viewBox="0 0 1200 120" preserveAspectRatio="none"><path class="pulse-base" d="${PULSE}"/><path class="pulse-run" d="${PULSE}" pathLength="1000"/></svg>
+    </div>
     <div class="container hero-inner">
       <div class="hero-copy">
-        <span class="eyebrow">${icon('home')} Home sample collection${alwaysFree && fee ? html` — <span class="strike">₹${fee}</span>&nbsp;<b class="free-tag">FREE</b>` : ''}</span>
+        <span class="eyebrow"><span class="live-dot"></span> Home sample collection${alwaysFree && fee ? html` — <span class="strike">₹${fee}</span>&nbsp;<b class="free-tag">FREE</b>` : ''}</span>
         <h1>Blood tests at home.<br><em>Reports on your phone.</em></h1>
         <p class="hero-lead">${s.tagline}</p>
         <form class="search-box" id="hero-search" role="search">
@@ -38,8 +50,8 @@ export default function home(root) {
         </form>
         <div class="quick-chips">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
         <div class="hero-ctas">
-          <a class="btn btn-primary btn-lg" href="#/packages">View health packages</a>
-          <a class="btn btn-wa btn-lg" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a home collection.`)}" target="_blank" rel="noopener">${icon('whatsapp')} Book on WhatsApp</a>
+          <a class="btn btn-glow btn-lg" href="#/packages">View health packages ${icon('chevron')}</a>
+          <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} Book on WhatsApp</a>
         </div>
         <div class="stats">
           <div class="stat"><b>${s.years || 10}+</b><span>years of service</span></div>
@@ -49,52 +61,79 @@ export default function home(root) {
         ${partner ? html`<a class="hero-trust" href="#partner">${icon('shield')}<span>Advanced tests processed with <b>${partner.name}</b>${(partner.accreditations || []).length ? html` · ${partner.accreditations.slice(0, 2).map((a) => a.name).join(' & ')} accredited` : ''}</span></a>` : ''}
       </div>
       <div class="hero-visual" aria-hidden="true">
-        <div class="hv-float hv-float-a"><div class="hv-card hv-booked">
-          <span class="hv-dot">${icon('check')}</span>
-          <div><b>Home collection booked</b><span>Tomorrow · ${(s.slots?.[0] || '06:30 – 07:30 AM').split('–')[0].trim()} · ${alwaysFree ? 'Free' : 'At your door'}</span></div>
-        </div></div>
-        <div class="hv-card hv-report">
-          <div class="hv-head"><span class="perk-icon">${icon('file')}</span><div><b>Your report is ready</b><span>Sample report · verified by pathologist</span></div></div>
-          ${[['Haemoglobin', '13.8 g/dL', 62], ['TSH', '2.1 µIU/mL', 40], ['Vitamin D', '32 ng/mL', 55], ['HbA1c', '5.4 %', 35]].map(([n, v, pos], i) => html`
-          <div class="hv-row" style="--i:${i}"><span>${n}</span><b>${v}</b><span class="hv-bar"><i style="left:${pos}%"></i></span></div>`)}
-          <div class="hv-foot">${icon('download')} Download PDF</div>
+        <div class="hv-stage">
+          <span class="hv-ring"></span>
+          <div class="hv-float hv-float-a"><div class="hv-card hv-booked">
+            <span class="hv-dot">${icon('check')}</span>
+            <div><b>Home collection booked</b><span>Tomorrow · ${firstSlot} · ${alwaysFree ? 'Free' : 'At your door'}</span></div>
+          </div></div>
+          <div class="hv-card hv-report">
+            <div class="hv-head"><span class="perk-icon">${icon('file')}</span><div><b>Your report is ready</b><span>Sample report · verified by pathologist</span></div></div>
+            ${[['Haemoglobin', '13.8 g/dL', 62], ['TSH', '2.1 µIU/mL', 40], ['Vitamin D', '32 ng/mL', 55], ['HbA1c', '5.4 %', 35]].map(([n, v, pos], i) => html`
+            <div class="hv-row" style="--i:${i}"><span>${n}</span><b>${v}</b><span class="hv-bar"><i style="left:${pos}%"></i></span></div>`)}
+            <div class="hv-foot">${icon('download')} Download PDF</div>
+          </div>
+          <div class="hv-float hv-float-b"><div class="hv-card hv-wa">${icon('whatsapp')}<span>Report sent on WhatsApp</span></div></div>
+          <div class="hv-float hv-float-c"><div class="hv-card hv-chip">${icon('clock')}<span><b>24 h</b> most reports</span></div></div>
         </div>
-        <div class="hv-float hv-float-b"><div class="hv-card hv-wa">${icon('whatsapp')}<span>Report sent on WhatsApp</span></div></div>
       </div>
     </div>
   </section>
 
-  <section class="perk-strip" aria-label="Why book with us">
-    <div class="container perk-grid">
-      <div class="perk"><div class="perk-icon">${icon('home')}</div><div><b>Free home collection ${fee && alwaysFree ? html`<span class="strike small">₹${fee}</span>` : ''}</b><span>At your door from ${(s.slots?.[0] || '6:30 AM').split('–')[0].trim()}</span></div></div>
-      <div class="perk"><div class="perk-icon">${icon('file')}</div><div><b>Reports on your phone</b><span>Most within 24 hours</span></div></div>
-      <div class="perk"><div class="perk-icon">${icon('shield')}</div><div><b>Accurate & verified</b><span>${s.accreditation}</span></div></div>
-      <div class="perk"><div class="perk-icon">${icon('rupee')}</div><div><b>Pay at visit</b><span>Cash, UPI or card</span></div></div>
+  ${ticker.length > 5 ? html`<div class="ticker" aria-hidden="true"><div class="ticker-track">${[0, 1].map(() => html`<div class="ticker-set">${ticker.map((n) => html`<span>${icon('drop')}${n}</span>`)}</div>`)}</div></div>` : ''}
+
+  <section class="section bento-wrap" aria-labelledby="why-title">
+    <div class="container">
+      <div class="section-head" data-reveal><div><span class="kicker">Why ${s.lab_name}</span><h2 id="why-title">Everything a lab visit should be. Without the visit.</h2></div></div>
+      <div class="bento" data-stagger>
+        <div class="tile tile-hero">
+          <span class="tile-icon">${icon('home')}</span>
+          <div class="tile-big">${alwaysFree ? html`FREE${fee ? html` <span class="strike">₹${fee}</span>` : ''}` : 'At your door'}</div>
+          <h3>Home sample collection</h3>
+          <p>We come to your door from ${firstSlot}, for you and your family.</p>
+        </div>
+        <div class="tile">
+          <span class="tile-icon">${icon('file')}</span>
+          <div class="tile-big">24<small>h</small></div>
+          <h3>Reports on your phone</h3>
+          <p>Most reports within a day, as a PDF in your account and on WhatsApp.</p>
+        </div>
+        <div class="tile">
+          <span class="tile-icon">${icon('shield')}</span>
+          <h3>Accurate & verified</h3>
+          <p>${s.accreditation}</p>
+        </div>
+        <div class="tile tile-wide">
+          <span class="tile-icon">${icon('rupee')}</span>
+          <div><h3>Pay at visit, nothing online</h3><p>Pay when we collect the sample and get a proper invoice.</p></div>
+          <div class="pay-pills"><span>Cash</span><span>UPI</span><span>Card</span></div>
+        </div>
+      </div>
     </div>
   </section>
 
-  ${banners.length ? html`<section class="section-sm"><div class="container offer-strip">${banners.map(offerCard)}</div></section>` : ''}
+  ${banners.length ? html`<section class="section-sm"><div class="container offer-strip" data-stagger>${banners.map(offerCard)}</div></section>` : ''}
 
   <section class="section">
     <div class="container">
-      <div class="section-head"><div><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div>
-      <div class="grid grid-3">${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
+      <div class="section-head" data-reveal><div><span class="kicker">Health packages</span><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div>
+      <div class="grid grid-3" data-stagger>${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
     </div>
   </section>
 
   ${partner ? partnerSection(partner, s) : ''}
 
-  <section class="section defer" style="padding-top:0">
+  <section class="section defer">
     <div class="container">
-      <div class="section-head"><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
-      <div class="grid grid-4">${popularTests.map(itemCard)}</div>
+      <div class="section-head" data-reveal><div><span class="kicker">Individual tests</span><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
+      <div class="grid grid-4" data-stagger>${popularTests.map(itemCard)}</div>
     </div>
   </section>
 
   <section class="section defer" style="padding-top:0">
     <div class="container">
-      <div class="section-head"><div><h2>Browse by category</h2></div></div>
-      <div class="grid grid-4">${cats.map((c) => html`
+      <div class="section-head" data-reveal><div><span class="kicker">Browse</span><h2>Browse by category</h2></div></div>
+      <div class="grid grid-4" data-stagger>${cats.map((c) => html`
         <a class="card cat-tile" href="#/tests?cat=${encodeURIComponent(c)}">
           <span class="perk-icon">${icon(CATEGORY_ICON[c] || 'flask')}</span>
           <span><b>${c}</b><span>${tests.filter((t) => t.category === c).length} tests</span></span>
@@ -106,31 +145,50 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section defer section-white">
+  <section class="section defer section-white how" aria-labelledby="how-title">
     <div class="container">
-      <div class="section-head"><div><h2>How it works</h2><p>Book in under a minute — no payment needed online</p></div></div>
-      <div class="steps">
-        <div class="card step"><h3>Book online</h3><p>Pick your tests and a time slot, for yourself or family.</p></div>
-        <div class="card step"><h3>We collect the sample</h3><p>At your home${fee && alwaysFree ? ' for free' : ''}, or visit our lab — no waiting.</p></div>
-        <div class="card step"><h3>Get your report</h3><p>Download it from your account. We’ll also WhatsApp you.</p></div>
-        <div class="card step"><h3>Pay at visit</h3><p>Cash, UPI or card. You get a proper invoice.</p></div>
-      </div>
+      <div class="section-head" data-reveal><div><span class="kicker">How it works</span><h2 id="how-title">From booking to report in four steps</h2><p>Book in under a minute, no payment needed online</p></div></div>
+      <ol class="how-steps" data-stagger>
+        <li><span class="how-no" data-n="01" aria-hidden="true"></span><span class="tile-icon">${icon('calendar')}</span><h3>Book online</h3><p>Pick your tests and a time slot, for yourself or family.</p></li>
+        <li><span class="how-no" data-n="02" aria-hidden="true"></span><span class="tile-icon">${icon('drop')}</span><h3>We collect the sample</h3><p>At your home${fee && alwaysFree ? ' for free' : ''}, or visit our lab with no waiting.</p></li>
+        <li><span class="how-no" data-n="03" aria-hidden="true"></span><span class="tile-icon">${icon('file')}</span><h3>Get your report</h3><p>Download it from your account. We’ll also WhatsApp you.</p></li>
+        <li><span class="how-no" data-n="04" aria-hidden="true"></span><span class="tile-icon">${icon('rupee')}</span><h3>Pay at visit</h3><p>Cash, UPI or card. You get a proper invoice.</p></li>
+      </ol>
     </div>
   </section>
 
   ${s.google_api_key || (s.testimonials || []).length || reviewButtons(s) ? html`<section class="section defer" id="reviews" aria-labelledby="reviews-title">
     <div class="container">
-      <div class="section-head"><div><h2 id="reviews-title">What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
+      <div class="section-head" data-reveal><div><span class="kicker">Reviews</span><h2 id="reviews-title">What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
       <div id="rv-body" aria-live="polite">${(s.testimonials || []).length || !s.google_api_key ? testimonialCards(s.testimonials || []) : html`<p class="muted">Loading reviews from Google…</p>`}</div>
     </div>
   </section>` : ''}
 
+  <section class="section defer cta" aria-labelledby="cta-title">
+    <div class="container">
+      <div class="cta-panel" data-reveal>
+        <div class="cta-copy">
+          <h2 id="cta-title">Book today. <em>Tested tomorrow morning.</em></h2>
+          <p>Choose your tests online, or just message us and we’ll arrange everything.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-glow btn-lg" href="#/tests">Book a test ${icon('chevron')}</a>
+          <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
+          ${phone ? html`<a class="btn btn-glass btn-lg" href="tel:+91${phone}">${icon('phone')} Call</a>` : ''}
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="section defer" style="padding-top:0" id="contact">
     <div class="container">
-      <div class="section-head"><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
+      <div class="section-head" data-reveal><div><span class="kicker">Visit us</span><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
       ${contactBlock(s)}
     </div>
   </section>`);
+
+  reveal(root);
+  tilt(root.querySelector('.hero'));
 
   // Google reviews load when the section comes near the screen; the lab's own quotes stay if they can't
   const rv = root.querySelector('#reviews');
@@ -161,13 +219,47 @@ export default function home(root) {
   });
 }
 
+// Sections rise in once, as they first come on screen. Nothing is hidden unless motion is welcome and the
+// observer exists, so content can never get stuck invisible.
+function reveal(root) {
+  if (REDUCED() || !('IntersectionObserver' in window)) return;
+  const els = root.querySelectorAll('[data-reveal], [data-stagger]');
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }, { rootMargin: '0px 0px -8% 0px' });
+  els.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top < innerHeight && r.bottom > 0) return; // already on screen: no hide-then-show flash
+    el.classList.add('pending');
+    io.observe(el);
+  });
+}
+
+// The report card leans gently toward the pointer (mouse only; off for reduced motion)
+function tilt(hero) {
+  const stage = hero?.querySelector('.hv-stage');
+  if (!stage || REDUCED() || !FINE()) return;
+  let raf = 0;
+  hero.addEventListener('pointermove', (e) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const r = stage.getBoundingClientRect();
+      const x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2 + 200)));
+      const y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2 + 200)));
+      stage.style.setProperty('--ry', `${(x * 6).toFixed(2)}deg`);
+      stage.style.setProperty('--rx', `${(-y * 5).toFixed(2)}deg`);
+    });
+  });
+  hero.addEventListener('pointerleave', () => { stage.style.setProperty('--ry', '0deg'); stage.style.setProperty('--rx', '0deg'); });
+}
 
 // The reference lab we send specialised tests to. Their own published figures, in our words, linked back.
 function partnerSection(p, s) {
   const host = (() => { try { const u = new URL(p.url); return u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } })();
   return html`<section class="section defer partner" id="partner" aria-labelledby="partner-title">
     <div class="container">
-      <div class="partner-panel">
+      <div class="partner-panel" data-reveal>
         <div class="partner-copy">
           <span class="partner-eyebrow">Our reference lab partner</span>
           <h2 id="partner-title">Specialised tests, processed by ${p.name}</h2>
