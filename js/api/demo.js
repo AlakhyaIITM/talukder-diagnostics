@@ -1,11 +1,11 @@
 // DEMO backend — everything stored in this browser's localStorage.
 // Same interface as supabase.js so pages don't care which one runs.
-import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_DOCTORS } from '../seed.js';
+import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS } from '../seed.js';
 import { labsOf } from '../labs.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
-const KEY = 'td_demo_v2'; // v2: two labs and collectors
+const KEY = 'td_demo_v3'; // v3: referrers and staff incentives
 let db = null;
 const listeners = new Set();
 
@@ -36,19 +36,25 @@ function buildSeed() {
   const d = {
     users: [], family: [], items: clone(CATALOG), files: {},
     offers: OFFERS_REL.map(({ start, end, ...o }) => ({ ...o, start_date: addDays(today, start), end_date: addDays(today, end), created_at: nowISO() })),
-    settings: clone(SETTINGS), bookings: [], invoices: [], seq: { booking: 1000, invoice: 0 }, session: null,
+    settings: clone(SETTINGS), bookings: [], invoices: [], referrers: [], payouts: [], seq: { booking: 1000, invoice: 0 }, session: null,
   };
   const mkUser = (name, phone, password, role, gender, age, address) => {
     const u = { id: uid(), name, phone, password, role, gender, dob: addDays(today, -Math.round(age * 365.25)), address, email: '', created_at: new Date(Date.now() - (30 + r() * 300) * 864e5).toISOString() };
     d.users.push(u); return u;
   };
   mkUser(DEMO_ADMIN.name, DEMO_ADMIN.phone, DEMO_ADMIN.password, 'admin', 'M', 40, '');
-  const collectors = DEMO_COLLECTORS.map((c) => Object.assign(mkUser(c.name, c.phone, c.password, 'collector', 'M', 30, ''), { lab_id: c.lab_id }));
+  const collectors = DEMO_COLLECTORS.map((c) => Object.assign(mkUser(c.name, c.phone, c.password, 'collector', 'M', 30, ''), { lab_id: c.lab_id, incentive_per_sample: c.incentive_per_sample || 0 }));
   const amit = mkUser(DEMO_CUSTOMER.name, DEMO_CUSTOMER.phone, DEMO_CUSTOMER.password, 'customer', 'M', 34, 'Ward 7, near Falakata Bus Stand, Falakata');
   d.family.push({ id: uid(), user_id: amit.id, name: 'Sunita Kumar', relation: 'Mother', gender: 'F', age: 61, created_at: nowISO() });
   d.family.push({ id: uid(), user_id: amit.id, name: 'Rakesh Kumar', relation: 'Father', gender: 'M', age: 66, created_at: nowISO() });
   const customers = [amit, ...DEMO_PEOPLE.map(([n, p, g, a, addr]) => mkUser(n, p, 'demo123', 'customer', g, a, addr))];
 
+  d.referrers = DEMO_REFERRERS.map((x) => ({ ...x, id: uid(), active: true, created_at: nowISO() }));
+  // about half the bookings name a referrer; a few typed names aren't on the list yet
+  const rd = rng(7); // own sequence, so the rest of the demo data stays the same
+  const one = (a) => a[Math.floor(rd() * a.length)];
+  let turn = 0; // referred bookings go round the list, so every doctor, pharmacy and lab has some
+  const pickReferrer = () => { const x = rd(); return x < 0.5 ? d.referrers[turn++ % d.referrers.length] : x < 0.57 ? { id: null, name: one(DEMO_TYPED_REFERRERS) } : null; };
   const items = d.items;
   const popular = items.filter((i) => i.popular);
   const slots = SETTINGS.slots;
@@ -70,6 +76,7 @@ function buildSeed() {
     if (offset > 0) status = r() < 0.5 ? 'pending' : 'confirmed';
     else if (offset === 0) status = ['pending', 'confirmed', 'sample_collected', 'sample_collected'][n % 4];
     else status = r() < 0.08 ? 'cancelled' : (offset > -3 && r() < 0.5 ? 'sample_collected' : 'completed');
+    const ref = pickReferrer();
     const created = new Date(new Date(date + 'T08:00:00').getTime() - (r() * 3 + (offset > 0 ? 0 : 0.2)) * 864e5);
     const b = {
       id: uid(), booking_no: 'TD' + (++d.seq.booking), user_id: walkin ? null : cust.id, source: walkin ? 'walkin' : 'online',
@@ -79,7 +86,7 @@ function buildSeed() {
       collector_id: null, route_order: null, lat: null, lng: null, collected_at: null, amount_collected: null, collected_mode: '',
       slot_date: date, slot_time: pick(slots), items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
       coupon_code: null, coupon_discount: 0, home_charge: t.homeCharge, total: t.total, status,
-      referred_by: pick(DEMO_DOCTORS), notes: r() < 0.2 ? 'Please call before coming' : '', admin_notes: '',
+      referrer_id: ref?.id || null, referred_by: ref?.name || '', drawn_by: null, notes: r() < 0.2 ? 'Please call before coming' : '', admin_notes: '',
       prescription_path: null, report_path: null, report_uploaded_at: null, invoice_id: null,
       created_at: (created > new Date() ? new Date() : created).toISOString(), updated_at: nowISO(),
     };
@@ -97,8 +104,14 @@ function buildSeed() {
     const perDay = {};
     for (const b of mine) {
       b.collector_id = c.id; b.route_order = (perDay[b.slot_date] = (perDay[b.slot_date] || 0) + 1);
-      if (b.status === 'sample_collected') Object.assign(b, { collected_at: new Date(b.slot_date + 'T07:40:00').toISOString(), amount_collected: b.total, collected_mode: 'Cash' });
+      if (b.status === 'sample_collected') Object.assign(b, { drawn_by: c.id, collected_at: new Date(b.slot_date + 'T07:40:00').toISOString(), amount_collected: b.total, collected_mode: 'Cash' });
     }
+  }
+  // past samples: home visits were drawn by that lab's collector; at the lab, by a technician about a third of the time (else the owner)
+  for (const b of d.bookings) {
+    if (b.drawn_by || !['sample_collected', 'completed'].includes(b.status) || b.slot_date >= today) continue;
+    const c = collectors.find((x) => x.lab_id === b.lab_id);
+    if (c && (b.collection_type === 'home' || rd() < 0.35)) b.drawn_by = c.id;
   }
   d.bookings.sort((a, b) => a.created_at.localeCompare(b.created_at));
   // renumber in creation order
@@ -169,6 +182,23 @@ function demoReportPdf(b) {
   return URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
 }
 
+/** Same as check_booking_referrer() in the database: the referrer must be on the list; their name is copied. */
+function linkReferrer(d, b, isAdmin) {
+  if (!b.referrer_id) { b.referrer_id = null; return; }
+  const ref = d.referrers.find((x) => x.id === b.referrer_id);
+  if (!ref || (!ref.active && !isAdmin)) throw new Error('Please choose from the list');
+  b.referred_by = ref.name;
+}
+function checkReferrer(x) {
+  const name = String(x.name || '').trim();
+  if (name.length < 2 || name.length > 80) throw new Error('Please enter the name');
+  if (!['doctor', 'pharmacy', 'lab'].includes(x.kind || 'doctor')) throw new Error('Choose doctor, pharmacy or lab');
+  if (x.phone && !/^\d{10}$/.test(x.phone)) throw new Error('Phone must be 10 digits, or leave it empty');
+  const pct = Number(x.incentive_pct || 0);
+  if (!(pct >= 0 && pct <= 100)) throw new Error('Incentive % must be between 0 and 100');
+  return { ...(x.id ? { id: x.id } : {}), kind: x.kind || 'doctor', name, place: String(x.place || '').trim(), phone: x.phone || '', incentive_pct: pct, active: x.active !== false };
+}
+
 // =====================================================================
 export const demoApi = {
   mode: 'demo',
@@ -194,7 +224,7 @@ export const demoApi = {
   async signOut() { load().session = null; save(); emit(); },
   async changePassword(newPassword) { const u = requireUser(); u.password = newPassword; save(); },
   async updateProfile(patch) {
-    const u = requireUser(); const { role, id, phone, lab_id, ...safe } = patch;
+    const u = requireUser(); const { role, id, phone, lab_id, incentive_per_sample, ...safe } = patch;
     Object.assign(u, safe); save(); emit(); return profileOf(u);
   },
 
@@ -263,15 +293,16 @@ export const demoApi = {
     const b = {
       id: uid(), booking_no: 'TD' + (++d.seq.booking), status: 'pending', admin_notes: '', report_path: null,
       report_uploaded_at: null, invoice_id: null, created_at: nowISO(), updated_at: nowISO(),
-      coupon_code: null, coupon_discount: 0, prescription_path: null, notes: '', referred_by: '',
+      coupon_code: null, coupon_discount: 0, prescription_path: null, notes: '', referred_by: '', referrer_id: null, drawn_by: null,
       lab_id: '', collector_id: null, route_order: null, lat: null, lng: null, collected_at: null, amount_collected: null, collected_mode: '',
       ...payload,
       user_id: isAdmin ? (payload.user_id || null) : u.id,
       source: isAdmin ? (payload.source || 'walkin') : 'online',
     };
+    linkReferrer(d, b, isAdmin);
     if (!isAdmin) {
       // same rules the live database enforces (see price_booking() in the migration)
-      Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '', collector_id: null, route_order: null, collected_at: null, amount_collected: null, collected_mode: '' });
+      Object.assign(b, { status: 'pending', report_path: null, invoice_id: null, admin_notes: '', drawn_by: null, collector_id: null, route_order: null, collected_at: null, amount_collected: null, collected_mode: '' });
       const labs = Array.isArray(d.settings.labs) ? d.settings.labs : [];
       if (labs.length) {
         if (!b.lab_id) b.lab_id = labs[0].id;
@@ -315,8 +346,11 @@ export const demoApi = {
     return clone(b);
   },
   async updateBooking(id, patch) {
-    requireAdmin(); const b = load().bookings.find((x) => x.id === id);
-    Object.assign(b, patch, { updated_at: nowISO() }); save(); return clone(b);
+    requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
+    if (!b) throw new Error('Booking not found');
+    const next = { ...b, ...patch };
+    if ('referrer_id' in patch && patch.referrer_id !== b.referrer_id) linkReferrer(d, next, true);
+    Object.assign(b, next, { updated_at: nowISO() }); save(); return clone(b);
   },
   async cancelBooking(id) {
     const u = requireUser(); const b = load().bookings.find((x) => x.id === id && x.user_id === u.id);
@@ -385,6 +419,40 @@ export const demoApi = {
   async listInvoices() { requireAdmin(); return clone(load().invoices).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
   async listMyInvoices() { const u = requireUser(); return clone(load().invoices.filter((i) => i.user_id === u.id)); },
 
+  // ---------- referrals & staff incentives ----------
+  /** Anyone: active referrers' names for the checkout picker (no phone, no %). */
+  async listReferrerNames() {
+    return load().referrers.filter((x) => x.active).map(({ id, kind, name, place }) => ({ id, kind, name, place }))
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+  },
+  async listReferrers() { requireAdmin(); return clone(load().referrers).sort((a, b) => a.name.localeCompare(b.name)); },
+  async saveReferrer(ref) {
+    requireAdmin(); const d = load(); const row = checkReferrer(ref);
+    const ex = row.id && d.referrers.find((x) => x.id === row.id);
+    if (ex) Object.assign(ex, row); else d.referrers.push({ ...row, id: uid(), created_at: nowISO() });
+    save(); return clone(ex || d.referrers[d.referrers.length - 1]);
+  },
+  /** Admin: ₹ a staff member earns per sample they draw. */
+  async setStaffRate(userId, rate) {
+    requireAdmin(); const u = load().users.find((x) => x.id === userId && x.role !== 'admin');
+    if (!u) throw new Error('Account not found');
+    if (!(Number(rate) >= 0)) throw new Error('The amount can’t be negative');
+    u.incentive_per_sample = Number(rate); save(); return profileOf(u);
+  },
+  async listPayouts() { requireAdmin(); return clone(load().payouts).sort((a, b) => b.paid_on.localeCompare(a.paid_on)); },
+  /** One of referrer_id / staff_id. */
+  async savePayout(p) {
+    requireAdmin(); const d = load();
+    if (!!p.referrer_id === !!p.staff_id) throw new Error('Pay either a referrer or a staff member');
+    if (p.referrer_id && !d.referrers.some((x) => x.id === p.referrer_id)) throw new Error('Referrer not found');
+    if (p.staff_id && !d.users.some((x) => x.id === p.staff_id)) throw new Error('Staff member not found');
+    if (!p.period_from || !p.period_to || p.period_to < p.period_from) throw new Error('Please check the dates');
+    if (!(Number(p.amount) >= 0)) throw new Error('Amount can’t be negative');
+    const row = { id: uid(), referrer_id: p.referrer_id || null, staff_id: p.staff_id || null, period_from: p.period_from, period_to: p.period_to, amount: Number(p.amount), paid_on: p.paid_on || todayISO(), mode: p.mode || '', note: (p.note || '').slice(0, 200), created_at: nowISO() };
+    d.payouts.push(row); save(); return clone(row);
+  },
+  async deletePayout(id) { requireAdmin(); const d = load(); d.payouts = d.payouts.filter((p) => p.id !== id); save(); },
+
   // ---------- customers ----------
   async listCustomers() { requireAdmin(); return load().users.filter((u) => u.role === 'customer' || u.role === 'collector').map(profileOf); },
   async listCollectors() { requireAdmin(); return load().users.filter((u) => u.role === 'collector').map(profileOf).sort((a, b) => a.name.localeCompare(b.name)); },
@@ -418,7 +486,7 @@ export const demoApi = {
     if (amount != null && amount !== '' && Number(amount) < 0) throw new Error('Amount can’t be negative');
     const b = d.bookings.find((x) => x.id === bookingId && (x.collector_id === u.id || u.role === 'admin') && ['pending', 'confirmed'].includes(x.status));
     if (!b) throw new Error('This visit can’t be marked collected (not assigned to you, or already done)');
-    Object.assign(b, { status: 'sample_collected', collected_at: nowISO(), amount_collected: amount === '' || amount == null ? null : Number(amount), collected_mode: mode || '', updated_at: nowISO() });
+    Object.assign(b, { status: 'sample_collected', drawn_by: u.role === 'collector' ? u.id : b.drawn_by || b.collector_id, collected_at: nowISO(), amount_collected: amount === '' || amount == null ? null : Number(amount), collected_mode: mode || '', updated_at: nowISO() });
     save();
   },
   async adminResetPassword(userId, newPassword) {

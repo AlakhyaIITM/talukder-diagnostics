@@ -9,11 +9,13 @@ import { searchItems } from '../../search.js';
 import { GENDER, ageFromDob } from '../../people.js';
 import { setTitle, go } from '../../nav.js';
 import { shell } from './shared.js';
+import { referrerField, wireReferrerField, readReferrer } from '../../referrals.js';
 
 export default async function walkin(root, { query }) {
   setTitle('New booking · Admin');
   const s = store.settings;
-  const customers = await api.listCustomers();
+  const [customers, referrers] = await Promise.all([api.listCustomers(), api.listReferrerNames().catch(() => [])]);
+  const staff = customers.filter((c) => c.role === 'collector');
   const st = { items: [], customer: null, collection: 'lab' };
 
   render(root, shell('new', 'New booking', html`
@@ -52,11 +54,12 @@ export default async function walkin(root, { query }) {
             <div class="field"><label for="wk-date">Date</label><input id="wk-date" name="slot_date" type="date" value="${todayISO()}" required></div>
             <div class="field"><label for="wk-slot">Time</label><select id="wk-slot" name="slot_time"><option value="Walk-in">Now (walk-in)</option>${(s.slots || []).map((sl) => html`<option>${sl}</option>`)}</select></div>
           </div>
-          <div class="field-row">
-            <div class="field"><label for="wk-status">Status</label><select id="wk-status" name="status">
-              <option value="confirmed">Confirmed</option><option value="sample_collected">Sample already collected</option><option value="pending">New (to confirm)</option></select></div>
-            <div class="field"><label for="wk-doc">Referred by</label><input id="wk-doc" name="referred_by" autocomplete="off" placeholder="Doctor’s name…"></div>
-          </div>
+          <div class="field"><label for="wk-status">Status</label><select id="wk-status" name="status">
+            <option value="confirmed">Confirmed</option><option value="sample_collected">Sample already collected</option><option value="pending">New (to confirm)</option></select></div>
+          ${referrerField(referrers, { id: 'wk-ref', label: 'Referred by' })}
+          ${staff.length ? html`<div class="field" id="wk-drawn-box" hidden><label for="wk-drawn">Sample drawn by</label><select id="wk-drawn" name="drawn_by">
+            <option value="">Me (owner)</option>${staff.map((c) => html`<option value="${c.id}">${c.name}</option>`)}</select>
+            <span class="hint">Staff earn their incentive for samples they draw.</span></div>` : ''}
           <div class="field" style="margin-bottom:0"><label for="wk-notes">Lab notes</label><textarea id="wk-notes" name="admin_notes" rows="2" placeholder="Only staff see this…"></textarea></div>
         </section>
       </div>
@@ -69,6 +72,7 @@ export default async function walkin(root, { query }) {
     </form>`));
 
   const form = $('#walkin', root);
+  wireReferrerField(form);
   const err = $('#wk-error', root);
   const totals = () => cartTotals(st.items, store.offers, null, s, st.collection);
 
@@ -122,6 +126,7 @@ export default async function walkin(root, { query }) {
     if (drop) { st.items = st.items.filter((i) => i.id !== drop.dataset.drop); drawItems(); }
   });
   form.addEventListener('change', (e) => {
+    if (e.target.name === 'status' && $('#wk-drawn-box', root)) $('#wk-drawn-box', root).hidden = e.target.value !== 'sample_collected';
     if (e.target.name === 'collection') {
       st.collection = e.target.value;
       $('#wk-addr-box', root).hidden = st.collection !== 'home';
@@ -150,7 +155,7 @@ export default async function walkin(root, { query }) {
         phone: normalizePhone(v('phone')), collection_type: st.collection, address: st.collection === 'home' ? v('address') : '',
         slot_date: v('slot_date'), slot_time: v('slot_time'), lab_id: v('lab_id'),
         items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, coupon_code: null, coupon_discount: 0,
-        home_charge: t.homeCharge, total: t.total, referred_by: v('referred_by'), admin_notes: v('admin_notes'), notes: '',
+        home_charge: t.homeCharge, total: t.total, ...readReferrer(form, referrers), drawn_by: v('status') === 'sample_collected' ? v('drawn_by') || null : null, admin_notes: v('admin_notes'), notes: '',
       });
       toast(`Booking ${b.booking_no} created`);
       go(`#/admin/booking/${b.id}`);

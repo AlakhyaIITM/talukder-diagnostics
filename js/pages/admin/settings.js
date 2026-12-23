@@ -6,6 +6,7 @@ import { store, notify } from '../../store.js';
 import { setTitle } from '../../nav.js';
 import { shell } from './shared.js';
 import { labsOf } from '../../labs.js';
+import { httpsUrl } from '../../reviews.js';
 
 export default async function settingsPage(root) {
   setTitle('Settings · Admin');
@@ -28,11 +29,13 @@ export default async function settingsPage(root) {
     <button type="button" class="btn btn-outline btn-sm" data-add-t>${icon('plus')} Add testimonial</button>`);
 
   const labField = (i, k, label, hint = '') => html`<div class="field"><label for="lb-${k}-${i}">${label}</label>
-      <input id="lb-${k}-${i}" data-l="${i}" data-k="${k}" value="${labs[i][k] || ''}" autocomplete="off">${hint ? html`<span class="hint">${hint}</span>` : ''}</div>`;
+      <input id="lb-${k}-${i}" data-l="${i}" data-k="${k}" value="${labs[i][k] || ''}" autocomplete="off" ${k.endsWith('_url') ? 'type="url" inputmode="url" placeholder="https://…"' : ''}>${hint ? html`<span class="hint">${hint}</span>` : ''}</div>`;
   const drawLabs = () => render($('#st-labs', root), html`${labs.map((l, i) => html`<div class="testi-edit" data-lab-row="${l.id}">
       <div class="field-row">${labField(i, 'name', 'Lab name (place)')}${labField(i, 'timings', 'Opening hours')}</div>
       ${labField(i, 'address', 'Address')}
       ${labField(i, 'map_query', 'Map search text', 'What to search on Google Maps, e.g. “Talukder Diagnostics, Falakata”. Collectors’ routes start here too.')}
+      ${labField(i, 'review_url', 'Google review link', 'From your Google Business Profile: “Ask for reviews” → copy the link. When set, “Rate us on Google” buttons appear on the site.')}
+      ${labField(i, 'place_url', 'Google Maps page link', 'Open the lab on Google Maps → Share → copy the link. Optional.')}
       ${labs.length > 1 ? html`<button type="button" class="btn btn-ghost btn-sm danger-text" data-del-l="${i}">${icon('trash')} Remove this lab</button>` : ''}</div>`)}
     <button type="button" class="btn btn-outline btn-sm" data-add-l>${icon('plus')} Add a lab</button>`);
 
@@ -92,7 +95,7 @@ export default async function settingsPage(root) {
   form.addEventListener('change', (e) => { const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value; });
   form.addEventListener('click', (e) => {
     if (e.target.closest('[data-add-t]')) { testimonials.push({ name: '', text: '', rating: 5 }); drawTestimonials(); $('#st-dirty', root).textContent = 'Unsaved changes'; }
-    if (e.target.closest('[data-add-l]')) { labs.push({ id: '', name: '', address: '', map_query: '', timings: labs[0]?.timings || '' }); drawLabs(); dirty(); }
+    if (e.target.closest('[data-add-l]')) { labs.push({ id: '', name: '', address: '', map_query: '', timings: labs[0]?.timings || '', review_url: '', place_url: '' }); drawLabs(); dirty(); }
     const delL = e.target.closest('[data-del-l]');
     if (delL) confirmBox('Remove this lab? Old bookings keep their history, but customers can no longer choose it.', { okText: 'Remove', danger: true }).then((ok) => { if (ok) { labs.splice(Number(delL.dataset.delL), 1); drawLabs(); dirty(); } });
     const del = e.target.closest('[data-del-t]'); if (del) { testimonials.splice(Number(del.dataset.delT), 1); drawTestimonials(); $('#st-dirty', root).textContent = 'Unsaved changes'; }
@@ -111,9 +114,17 @@ export default async function settingsPage(root) {
     const slots = d.slots.split('\n').map((x) => x.trim()).filter(Boolean);
     if (!slots.length) return bad('Please add at least one time slot.', 'slots');
     if (d.free_rule === 'above' && !(d.free_above > 0)) return bad('Enter the order amount above which collection is free.', 'free_above');
-    const cleanLabs = labs.map((l) => ({ ...l, name: (l.name || '').trim(), address: (l.address || '').trim(), map_query: (l.map_query || '').trim(), timings: (l.timings || '').trim() }));
+    const cleanLabs = labs.map((l) => ({ ...l, name: (l.name || '').trim(), address: (l.address || '').trim(), map_query: (l.map_query || '').trim(), timings: (l.timings || '').trim(),
+      review_url: (l.review_url || '').trim(), place_url: (l.place_url || '').trim() }));
+    const labError = (i, k, msg) => { err.textContent = msg; err.hidden = false; const el = $(`#lb-${k}-${i}`, root); el?.setAttribute('aria-invalid', 'true'); el?.focus(); };
     const badLab = cleanLabs.findIndex((l) => !l.name || !l.address);
-    if (badLab >= 0) { const k = cleanLabs[badLab].name ? 'address' : 'name'; err.textContent = 'Each lab needs a name and an address.'; err.hidden = false; const el = $(`#lb-${k}-${badLab}`, root); el?.setAttribute('aria-invalid', 'true'); el?.focus(); return; }
+    if (badLab >= 0) return labError(badLab, cleanLabs[badLab].name ? 'address' : 'name', 'Each lab needs a name and an address.');
+    for (const [i, l] of cleanLabs.entries()) {
+      for (const k of ['review_url', 'place_url']) {
+        if (l[k] && !httpsUrl(l[k])) return labError(i, k, 'Links must be full web addresses starting with https://');
+        l[k] = l[k] ? httpsUrl(l[k]) : '';
+      }
+    }
     const used = new Set();
     for (const l of cleanLabs) {
       if (!l.id) { const base = l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'lab'; let id = base, n = 2; while (cleanLabs.some((x) => x.id === id) || used.has(id)) id = `${base}-${n++}`; l.id = id; }

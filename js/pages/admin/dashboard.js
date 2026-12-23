@@ -3,7 +3,7 @@ import { html, render, money, todayISO, addDays, toast } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
-import { shell, ACTIVE, bookingTable, statTile } from './shared.js';
+import { shell, ACTIVE, bookingTable, statTile, statusPatch } from './shared.js';
 import { labDay } from '../../invoice.js';
 
 export default async function dashboard(root) {
@@ -64,7 +64,7 @@ export default async function dashboard(root) {
     const btn = e.target.closest('[data-next]');
     if (!btn) return;
     btn.disabled = true;
-    try { await api.updateBooking(btn.dataset.next, { status: btn.dataset.to }); toast('Status updated'); go('#/admin'); }
+    try { await api.updateBooking(btn.dataset.next, statusPatch(bookings.find((b) => b.id === btn.dataset.next), btn.dataset.to)); toast('Status updated'); go('#/admin'); }
     catch (ex) { btn.disabled = false; toast(ex.message, 'error'); }
   });
 }

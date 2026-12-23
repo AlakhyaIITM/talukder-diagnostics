@@ -98,7 +98,7 @@ small, .small { font-size: .86rem; }
 .muted { color: var(--muted); }
 .strike { text-decoration: line-through; color: var(--muted); }
 .nowrap { white-space: nowrap; }
-.hidden { display: none !important; }
+.hidden, [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [id] { scroll-margin-top: calc(var(--header-h) + 16px); }
 .num, .price, .price-now, .price-was, .stat b, .cart-count, .summary-line, .cart-bar b, .table .num { font-variant-numeric: tabular-nums; }
@@ -970,4 +970,49 @@ body.has-cart-bar main { padding-bottom: 84px; }
 @media (max-width: 480px) {
   .visit-top { grid-template-columns: 32px minmax(0, 1fr); row-gap: 6px; }
   .visit-time { grid-column: 2; justify-self: start; font-size: .85rem; padding: 2px 10px; }
+}
+
+/* Google reviews (6C) */
+.lab-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.review-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.review-btn .icon { color: #f5a623; }
+.btn-primary.review-btn .icon { color: #ffd479; }
+.section-head .review-row { align-self: flex-end; }
+
+/* Doctors & referrals (6B) */
+.unmatched-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.unmatched-list > li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--bg); }
+.unmatched-list > li > span:first-child { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.unmatched-list .sub { display: block; color: var(--muted); font-size: .82rem; }
+.admin-table tfoot th, .admin-table tfoot td { font-weight: var(--w-semibold); border-top: 1px solid var(--line, #d2d2d7); }
+.print-title { display: none; }
+@media (max-width: 799px) { .admin-table tfoot { display: none; } }
+@media print {
+  .admin-nav, .admin-actions, .back-link { display: none !important; }
+  .admin { display: block !important; padding: 0 !important; }
+  .print-title { display: block; font-size: 14pt; margin: 0 0 10px; }
+  .admin-stats { gap: 8px; }
+  .admin-stats .stat-tile { box-shadow: none; border: 1px solid #d2d2d7; }
+  .admin-table thead { display: table-header-group !important; }
+  .admin-table tr { display: table-row !important; break-inside: avoid; }
+  .admin-table td, .admin-table th { display: table-cell !important; }
+  .admin-table td::before { display: none !important; }
+  .admin-table tfoot { display: table-footer-group !important; }
+}
+.rf-tabs { margin-bottom: 14px; }
+#rf-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.unmatched-list .row { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.unmatched-list .assign-select { width: auto; max-width: 100%; }
+@media (max-width: 559px) {
+  .rf-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .rf-tabs button { padding-inline: 4px; font-size: .84rem; white-space: normal; line-height: 1.2; }
+}
+/* report tables on phones: "LABEL ........ value" lines instead of stacked labels */
+@media (max-width: 799px) {
+  .report-table td[data-label]:not(:first-child) { text-align: right; padding: 2px 0; }
+  .report-table td[data-label]:not(:first-child)::before { float: left; margin-top: 3px; }
+  .report-table td[data-label]:not(:first-child) .sub { display: block; }
+  .report-table td[data-label]:not(:first-child)::after { content: ''; display: block; clear: both; }
+  .report-table td:first-child { padding-bottom: 6px; }
+  .report-table .row-actions { text-align: right; }
 }

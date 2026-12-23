@@ -3,6 +3,7 @@ import { html, raw, money, fmtDate, waLink } from './ui.js';
 import { needsFasting } from './items.js';
 import { icon } from './icons.js';
 import { labsOf, mapsEmbed, mapsDirections } from './labs.js';
+import { httpsUrl } from './reviews.js';
 import { priceOf, offerIsLive, homeIsFree } from './pricing.js';
 import { store, inCart, itemById } from './store.js';
 
@@ -116,7 +117,11 @@ export function contactBlock(s) {
           <li>${icon('pin')}<div><b>Address</b><br><span class="muted">${l.address}</span></div></li>
           ${l.timings ? html`<li>${icon('clock')}<div><b>Timings</b><br><span class="muted">${l.timings}</span></div></li>` : ''}
         </ul>
-        <a class="btn btn-ghost btn-sm" href="${mapsDirections(l.map_query || l.address)}" target="_blank" rel="noopener">${icon('pin')} Directions</a>
+        <div class="lab-card-actions">
+          <a class="btn btn-ghost btn-sm" href="${mapsDirections(l.map_query || l.address)}" target="_blank" rel="noopener">${icon('pin')} Directions</a>
+          ${httpsUrl(l.place_url) ? html`<a class="btn btn-ghost btn-sm" href="${httpsUrl(l.place_url)}" target="_blank" rel="noopener">Photos & reviews</a>` : ''}
+          ${httpsUrl(l.review_url) ? html`<a class="btn btn-outline btn-sm review-btn" href="${httpsUrl(l.review_url)}" target="_blank" rel="noopener" data-review>${icon('star')} Rate us on Google</a>` : ''}
+        </div>
       </div>
     </div>`)}
   </div>

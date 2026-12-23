@@ -109,6 +109,7 @@ try {
   step(`walk-in ${wk.data.booking_no} linked to the customer, marked sample collected`);
 
   // invoice for the walk-in: ₹20 extra discount, paid by UPI; the customer can read it, nobody else
+  await p.waitForLoadState('networkidle'); // the booking page has finished re-rendering after the status change
   await p.click('[data-inv-new]'); await p.waitForSelector('#invoice-form');
   await p.fill('#inv-disc', '20'); await p.fill('#inv-note', 'Smoke test');
   await p.selectOption('#inv-mode', 'UPI');
@@ -188,6 +189,42 @@ try {
   if (done.data?.status !== 'sample_collected' || Number(done.data.amount_collected) !== 300 || done.data.collected_mode !== 'Cash' || !done.data.collected_at) throw new Error('collection not saved: ' + JSON.stringify(done.data || done.error));
   await cctx.close();
   step('collector logs in → My route → marks the visit collected, ₹300 cash (RPC)');
+
+  // referrals: add a pharmacy in the UI, pick it on a walk-in drawn by the collector; both reports count it
+  await p.goto(B + '#/admin/referrals?tab=list'); await p.waitForSelector('.admin-actions [data-add-ref]');
+  const refName = `Smoke Pharmacy ${colPhone.slice(-4)}`;
+  await p.click('.admin-actions [data-add-ref]'); await p.click('#referrer-form label.pay-chip:has(input[value="pharmacy"])');
+  await p.fill('#rr-name', refName); await p.fill('#rr-pct', '10'); await p.click('#referrer-form [type=submit]');
+  await text(refName);
+  const rr = await service.from('referrers').select('id, kind, incentive_pct, active').eq('name', refName).single();
+  if (rr.error || rr.data.kind !== 'pharmacy' || Number(rr.data.incentive_pct) !== 10) throw new Error('referrer not saved: ' + JSON.stringify(rr.data || rr.error));
+  await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
+  await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
+  await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');
+  await p.selectOption('#wk-ref', rr.data.id);
+  await p.selectOption('#wk-status', 'sample_collected'); await p.selectOption('#wk-drawn', cs.data.user.id);
+  await p.click('#walkin [type=submit]'); await hash('admin/booking/');
+  const refId = decodeURIComponent((await p.evaluate(() => location.hash)).split('/').pop());
+  const rb = await service.from('bookings').select('referrer_id, referred_by, drawn_by').eq('id', refId).single();
+  if (rb.data?.referrer_id !== rr.data.id || rb.data.referred_by !== refName || rb.data.drawn_by !== cs.data.user.id) throw new Error('referral not saved: ' + JSON.stringify(rb.data || rb.error));
+  await p.goto(B + '#/admin/referrals?period=all'); await p.waitForSelector(`[data-row="${rr.data.id}"]`);
+  const cells = await p.$$eval(`[data-row="${rr.data.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
+  if (cells[1] !== '1') throw new Error('report row: ' + cells.join(' | '));
+  await p.click('[data-tab="staff"]'); await p.waitForSelector(`[data-staff="${cs.data.user.id}"]`);
+  const sc = await p.$$eval(`[data-staff="${cs.data.user.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
+  if (sc[1] !== '2') throw new Error('staff row (home visit + walk-in): ' + sc.join(' | '));
+  step('pharmacy added, picked on a walk-in drawn by the collector; referral and staff reports count it');
+
+  // Google review link: set in settings → button on the contact page, structured data in <head>
+  await p.goto(B + '#/admin/settings'); await p.waitForSelector('#lb-review_url-0');
+  await p.fill('#lb-review_url-0', 'https://g.page/r/smoke-test/review'); await p.click('#settings-form [type=submit]');
+  await p.waitForFunction(() => /Settings saved/.test(document.querySelector('#toasts')?.textContent || ''), null, { polling: 100, timeout: 15000 });
+  await p.goto(B + '#/contact'); await p.waitForSelector('.lab-card[data-lab="falakata"] [data-review]');
+  const ld = JSON.parse(await p.$eval('#ld-business', (e) => e.textContent));
+  if (ld[0]?.['@type'] !== 'MedicalBusiness') throw new Error('structured data missing');
+  const st = await service.from('settings').select('data').eq('id', 1).single();
+  await service.from('settings').update({ data: { ...st.data.data, labs: st.data.data.labs.map((l) => ({ ...l, review_url: '' })) } }).eq('id', 1);
+  step('Google review link saved in settings, shown on the contact page, schema.org data present');
 
   if (errs.length) throw new Error('browser errors: ' + errs.join(' | '));
   console.log(`\n${n} passed`);

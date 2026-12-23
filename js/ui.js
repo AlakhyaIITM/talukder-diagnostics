@@ -164,3 +164,17 @@ export const emptyState = (msg, action = '') => html`<div class="empty">${msg}${
 export function debounce(fn, ms = 200) {
   let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
+
+const csvCell = (v) => {
+  if (typeof v === 'number') return String(v);
+  const s = String(v ?? '');
+  return /^[=+\-@]/.test(s) ? `"'${s.replace(/"/g, '""')}"` : /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; // no spreadsheet formulas
+};
+/** Download rows (first row = headings) as a CSV file that Excel opens with ₹ and Bengali names intact. */
+export function downloadCsv(filename, rows) {
+  const blob = new Blob(['\ufeff' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

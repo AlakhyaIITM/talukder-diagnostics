@@ -73,17 +73,19 @@ Market research (Tata 1mg, PharmEasy, Lal PathLabs, Apollo 24|7, Practo, Agilus)
 - Per stop: call, WhatsApp "I'm on my way", **mark sample collected** (with time) and the cash/UPI collected. Collectors see only the bookings assigned to them
 - Admin: assign or reassign collectors from the bookings list, drag to reorder a route, and see who collected what today
 
-### Doctor referrals
-- **Doctors directory** (admin): name, clinic, phone, and an optional referral % (default 0)
-- Checkout and walk-in forms pick the referring doctor from the list (typed names are matched by the admin later)
-- **Referral report**: by doctor and date range, showing the number of patients and bookings, billed amount (from paid invoices, excluding home charge) and the referral amount due. Payouts can be marked paid; the report prints and exports to CSV
-- ⚠️ India's NMC ethics rules bar doctors from taking commission for referrals, so the % is **off by default**. The report works as plain referral tracking ("which doctors send us patients"); the owner decides whether to use the % at all
+### Referrals & staff incentives
+One **Referrals** page in the admin panel with three tabs:
+- **Referrers**: doctors, pharmacies and other labs that send patients: name, place, phone and an optional **incentive %** of the paid bill (default 0)
+- **Referral report**: by referrer, type and period: bookings, patients, billed amount (paid invoices, excluding the home charge), not paid yet, incentive due, paid and balance. Record payments; print and export to CSV. Names that customers typed (not on the list) are grouped so the admin can link them to a referrer or add them to the list
+- **Staff incentives**: a fixed ₹ per sample for each collector or technician account. Bookings record **who drew the blood** (`drawn_by`): a collector's home visit fills it in when they mark it collected; for lab visits the admin picks it on the walk-in form or in the booking. Empty means the owner drew it, so there's no incentive. The tab shows samples × rate, paid and balance, and payments are recorded like referrers'
+- Checkout and walk-in forms pick the referrer from a list grouped into Doctors, Pharmacies and Labs, with "Someone else" for a typed name
+- ⚠️ India's NMC ethics rules bar doctors from taking commission for referrals, so a doctor's % stays at **0** unless the owner has checked otherwise (the screen warns first). At 0 the report is plain referral tracking
 
 ### Google Business profile & reviews
-- Settings for the **Google review link** and the Google Maps place link
+- Settings for the **Google review link** and the Google Maps place link, **per lab** (each lab has its own Business Profile)
 - "Rate us on Google" button on the home page (testimonials), footer and contact page, and in the customer's booking once it is completed
 - The admin's "Report ready" WhatsApp template ends with the review link; a one-tap **"Ask for review"** on completed bookings
-- `MedicalBusiness` structured data (schema.org JSON-LD) with address, phone, hours and map link, for better Google search and Maps results
+- `MedicalBusiness` structured data (schema.org JSON-LD) with address, phone, email and map link, for better Google search and Maps results
 - `docs/SETUP.md` covers creating and verifying the free Google Business Profile and copying its review link
 - Live Google reviews are **not** embedded (that needs the paid Places API); the site keeps its own testimonials
 
@@ -140,6 +142,7 @@ js/pages/*.js            public + customer pages
 js/pages/admin/*.js      admin pages
 supabase/migrations/…_init.sql  the database: tables, security rules, server-side pricing, functions, storage
 supabase/migrations/…_labs_collectors.sql  labs, collector role, routes, "mark collected"
+supabase/migrations/…_referrals.sql  referrers, payouts, who drew the blood, staff incentive rate
 supabase/seed.sql        starting catalogue, offers, settings (generated from js/seed.js)
 supabase/config.jsonc    local Supabase (Docker) config used for testing
 tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
@@ -157,13 +160,13 @@ docs/ADMIN-GUIDE.md      how to use the admin panel (written)
 ### Data model (Supabase)
 | Table | Key fields |
 |-------|-----------|
-| `profiles` | id (= auth user), name, phone, gender, dob, address, **role** (customer/admin/collector) |
+| `profiles` | id (= auth user), name, phone, gender, dob, address, **role** (customer/admin/collector), lab_id, incentive_per_sample |
 | `family_members` | user_id, name, relation, gender, age |
 | `items` | type (test/package), code, name, category, price, mrp, sample_type, preparation, report_time, includes[], popular, active |
 | `offers` | title, discount_type (percent/flat), value, applies_to, item_ids[], **coupon_code** (empty = automatic), min_order, max_discount, start/end date, active, show_banner |
-| `bookings` | booking_no (TD1001…), user_id, patient details, collection_type, address, slot_date, slot_time, lat/lng, **collector_id, route_order, collected_at, amount_collected**, doctor_id, items (snapshot), subtotal, offer_discount, coupon_code, coupon_discount, home_charge, total, **status**, referred_by, report_path, prescription_path, invoice_id |
-| `doctors` | name, clinic, phone, referral_pct (default 0), active |
-| `referral_payouts` | doctor_id, period from/to, amount, paid_on, note |
+| `bookings` | booking_no (TD1001…), user_id, patient details, collection_type, address, slot_date, slot_time, lat/lng, **collector_id, route_order, collected_at, amount_collected**, **referrer_id, drawn_by**, items (snapshot), subtotal, offer_discount, coupon_code, coupon_discount, home_charge, total, **status**, referred_by, report_path, prescription_path, invoice_id |
+| `referrers` | **kind** (doctor/pharmacy/lab), name, place, phone, incentive_pct (default 0), active |
+| `payouts` | referrer_id **or** staff_id, period from/to, amount, paid_on, mode, note |
 | `invoices` | invoice_no (INV-YYMM-0001), booking_id, patient snapshot, items, discounts, **extra_discount (₹/%) + note**, home_charge, total, payment_status, payment_mode |
 | `settings` | single row of JSON: lab info, fees, slots, testimonials |
 
@@ -173,7 +176,8 @@ docs/ADMIN-GUIDE.md      how to use the admin panel (written)
 - Customers **cannot** change their own role, edit a booking after placing it (only cancel it), or see other people's coupon codes or data
 - **Server-side pricing**: for customer bookings the database recalculates every price from the catalogue, offers, coupon and home-collection rule. It also checks the date range, the address and the optional slot limit, so prices can't be faked from the browser.
 - **Collectors** can read only the bookings assigned to them, and can only change those to "sample collected" (with time and amount). They cannot see prices in the catalogue editor, other bookings, customers or reports
-- Doctors' referral % and payouts are admin-only; customers see only doctor names in the checkout picker
+- Referrers' incentive %, phone numbers and all payouts are admin-only; customers see only names and places in the checkout picker. A booking can only name an active referrer from the list, and customers can't say who drew the blood
+- Staff can't change their own per-sample rate, role, phone or lab
 - Only admins can edit the catalogue, offers, settings, booking status, invoices and reports
 - The `service_role` key is **never** used in the website or committed to this repo. Only the public `anon` key goes in `config.js`, which is safe by design.
 
@@ -286,22 +290,24 @@ Review fixes: `render()` printed commas between list items (also visible in the 
 
 **Done when:** the admin assigns three home visits, the collector opens the route on a phone, and marking a stop collected shows up on the admin dashboard.
 
-### Phase 6B: Doctor referrals
-- [ ] Migration: `doctors`, `referral_payouts`, `bookings.doctor_id`; admin-only RLS; a public RPC that returns doctor names only
-- [ ] Doctors manager (add, edit, hide; optional referral %)
-- [ ] Doctor picker in checkout and walk-in forms
-- [ ] Referral report by doctor and date range (patients, billed, referral due, paid), print and CSV export; record payouts
+### Phase 6B: Referrals & staff incentives ✅
+- [x] Migration `20261224000000_referrals.sql`: `referrers` (doctor/pharmacy/lab), `payouts` (to a referrer or a staff member), `bookings.referrer_id` and `drawn_by`, `profiles.incentive_per_sample`; admin-only RLS; `public_referrers()` returns names only; a trigger accepts only listed, active referrers and copies the name; collectors are recorded as the one who drew the blood
+- [x] Admin **Referrals** page with three tabs: Referral report, Staff incentives, Referrers (add, edit, hide; incentive % with an NMC warning for doctors)
+- [x] Referrer picker (Doctors / Pharmacies / Labs / someone else) at checkout and walk-in; change it in the booking
+- [x] "Sample drawn by" on the walk-in form and booking detail; filled in automatically for collectors' home visits
+- [x] Reports by period and type: billed from paid invoices (without home charge), incentive due, payments, balance; print and CSV; link typed names to a referrer
+- [x] Tests: unit (report maths, typed-name grouping, staff counts), browser (picker, report, payments, staff tab, phone layout), live (customers can't read referrers or set `drawn_by`, staff can't raise their own rate)
 
-**Done when:** the report for last month matches the paid invoices of referred bookings, and a customer cannot see any referral %.
+**Done when:** the report for last month matches the paid invoices of referred bookings, and a customer cannot see any incentive %. ✔
 
-### Phase 6C: Google Business profile & reviews
-- [ ] Settings: Google review link, Maps place link
-- [ ] "Rate us on Google" on home, footer, contact page and completed bookings (shown only when the link is set)
-- [ ] "Ask for review" WhatsApp template for the admin; review link in the "Report ready" message
-- [ ] schema.org `MedicalBusiness` JSON-LD built from settings
-- [ ] SETUP.md section: create and verify the free Google Business Profile, copy the review link
+### Phase 6C: Google Business profile & reviews ✅
+- [x] Settings → Labs: Google review link and Maps place link for each lab (https only)
+- [x] "Rate us on Google" on home, footer, contact page (per lab card, with "Photos & reviews") and completed bookings (shown only when a link is set)
+- [x] "Ask for a Google review" WhatsApp template for the admin; review link at the end of the "Report ready" message
+- [x] schema.org `MedicalBusiness` JSON-LD, one per lab, built from settings
+- [x] `docs/SETUP.md` section: create and verify the free Google Business Profile, copy the review link
 
-**Done when:** a completed booking shows the review button, and Google's Rich Results Test accepts the structured data.
+**Done when:** a completed booking shows the review button, and Google's Rich Results Test accepts the structured data (check after go-live, when the site has a public address).
 
 ### Phase 7: Supabase backend ✅
 - [x] Migration `supabase/migrations/20261222000000_init.sql`: tables, sequences (booking and invoice numbers), triggers (auto-create profile, protect role/phone, **server-side price recalculation**), RLS policies, RPCs (`get_coupon`, `slot_counts`, `cancel_booking`, `admin_reset_password`), private storage buckets with type and size limits, and their policies
@@ -328,13 +334,13 @@ Bugs found and fixed during this phase:
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
-  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/seed.sql`
+  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `supabase/seed.sql`
   3. Authentication → Email provider → turn **off** "Confirm email" (leave "Secure password change" off too; the site checks the current password itself)
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**
   6. Cloudflare Pages → connect the GitHub repo → deploy (no build command)
   7. GitHub → Settings → Secrets → add `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the keep-alive job
-- [x] `docs/ADMIN-GUIDE.md`: daily workflow (written with Phase 5; add the invoice and collector steps when Phases 6/6A land)
+- [x] `docs/ADMIN-GUIDE.md`: daily workflow (written with Phase 5; invoices, collectors, referrals and reviews added with Phases 6–6C)
 - [x] Real price list: 399 tests in 22 categories and 30 packages (INR), each with a short description shown under its name (`tools/catalog-source.txt` → `node tools/build-catalog.mjs` → `npm run seed:sql`). Spelling fixed; one exact duplicate (Toxoplasma IgM) dropped; no MRP on the list, so no strike-through prices; report times and package contents are blank until the lab fills them in (the site hides them, and package pages offer "ask us on WhatsApp for the test list")
 - [ ] Confirm with the lab: what each package contains; report times; near-duplicates with different prices (e.g. two Peripheral Blood Smear prices, several urine protein/albumin ratios); the "GD" names and 2022 festival package names; fasting advice for packages
 - [ ] Replace the sample offers (winter sale, vitamin week, FIRST100, SENIOR15) with the lab's own

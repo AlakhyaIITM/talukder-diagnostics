@@ -391,7 +391,7 @@ await test('collector: role, route order, sees only own stops, marks collected o
   await assert.rejects(api.listBookings(), /Admin access only/);
   mine = await api.listMyStops(T);
   const got = mine.find((x) => x.id === a.id);
-  assert.equal(got.status, 'sample_collected'); assert.equal(got.amount_collected, 100); assert.equal(got.collected_mode, 'UPI'); assert.ok(got.collected_at);
+  assert.equal(got.status, 'sample_collected'); assert.equal(got.drawn_by, cust.id, 'counts for the collector’s incentive'); assert.equal(got.amount_collected, 100); assert.equal(got.collected_mode, 'UPI'); assert.ok(got.collected_at);
   // back to customer: open stops are unassigned, done ones keep their history
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   await api.setRole(cust.id, 'customer');
@@ -400,6 +400,128 @@ await test('collector: role, route order, sees only own stops, marks collected o
   assert.equal(after.find((x) => x.id === a.id).collector_id, cust.id);
   await api.signIn({ phone: '9123456789', password: 'pass123' });
   await assert.rejects(api.markCollected(c.id, {}), /Collectors only/);
+});
+
+console.log('referrals, staff incentives & reviews');
+const { referralReport, staffReport, readReferrer } = await import('../js/referrals.js');
+const { httpsUrl, reviewUrlFor, reviewButtons, businessJsonLd } = await import('../js/reviews.js');
+await test('referral report: paid invoices only, no home charge, %, payouts inside the period, kinds, typed names grouped', () => {
+  const referrers = [{ id: 'd1', kind: 'pharmacy', name: 'Maa Tara', incentive_pct: 10, active: true }, { id: 'd2', kind: 'doctor', name: 'Dr. B', incentive_pct: 0, active: true }, { id: 'd3', kind: 'doctor', name: 'Dr. Old', incentive_pct: 0, active: false }];
+  const bk = (id, referrer_id, slot_date, extra = {}) => ({ id, referrer_id, slot_date, status: 'completed', phone: '9000000001', patient_name: 'P ' + id, referred_by: '', ...extra });
+  const bookings = [
+    bk('b1', 'd1', '2026-11-05'), bk('b2', 'd1', '2026-11-20', { patient_name: 'P b1' }), bk('b3', 'd1', '2026-12-01'),
+    bk('b4', 'd1', '2026-11-10', { status: 'cancelled' }), bk('b5', 'd2', '2026-11-11'), bk('b6', null, '2026-11-12', { referred_by: 'Dr. K. Ghosh' }),
+    bk('b7', null, '2026-11-13', { referred_by: 'dr k ghosh' }), bk('b8', null, '2026-11-14', { referred_by: 'Self' }),
+  ];
+  const invoices = [
+    { booking_id: 'b1', payment_status: 'paid', total: 1100, home_charge: 100 },
+    { booking_id: 'b2', payment_status: 'unpaid', total: 500, home_charge: 0 },
+    { booking_id: 'b3', payment_status: 'paid', total: 9999, home_charge: 0 },
+    { booking_id: 'b5', payment_status: 'paid', total: 700, home_charge: 0 },
+  ];
+  const payouts = [{ referrer_id: 'd1', period_from: '2026-11-01', period_to: '2026-11-30', amount: 40 }, { referrer_id: 'd1', period_from: '2026-10-01', period_to: '2026-10-31', amount: 999 }, { staff_id: 'd1', period_from: '2026-11-01', period_to: '2026-11-30', amount: 5 }];
+  const r = referralReport({ referrers, bookings, invoices, payouts, from: '2026-11-01', to: '2026-11-30' });
+  const a = r.rows.find((x) => x.referrer.id === 'd1');
+  assert.deepEqual([a.bookings, a.patients, a.billed, a.unbilled, a.due, a.paid, a.balance], [2, 1, 1000, 1, 100, 40, 60]);
+  assert.equal(r.rows.find((x) => x.referrer.id === 'd2').billed, 700);
+  assert.ok(!r.rows.some((x) => x.referrer.id === 'd3'), 'hidden referrer with no bookings is left out');
+  assert.equal(r.unmatched.length, 1); assert.equal(r.unmatched[0].ids.length, 2);
+  assert.deepEqual([r.referred, r.total, r.totals.billed, r.usesIncentive], [3, 6, 1700, true]);
+  const docs = referralReport({ referrers, bookings, invoices, from: '2026-11-01', to: '2026-11-30', kind: 'doctor' });
+  assert.deepEqual(docs.rows.map((x) => x.referrer.id), ['d2']); assert.equal(docs.referred, 1); assert.equal(docs.usesIncentive, false);
+});
+await test('staff incentives: samples drawn in the period × ₹ per sample, owner samples counted apart', () => {
+  const staff = [{ id: 's1', name: 'Ratan', incentive_per_sample: 30 }, { id: 's2', name: 'Bijoy', incentive_per_sample: 0 }];
+  const b = (id, drawn_by, status, slot_date = '2026-11-10') => ({ id, drawn_by, status, slot_date });
+  const bookings = [b(1, 's1', 'completed'), b(2, 's1', 'sample_collected'), b(3, 's1', 'confirmed'), b(4, 's1', 'cancelled'), b(5, 's1', 'completed', '2026-12-02'), b(6, 's2', 'completed'), b(7, null, 'completed'), b(8, null, 'pending')];
+  const r = staffReport({ staff, bookings, payouts: [{ staff_id: 's1', period_from: '2026-11-01', period_to: '2026-11-30', amount: 20 }], from: '2026-11-01', to: '2026-11-30' });
+  const ratan = r.rows.find((x) => x.staff.id === 's1');
+  assert.deepEqual([ratan.samples, ratan.earned, ratan.paid, ratan.balance], [2, 60, 20, 40]);
+  assert.equal(r.rows.find((x) => x.staff.id === 's2').earned, 0);
+  assert.equal(r.byOwner, 1); assert.deepEqual(r.totals, { samples: 3, earned: 60, paid: 20, balance: 40 });
+});
+await test('referrer picker reads list choice, typed name or none', () => {
+  const refs = [{ id: 'd1', name: 'Dr. A' }];
+  const f = (choice, typed) => ({ elements: { ...(choice === undefined ? {} : { referrer_choice: { value: choice } }), referred_by: { value: typed } } });
+  assert.deepEqual(readReferrer(f('d1', 'x'), refs), { referrer_id: 'd1', referred_by: 'Dr. A' });
+  assert.deepEqual(readReferrer(f('other', ' Dr. Z '), refs), { referrer_id: null, referred_by: 'Dr. Z' });
+  assert.deepEqual(readReferrer(f('', 'ignored'), refs), { referrer_id: null, referred_by: '' });
+  assert.deepEqual(readReferrer(f(undefined, 'Dr. Q'), refs), { referrer_id: null, referred_by: 'Dr. Q' });
+});
+await test('demo referrers: customers get names only; bookings use a listed, active referrer; staff draws and rates', async () => {
+  await api.signOut();
+  const names = await api.listReferrerNames();
+  assert.ok(names.some((d) => d.kind === 'pharmacy') && names.some((d) => d.kind === 'doctor') && names.some((d) => d.kind === 'lab'));
+  assert.ok(names.every((d) => Object.keys(d).sort().join() === 'id,kind,name,place'), 'no phone or incentive % for the public');
+  await assert.rejects(api.listReferrers(), /log in/);
+  await api.signIn({ phone: '9876543210', password: 'demo123' });
+  await assert.rejects(api.listReferrers(), /Admin access only/);
+  await assert.rejects(api.saveReferrer({ name: 'Me Pharmacy', kind: 'pharmacy', incentive_pct: 50 }), /Admin access only/);
+  await assert.rejects(api.listPayouts(), /Admin access only/);
+  await assert.rejects(api.setStaffRate((await api.getProfile()).id, 100), /Admin access only/);
+  assert.equal((await api.updateProfile({ incentive_per_sample: 500 })).incentive_per_sample, undefined);
+  const it = (await api.listItems()).find((i) => i.active && i.type === 'test');
+  const base = { patient_name: 'Ref Test', patient_age: 30, patient_gender: 'M', phone: '9876543210', collection_type: 'lab', slot_date: T, slot_time: '04:00 – 05:00 PM', items: [{ id: it.id }] };
+  const pharmacy = names.find((d) => d.kind === 'pharmacy');
+  const b = await api.createBooking({ ...base, referrer_id: pharmacy.id, referred_by: 'Someone else', drawn_by: 'me' });
+  assert.equal(b.referrer_id, pharmacy.id); assert.equal(b.referred_by, pharmacy.name); assert.equal(b.drawn_by, null, 'customers can’t set who drew the blood');
+  await assert.rejects(api.createBooking({ ...base, referrer_id: 'nope' }), /choose from the list/);
+  const typed = await api.createBooking({ ...base, referred_by: 'Dr. New' });
+  assert.equal(typed.referrer_id, null); assert.equal(typed.referred_by, 'Dr. New');
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const full = (await api.listReferrers()).find((d) => d.id === pharmacy.id);
+  assert.equal(full.incentive_pct, 10);
+  await assert.rejects(api.saveReferrer({ name: 'X' }), /enter the name/);
+  await assert.rejects(api.saveReferrer({ name: 'Bad Kind', kind: 'shop' }), /doctor, pharmacy or lab/);
+  await assert.rejects(api.saveReferrer({ name: 'Dr. Pct', incentive_pct: 101 }), /between 0 and 100/);
+  await assert.rejects(api.saveReferrer({ name: 'Dr. Ph', phone: '123' }), /10 digits/);
+  await api.saveReferrer({ ...full, active: false });
+  assert.ok(!(await api.listReferrerNames()).some((d) => d.id === full.id));
+  assert.equal((await api.updateBooking(typed.id, { referrer_id: full.id })).referred_by, full.name, 'admins can link a hidden referrer');
+  await api.signIn({ phone: '9876543210', password: 'demo123' });
+  await assert.rejects(api.createBooking({ ...base, referrer_id: full.id }), /choose from the list/);
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  await api.saveReferrer({ ...full, active: true });
+  // staff: rate, payouts for a referrer or a staff member (never both)
+  const ratan = (await api.listCollectors()).find((c) => c.phone === '9000000009');
+  assert.equal(ratan.incentive_per_sample, 30);
+  assert.equal((await api.setStaffRate(ratan.id, 40)).incentive_per_sample, 40);
+  await assert.rejects(api.setStaffRate(ratan.id, -1), /negative/);
+  const p = await api.savePayout({ staff_id: ratan.id, period_from: '2026-11-01', period_to: '2026-11-30', amount: 500, mode: 'Cash' });
+  await assert.rejects(api.savePayout({ staff_id: ratan.id, referrer_id: full.id, period_from: '2026-11-01', period_to: '2026-11-30', amount: 1 }), /either/);
+  await assert.rejects(api.savePayout({ referrer_id: full.id, period_from: '2026-11-30', period_to: '2026-11-01', amount: 1 }), /dates/);
+  assert.ok((await api.listPayouts()).some((x) => x.id === p.id));
+  await api.deletePayout(p.id);
+  assert.ok(!(await api.listPayouts()).some((x) => x.id === p.id));
+  // seeded draws: home visits count for the lab's collector
+  const all = await api.listBookings();
+  assert.ok(all.some((x) => x.drawn_by === ratan.id && x.collection_type === 'home'));
+  assert.ok(all.every((x) => !x.drawn_by || ['sample_collected', 'completed'].includes(x.status)));
+});
+await test('review links: https only, per lab, hidden when not set', () => {
+  assert.equal(httpsUrl('javascript:alert(1)'), ''); assert.equal(httpsUrl('http://g.page/x'), ''); assert.equal(httpsUrl('not a url'), '');
+  assert.equal(httpsUrl(' https://g.page/r/abc/review '), 'https://g.page/r/abc/review');
+  const none = { lab_name: 'L', labs: [{ id: 'a', name: 'A', address: 'x' }, { id: 'b', name: 'B', address: 'y' }] };
+  assert.equal(reviewButtons(none), ''); assert.equal(reviewUrlFor(none, 'a'), '');
+  const one = { ...none, labs: [{ ...none.labs[0], review_url: 'https://g.page/r/a/review' }, none.labs[1]] };
+  assert.equal(reviewUrlFor(one, 'b'), 'https://g.page/r/a/review', 'the only link is used for the other lab too');
+  assert.match(String(reviewButtons(one)), /Rate us on Google/);
+  const two = { ...none, labs: [one.labs[0], { ...none.labs[1], review_url: 'https://g.page/r/b/review' }] };
+  assert.equal(reviewUrlFor(two, 'b'), 'https://g.page/r/b/review');
+  const both = reviewButtons(two).map(String).join('');
+  assert.match(both, /Rate A on Google/); assert.match(both, /Rate B on Google/);
+  assert.equal(reviewUrlFor(two, ''), '', 'two labs and no lab chosen: no guess');
+});
+await test('schema.org MedicalBusiness data for each lab', () => {
+  const s = { lab_name: 'Lab', phone: '9800000000', email: 'a@b.in', labs: [{ id: 'a', name: 'Falakata', address: 'Main Rd, Falakata', map_query: 'Falakata', place_url: 'https://maps.app.goo.gl/x' }, { id: 'b', name: 'Jateswar', address: 'Jateswar', map_query: 'Jateswar' }] };
+  const ld = businessJsonLd(s, 'https://example.in/');
+  assert.equal(ld.length, 2);
+  assert.equal(ld[0]['@type'], 'MedicalBusiness'); assert.equal(ld[0].name, 'Lab, Falakata');
+  assert.equal(ld[0].address.streetAddress, 'Main Rd, Falakata'); assert.equal(ld[0].address.addressCountry, 'IN');
+  assert.equal(ld[0].telephone, '+919800000000'); assert.deepEqual(ld[0].sameAs, ['https://maps.app.goo.gl/x']); assert.equal(ld[0].hasMap, 'https://maps.app.goo.gl/x');
+  assert.match(ld[1].hasMap, /^https:\/\/www\.google\.com\/maps\/search\//); assert.ok(!ld[1].sameAs);
+  assert.equal(ld[0].image, 'https://example.in/assets/icon-512.png');
+  assert.doesNotThrow(() => JSON.parse(JSON.stringify(ld)));
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

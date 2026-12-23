@@ -51,8 +51,8 @@ export const DEMO_ADMIN = { phone: '9999999999', password: 'admin123', name: 'La
 export const DEMO_CUSTOMER = { phone: '9876543210', password: 'demo123', name: 'Amit Kumar' };
 // Phlebotomists who collect home samples, one per lab
 export const DEMO_COLLECTORS = [
-  { phone: '9000000009', password: 'collect123', name: 'Ratan Barman', lab_id: 'falakata' },
-  { phone: '9000000008', password: 'collect123', name: 'Bijoy Roy', lab_id: 'jateswar' },
+  { phone: '9000000009', password: 'collect123', name: 'Ratan Barman', lab_id: 'falakata', incentive_per_sample: 30 },
+  { phone: '9000000008', password: 'collect123', name: 'Bijoy Roy', lab_id: 'jateswar', incentive_per_sample: 30 },
 ];
 
 // [name, phone, gender, age, address]; addresses are made up, around the two labs
@@ -69,4 +69,14 @@ export const DEMO_PEOPLE = [
   ['Kunal Sen', '9839000011', 'M', 45, 'Netaji Para, Falakata'],
 ];
 
-export const DEMO_DOCTORS = ['Dr. S. Mukherjee', 'Dr. R. Basu', 'Dr. P. Sarkar', 'Self', 'Self', 'Self'];
+/** Demo referrers (the live site starts with none: the lab adds its own). Doctors' incentive stays 0 (NMC rules). */
+export const DEMO_REFERRERS = [
+  { kind: 'doctor', name: 'Dr. S. Mukherjee', place: 'Mukherjee Clinic, Falakata', phone: '9800011111', incentive_pct: 0 },
+  { kind: 'doctor', name: 'Dr. R. Basu', place: 'Basu Nursing Home, Jateswar', phone: '9800022222', incentive_pct: 0 },
+  { kind: 'doctor', name: 'Dr. P. Sarkar', place: 'Sarkar Polyclinic, Falakata', phone: '', incentive_pct: 0 },
+  { kind: 'pharmacy', name: 'Maa Tara Medical Hall', place: 'Station Road, Falakata', phone: '9800055555', incentive_pct: 10 },
+  { kind: 'pharmacy', name: 'Sen Pharmacy', place: 'Jateswar Bazar', phone: '', incentive_pct: 10 },
+  { kind: 'lab', name: 'Dooars Path Lab', place: 'Birpara', phone: '9800066666', incentive_pct: 15 },
+];
+/** Names typed at checkout that aren't on the list yet (the admin links them in the report). */
+export const DEMO_TYPED_REFERRERS = ['Dr. K. Ghosh', 'Dr K Ghosh'];

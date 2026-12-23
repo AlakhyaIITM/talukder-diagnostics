@@ -1,18 +1,11 @@
 // Admin: invoices — period and paid/unpaid filters, search, totals, mark paid, CSV export.
-import { html, render, $, money, fmtDate, debounce, normalizePhone, todayISO } from '../../ui.js';
+import { html, render, $, money, fmtDate, debounce, normalizePhone, todayISO, downloadCsv } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
 import { shell, statTile } from './shared.js';
 import { markPaidDialog } from './invoice-form.js';
 import { PERIODS, periodRange, labDay as dayOf } from '../../invoice.js';
-
-
-const csvCell = (v) => {
-  if (typeof v === 'number') return String(v);
-  const s = String(v ?? '');
-  return /^[=+\-@]/.test(s) ? `"'${s.replace(/"/g, '""')}"` : /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; // no spreadsheet formulas
-};
 
 export default async function invoicesPage(root, { query }) {
   setTitle('Invoices · Admin');
@@ -107,12 +100,7 @@ export default async function invoicesPage(root, { query }) {
         ['Tests', (i) => i.items.map((l) => l.name).join('; ')], ['List price', 'subtotal'], ['Offer discount', 'offer_discount'], ['Coupon', 'coupon_code'],
         ['Coupon discount', 'coupon_discount'], ['Extra discount', 'extra_discount'], ['Discount reason', 'discount_note'], ['Home charge', 'home_charge'],
         ['Total', 'total'], ['Payment', 'payment_status'], ['Paid by', 'payment_mode'], ['Referred by', 'referred_by']];
-      const rows = [cols.map(([h]) => h), ...filtered().map((i) => cols.map(([, k]) => (typeof k === 'function' ? k(i) : i[k])))];
-      const blob = new Blob(['\ufeff' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = `invoices-${todayISO()}.csv`;
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadCsv(`invoices-${todayISO()}.csv`, [cols.map(([h]) => h), ...filtered().map((i) => cols.map(([, k]) => (typeof k === 'function' ? k(i) : i[k])))]);
     }
   });
 }

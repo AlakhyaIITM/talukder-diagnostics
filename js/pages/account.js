@@ -5,6 +5,8 @@ import { api } from '../api/index.js';
 import { store, notify, addToCart, itemById } from '../store.js';
 import { go, setTitle } from '../nav.js';
 import { RELATIONS, GENDER } from '../people.js';
+import { reviewButtons } from '../reviews.js';
+import { labsOf, labById } from '../labs.js';
 
 const TABS = [['', 'Bookings'], ['family', 'Family'], ['profile', 'Profile']];
 const ACTIVE = ['pending', 'confirmed', 'sample_collected'];
@@ -137,7 +139,7 @@ async function bookingDetail(root, id, shell) {
           <dl class="detail-facts">
             <div><dt>Patient</dt><dd>${b.patient_name}${b.patient_age != null ? ` · ${b.patient_age} yrs` : ''}${GENDER[b.patient_gender] ? ` · ${GENDER[b.patient_gender]}` : ''}</dd></div>
             <div><dt>${home ? 'Home collection' : 'Lab visit'}</dt><dd>${fmtDate(b.slot_date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${b.slot_time}</dd></div>
-            <div><dt>${home ? 'Address' : 'Lab address'}</dt><dd>${home ? b.address : s.address}</dd></div>
+            <div><dt>${home ? 'Address' : 'Lab'}</dt><dd>${home ? b.address : (labById(s, b.lab_id) ? `${labById(s, b.lab_id).name} · ${labById(s, b.lab_id).address}` : s.address)}</dd></div>
             <div><dt>Contact</dt><dd>+91 ${b.phone}</dd></div>
             ${b.referred_by ? html`<div><dt>Referred by</dt><dd>${b.referred_by}</dd></div>` : ''}
             ${b.notes ? html`<div><dt>Notes</dt><dd>${b.notes}</dd></div>` : ''}
@@ -147,6 +149,11 @@ async function bookingDetail(root, id, shell) {
       </div>
 
       <aside class="stack sticky-side">
+        ${b.status === 'completed' && reviewButtons(s, { labId: b.lab_id }) ? html`<section class="card card-pad review-card" id="review-card">
+          <h2 class="side-title">How was your visit?</h2>
+          <p class="small muted" style="margin-top:0">A quick Google review helps other families in ${labsOf(s).map((l) => l.name).join(' and ')} find a lab they can trust.</p>
+          <div class="review-row">${reviewButtons(s, { labId: b.lab_id, cls: 'btn btn-primary btn-block' })}</div>
+        </section>` : ''}
         <section class="card card-pad">
           <h2 class="side-title">Tests</h2>
           <ul class="price-lines">${b.items.map((l) => html`<li><span>${l.name}</span><span class="num">${Number(l.final) < Number(l.price) ? html`<span class="strike muted small">${money(l.price)}</span> ` : ''}${money(l.final)}</span></li>`)}</ul>

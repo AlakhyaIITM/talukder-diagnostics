@@ -3,7 +3,7 @@ import { html, render, $, money, todayISO, addDays, toast, debounce, normalizePh
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
-import { shell, ACTIVE, bookingTable } from './shared.js';
+import { shell, ACTIVE, bookingTable, statusPatch } from './shared.js';
 
 const STATUS_FILTERS = [
   ['remaining', 'Remaining'], ['pending', 'New'], ['confirmed', 'Confirmed'], ['sample_collected', 'Collected'],
@@ -101,7 +101,7 @@ export default async function bookingsPage(root, { query }) {
     if (nx) {
       nx.disabled = true;
       try {
-        const upd = await api.updateBooking(nx.dataset.next, { status: nx.dataset.to });
+        const upd = await api.updateBooking(nx.dataset.next, statusPatch(all.find((b) => b.id === nx.dataset.next), nx.dataset.to));
         Object.assign(all.find((b) => b.id === upd.id), upd);
         toast(`${upd.booking_no}: ${nx.textContent.trim()}`); draw();
       } catch (ex) { nx.disabled = false; toast(ex.message, 'error'); }

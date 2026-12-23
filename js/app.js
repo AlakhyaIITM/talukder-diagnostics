@@ -4,6 +4,7 @@ import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isC
 import { html, render, $, money, toast, waLink, esc, closeAllModals } from './ui.js';
 import { icon } from './icons.js';
 import { labsOf } from './labs.js';
+import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
 import { refreshCartButtons } from './components.js';
 import { cartTotals, homeIsFree } from './pricing.js';
 import { go, setTitle } from './nav.js';
@@ -177,10 +178,12 @@ function renderFooter() {
         <li><a href="tel:+91${s.phone}">${icon('phone')} +91 ${s.phone}</a></li>
         <li><a href="${waLink(s.whatsapp, 'Hello, I want to book a test.')}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a></li>
         ${s.email ? html`<li><a href="mailto:${s.email}">${s.email}</a></li>` : ''}
+        ${reviewLabs(s).map((l) => html`<li><a href="${httpsUrl(l.review_url)}" target="_blank" rel="noopener" data-review>${icon('star')} ${reviewLabs(s).length > 1 ? `Rate ${l.name} on Google` : 'Rate us on Google'}</a></li>`)}
         ${s.reg_no ? html`<li class="small">${s.reg_no}</li>` : ''}
       </ul></div>
     </div>
     <div class="container footer-bottom"><span>© ${new Date().getFullYear()} ${s.lab_name}. All rights reserved.</span><span>Pay at visit · No online payment needed</span></div>`);
+  applyJsonLd(s); // schema.org data for Google, kept in step with the settings
 }
 
 function renderFloating() {

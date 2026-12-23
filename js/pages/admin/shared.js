@@ -4,6 +4,7 @@ import { needsFasting } from '../../items.js';
 import { icon } from '../../icons.js';
 import { store, itemById } from '../../store.js';
 import { priceOf } from '../../pricing.js';
+import { reviewUrlFor, reviewMessage } from '../../reviews.js';
 
 export const NAV = [
   ['', 'Dashboard', 'grid'],
@@ -14,6 +15,7 @@ export const NAV = [
   ['tests', 'Tests & packages', 'flask'],
   ['offers', 'Offers', 'tag'],
   ['customers', 'Customers', 'users'],
+  ['referrals', 'Referrals', 'chart'],
   ['settings', 'Settings', 'settings'],
 ];
 
@@ -38,6 +40,9 @@ export const NEXT = {
   sample_collected: ['completed', 'Mark completed'],
 };
 
+/** Status change; a home visit marked collected counts for its assigned collector (staff incentive) unless someone else is recorded. */
+export const statusPatch = (b, to) => ({ status: to, ...(to === 'sample_collected' && b && !b.drawn_by && b.collector_id ? { drawn_by: b.collector_id } : {}) });
+
 export const whenText = (b) => `${fmtDate(b.slot_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.slot_time || 'Walk-in'}`;
 export const testsText = (b, n = 2) => {
   const names = b.items.map((l) => l.name);
@@ -60,10 +65,12 @@ export function waTemplates(b) {
   const fasting = b.items.some((l) => needsFasting(itemById(l.id)));
   const when = `${fmtDate(b.slot_date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${b.slot_time}`;
   const site = location.origin + location.pathname;
+  const review = reviewUrlFor(s, b.lab_id);
   return [
     ['confirm', 'Booking confirmed', `Hello ${b.patient_name}, your booking ${b.booking_no} at ${s.lab_name} is confirmed for ${when}${b.collection_type === 'home' ? ' (home collection)' : ' at our lab'}.\nTests: ${b.items.map((l) => l.name).join(', ')}.${fasting ? '\nPlease fast for 8–12 hours before the test (water is fine).' : ''}\nTotal: ${money(b.total)}, pay at the visit.`],
     ['onway', 'Collector on the way', `Hello ${b.patient_name}, our sample collector is on the way for booking ${b.booking_no}. See you shortly!`],
-    ['report', 'Report ready', `Hello ${b.patient_name}, the report for booking ${b.booking_no} is ready.${b.user_id ? `\nDownload it from your account: ${site}#/account/booking/${b.id}` : '\nPlease collect it from the lab or reply here and we will send it.'}\nThank you for choosing ${s.lab_name}.`],
+    ['report', 'Report ready', `Hello ${b.patient_name}, the report for booking ${b.booking_no} is ready.${b.user_id ? `\nDownload it from your account: ${site}#/account/booking/${b.id}` : '\nPlease collect it from the lab or reply here and we will send it.'}\nThank you for choosing ${s.lab_name}.${review ? `\nIf we looked after you well, please rate us on Google: ${review}` : ''}`],
+    ...(review && b.status === 'completed' ? [['review', 'Ask for a Google review', reviewMessage(s, b, review)]] : []),
   ].map(([k, label, text]) => ({ k, label, href: waLink(b.phone, text) }));
 }
 

@@ -1,0 +1,84 @@
+# Go-live setup
+
+Step by step, with what to click. Everything here is free. Use the **lab's own accounts** (Google, GitHub, Supabase, Cloudflare), so the lab owns the site and its data.
+
+You need about an hour for parts 1–3. The Google Business Profile (part 4) needs a few days for Google to verify each lab.
+
+---
+
+## 1. Database (Supabase)
+
+1. Go to [supabase.com](https://supabase.com) → **Start your project** → sign in with the lab's GitHub or Google account.
+2. **New project**: name `talukder-diagnostics`, a strong database password (save it somewhere safe), region **Mumbai (ap-south-1)**, plan **Free**.
+3. When it's ready: **SQL Editor** → **New query**. Paste and **Run** each of these files from this repo, **in this order** (wait for "Success" each time):
+   1. `supabase/migrations/20261222000000_init.sql`: tables, security rules, server-side prices
+   2. `supabase/migrations/20261223000000_labs_collectors.sql`: two labs, collectors and routes
+   3. `supabase/migrations/20261224000000_referrals.sql`: referrers, payouts, staff incentives
+   4. `supabase/seed.sql`: the test catalogue, sample offers and settings
+
+   Every file is safe to run again if something stops halfway.
+4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)
+5. **Project Settings → API**: copy the **Project URL** and the **anon public** key. Never copy the `service_role` key anywhere.
+
+## 2. Website
+
+1. In this repo, open `js/config.js` and paste the two values:
+   ```js
+   SUPABASE_URL: 'https://xxxx.supabase.co',
+   SUPABASE_ANON_KEY: 'eyJ...',
+   ```
+   The anon key is public by design; the database's security rules protect the data. Commit and push.
+2. Go to [Cloudflare Pages](https://pages.cloudflare.com) → **Create** → **Connect to Git** → choose this repo.
+   - Framework preset: **None**. Build command: *(empty)*. Output directory: `/`.
+   - **Save and deploy.** The site is live at `https://<name>.pages.dev` in a minute. A custom domain can be added later under **Custom domains**.
+3. GitHub → this repo → **Settings → Secrets and variables → Actions** → add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (same values). The keep-alive job uses them to stop the free database from pausing after a week without visits.
+
+## 3. Admin account
+
+1. Open the live site → **Create account** with the owner's mobile number and a strong password.
+2. In Supabase → **SQL Editor**, run (with the owner's 10-digit number):
+   ```sql
+   update public.profiles set role = 'admin' where phone = '98XXXXXXXX';
+   ```
+3. Log out and in again. You land on the **Admin** dashboard.
+4. **Admin → Settings**: the real lab name, phone, WhatsApp, addresses, hours, pathologist and registration number. **Admin → Offers**: replace the sample offers with your own.
+5. Collectors and technicians sign up themselves; then **Admin → Customers → Make collector**. See [ADMIN-GUIDE.md](ADMIN-GUIDE.md).
+6. Make a test booking end to end: book as a customer → confirm, collect, upload a report, create an invoice as admin → check the customer's **My bookings**.
+
+---
+
+## 4. Google Business Profile (free)
+
+Do this once **for each lab** (Falakata and Jateswar). A profile puts the lab on Google Maps and Search with its hours, phone, photos and reviews.
+
+### Create and verify
+1. Go to [business.google.com](https://business.google.com) → **Manage now**, signed in with the lab's Google account.
+2. Business name: exactly as on the signboard, e.g. *Talukder's Diagnostics, Falakata*. Category: **Medical laboratory** (add *Blood testing service* as a second category later).
+3. **Do you want to add a location customers can visit?** → **Yes**, enter the address and drop the pin on the exact building.
+4. **Do you provide deliveries or home and office visits?** → **Yes**, and add the areas your collectors cover.
+5. Phone number and website (the Cloudflare Pages address, or your domain).
+6. **Verify.** Google offers one of: a phone call or SMS, an email, a short video of the signboard and inside of the lab, or a postcard by post (about 5–14 days). Follow its steps; until verified the profile isn't public.
+7. When verified, add opening hours, photos (signboard, reception, collection room) and a short description.
+
+### Copy the two links into the site
+1. **Review link:** in the profile (open Google Maps or search the lab's name while signed in) → **Ask for reviews** (or **Get more reviews**) → **Copy link**. It looks like `https://g.page/r/…/review`.
+2. **Maps link:** open the lab in Google Maps → **Share** → **Copy link** (`https://maps.app.goo.gl/…`).
+3. On the website: **Admin → Settings → Our labs** → paste both links into that lab's **Google review link** and **Google Maps page link** boxes → **Save**.
+
+Once saved, the site shows **Rate us on Google** on the home page, footer, contact page and a customer's completed booking; the WhatsApp **Report ready** message ends with the link, and **Ask for a Google review** appears on completed bookings. A lab without links simply doesn't show the buttons.
+
+### Check the search data
+The site describes each lab to Google (name, address, phone, email, map) as schema.org `MedicalBusiness` data. After go-live, paste the site's address into Google's [Rich Results Test](https://search.google.com/test/rich-results): it should detect the `MedicalBusiness` data for each lab with no errors.
+
+Tip: reply to every review, good or bad, from the Business Profile. Never offer discounts in exchange for reviews; Google removes those.
+
+---
+
+## If something goes wrong
+
+| Problem | Fix |
+|---------|-----|
+| "Account created, but auto-login failed" | Part 1, step 4: turn off "Confirm email" |
+| The site still shows the yellow **Demo mode** bar | `js/config.js` is empty on the live site: check both values were pushed and Cloudflare redeployed |
+| "relation … does not exist" or a missing column | A migration was skipped: run the files in part 1, step 3 again, in order |
+| Free database paused | Supabase dashboard → **Restore project**; check the keep-alive secrets (part 2, step 3) |

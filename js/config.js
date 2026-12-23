@@ -5,7 +5,7 @@
 //  DEMO MODE: all data (fake tests, bookings, users) lives in this
 //  browser's localStorage. Paste your Supabase keys to go live.
 //  (The anon key is public by design — security comes from the
-//  Row Level Security rules in supabase/schema.sql.)
+//  Row Level Security rules in supabase/migrations/.)
 // =====================================================================
 
 export const CONFIG = {

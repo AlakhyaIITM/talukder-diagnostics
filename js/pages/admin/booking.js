@@ -4,7 +4,7 @@ import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
 import { GENDER } from '../../people.js';
-import { shell, NEXT, waTemplates, priceChanges, whenText } from './shared.js';
+import { shell, NEXT, waTemplates, priceChanges, whenText, statusPatch } from './shared.js';
 import { invoiceDialog, markPaidDialog } from './invoice-form.js';
 import { store } from '../../store.js';
 import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
@@ -17,7 +17,7 @@ export default async function bookingAdmin(root, { id }) {
     render(root, shell('bookings', 'Booking not found', html`<div class="empty card card-pad"><a class="btn btn-primary" href="#/admin/bookings">Back to bookings</a></div>`));
     return;
   }
-  const [invoices, collectors] = await Promise.all([api.listInvoices().catch(() => []), api.listCollectors().catch(() => [])]);
+  const [invoices, collectors, referrers] = await Promise.all([api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listReferrers().catch(() => [])]);
   const s = store.settings;
   const labs = labsOf(s);
   const collector = collectors.find((c) => c.id === b.collector_id);
@@ -63,7 +63,13 @@ export default async function bookingAdmin(root, { id }) {
               ${!labById(s, b.lab_id) ? html`<option value="" selected>Not set</option>` : ''}
               ${labs.map((l) => html`<option value="${l.id}" ${l.id === b.lab_id ? 'selected' : ''}>${l.name}</option>`)}</select></dd></div>` : ''}
             ${b.collected_at ? html`<div><dt>Collected</dt><dd>${fmtDateTime(b.collected_at)}${collector ? ` by ${collector.name}` : ''}${b.amount_collected != null ? html` · <b>${money(b.amount_collected)}</b>` : ''}${b.collected_mode ? ` (${b.collected_mode})` : ''}</dd></div>` : ''}
-            ${b.referred_by ? html`<div><dt>Referred by</dt><dd>${b.referred_by}</dd></div>` : ''}
+            ${referrers.length ? html`<div><dt><label for="bk-referrer">Referred by</label></dt><dd><select id="bk-referrer" class="input">
+                <option value="" ${b.referrer_id ? '' : 'selected'}>${!b.referrer_id && b.referred_by ? `“${b.referred_by}” (not on your list)` : 'Nobody / self'}</option>
+                ${referrers.filter((r) => r.active || r.id === b.referrer_id).map((r) => html`<option value="${r.id}" ${r.id === b.referrer_id ? 'selected' : ''}>${r.name}${r.place ? ` · ${r.place}` : ''}</option>`)}</select></dd></div>`
+              : b.referred_by ? html`<div><dt>Referred by</dt><dd>${b.referred_by}</dd></div>` : ''}
+            ${collectors.length && b.status !== 'cancelled' ? html`<div><dt><label for="bk-drawn">Sample drawn by</label></dt><dd><select id="bk-drawn" class="input">
+                <option value="">${b.drawn_by && !collectors.some((c) => c.id === b.drawn_by) ? 'A former staff member' : 'Owner (no incentive)'}</option>
+                ${collectors.map((c) => html`<option value="${c.id}" ${c.id === b.drawn_by ? 'selected' : ''}>${c.name}</option>`)}</select></dd></div>` : ''}
             ${b.notes ? html`<div><dt>Customer notes</dt><dd>${b.notes}</dd></div>` : ''}
             ${b.prescription_path ? html`<div><dt>Prescription</dt><dd><button class="link-btn" data-rx>View prescription</button></dd></div>` : ''}
           </dl>
@@ -137,7 +143,7 @@ export default async function bookingAdmin(root, { id }) {
     if (to === 'cancelled' && !(await confirmBox(`Cancel booking ${b.booking_no} for ${b.patient_name}?`, { okText: 'Cancel booking', danger: true }))) return;
     if (to === 'completed' && !b.report_path && !(await confirmBox('No report has been uploaded. Mark as completed anyway?', { okText: 'Mark completed' }))) return;
     busy(btn, true, 'Saving…');
-    try { await api.updateBooking(b.id, { status: to }); toast(`Status: ${STATUS[to].label}`); go(`#/admin/booking/${b.id}`); }
+    try { await api.updateBooking(b.id, statusPatch(b, to)); toast(`Status: ${STATUS[to].label}`); go(`#/admin/booking/${b.id}`); }
     catch (ex) { busy(btn, false); toast(ex.message, 'error'); }
   };
   const openFile = async (getUrl) => {
@@ -164,6 +170,20 @@ export default async function bookingAdmin(root, { id }) {
       // a new assignment goes to the end of that collector's day; reorder on the Routes page
       try { b = await api.updateBooking(b.id, { collector_id: sel.value || null, route_order: null }); toast(sel.value ? `Assigned to ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Collector removed'); }
       catch (ex) { toast(ex.message, 'error'); sel.value = b.collector_id || ''; }
+      sel.disabled = false;
+    }
+    if (e.target.id === 'bk-referrer') {
+      const sel = e.target; sel.disabled = true;
+      try {
+        b = await api.updateBooking(b.id, sel.value ? { referrer_id: sel.value } : { referrer_id: null, referred_by: '' });
+        toast(sel.value ? `Referred by ${b.referred_by}` : 'Referrer removed');
+      } catch (ex) { toast(ex.message, 'error'); sel.value = b.referrer_id || ''; }
+      sel.disabled = false;
+    }
+    if (e.target.id === 'bk-drawn') {
+      const sel = e.target; sel.disabled = true;
+      try { b = await api.updateBooking(b.id, { drawn_by: sel.value || null }); toast(sel.value ? `Drawn by ${sel.selectedOptions[0].textContent}` : 'Drawn by the owner'); }
+      catch (ex) { toast(ex.message, 'error'); sel.value = b.drawn_by || ''; }
       sel.disabled = false;
     }
     if (e.target.id === 'bk-lab') {

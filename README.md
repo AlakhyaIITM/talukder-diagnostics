@@ -20,7 +20,8 @@ Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: custom
 | Prescription upload | Invoices with extra discount; print/PDF; WhatsApp share |
 | Booking history, reports, invoices, book again | Customers list, password reset, lab settings |
 | Free home collection (~~₹100~~ FREE), "Use my location" | **Collector app**: assigned home visits in route order, one-tap Google Maps route |
-| "Rate us on Google" after a completed visit | **Doctor referral** tracking and reports; Google review requests |
+| Pick who referred you (doctor, pharmacy or lab) | **Referrals**: report by doctor, pharmacy or lab, optional incentive %, payments; **staff incentive** per sample drawn |
+| "Rate us on Google" for each lab, after a completed visit | Google review links per lab, "Ask for a review" on WhatsApp, schema.org data for Google |
 
 Design: Apple-inspired, accessible (skip link, reduced motion, 44 px tap targets). See [PLAN.md](PLAN.md#design-system).
 
@@ -56,7 +57,7 @@ npm run seed:sql               # writes supabase/seed.sql
 ```
 
 ## Using the admin panel
-See [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md): the lab's daily workflow, bookings, prices, offers, customers and settings.
+See [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md): the lab's daily workflow, bookings, invoices, prices, offers, collectors, referrals, staff incentives and settings.
 
 ## Go live
-Follow [docs/SETUP.md](docs/SETUP.md) (written in Phase 9).
+Follow [docs/SETUP.md](docs/SETUP.md): Supabase, Cloudflare Pages and the Google Business Profile for each lab.

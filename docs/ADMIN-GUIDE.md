@@ -17,7 +17,7 @@ How to run the lab from the website. You need a phone or computer with a browser
 | On the way | Send "collector on the way" | Booking → **WhatsApp** → *On the way* |
 | After the blood draw | Tap **Sample collected** | Booking, or the quick button in the list |
 | Report ready | Upload the PDF or photo, tick **Mark completed** | Booking → **Report** |
-| Then | Send "report ready". The customer can download it from their account | Booking → **WhatsApp** → *Report ready* |
+| Then | Send "report ready". The customer can download it from their account (the message ends with your Google review link, if set) | Booking → **WhatsApp** → *Report ready* |
 | At payment | Create the invoice, mark it paid, print it or send it on WhatsApp | Booking → **Create invoice** |
 | Evening | Check **Remaining**: anything not completed or cancelled | **Bookings** |
 
@@ -39,7 +39,9 @@ A booking moves through: **New → Confirmed → Sample collected → Completed*
 - **Prescription:** opens the file the customer uploaded.
 - **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees.
 - **Lab notes:** only staff see these (gate codes, "call before coming", etc.).
-- **WhatsApp:** ready-made messages; tap one, check it, press send in WhatsApp.
+- **Referred by:** the doctor, pharmacy or lab that sent the patient. Change it here if the customer picked the wrong one or typed a name.
+- **Sample drawn by:** who drew the blood. Leave it as **Owner** if you did it yourself; pick a technician or collector if they did, so they earn their per-sample incentive.
+- **WhatsApp:** ready-made messages; tap one, check it, press send in WhatsApp. On completed bookings, **Ask for a Google review** sends the lab's review link.
 
 ## New booking (walk-in or phone call)
 
@@ -49,8 +51,9 @@ Pick the **lab** (Falakata or Jateswar) at the top of the form.
 1. Type the customer's mobile number. If they have an account, their name, age, gender and address fill in, and the booking will show in their dashboard.
 2. Search and add tests or packages.
 3. Choose lab or home, the date, and a time (or **Walk-in**).
-4. Status: usually **Confirmed**; choose **Sample already collected** if you took it already.
-5. Save. You land on the new booking.
+4. **Referred by:** pick the doctor, pharmacy or lab from the list, or **Someone else** to type a name.
+5. Status: usually **Confirmed**; choose **Sample already collected** if you took it already, then **Sample drawn by**: you, or the technician who did it.
+6. Save. You land on the new booking.
 
 Prices on walk-ins are the current site prices; there is no online payment anywhere.
 
@@ -111,13 +114,36 @@ A customer's phone number is their login, so only you can change it (ask the dev
 
 **The collector's phone:** collectors log in and land on **My route**. For each visit they see the address, tests, fasting warning and amount due, with **Call**, **On my way** (WhatsApp) and **Navigate** buttons. After drawing blood they press **Sample collected** and enter the amount and how it was paid (Cash, UPI, Card or Not paid). The booking then shows "Sample collected" with the amount, so you can check the cash at the end of the day.
 
-Collectors only see visits assigned to them, and the only thing they can change is marking a visit collected.
+Collectors only see visits assigned to them, and the only thing they can change is marking a visit collected. When they do, they are recorded as the one who drew the blood (see **Staff incentives** below).
+
+## Referrals & staff incentives
+
+**Admin → Referrals** has three tabs.
+
+**Referrers:** the doctors, pharmacies and other labs that send you patients.
+- **Add referrer:** type (doctor, pharmacy or lab), name, place, phone and **incentive %** of the paid bill. Leave it at 0 if you don't pay them.
+- ⚠️ **Doctors:** India's NMC rules don't allow doctors to take a fee for referring patients. Keep a doctor's % at 0 unless you have checked otherwise; the site asks you to confirm before setting one.
+- The switch hides a referrer from the checkout list without losing their history.
+
+Customers choose a referrer at checkout from a list grouped into Doctors, Pharmacies and Labs, or type a name. They never see the % or phone numbers.
+
+**Referral report:** pick a period (this month, last month, last 30 days or your own dates) and a type.
+- Each referrer's bookings, patients, **billed** (paid invoices, without the home charge), what's **not paid yet**, the **incentive** due, what you've **paid** and the **balance**.
+- **Record payment** saves what you paid them for this period (amount, date, cash/UPI/cheque, a note). Payments are listed under the table; the bin icon removes a mistake.
+- **Names typed by customers:** bookings that name someone who isn't on your list. **Link to…** an existing referrer, or **Add to list**. Until then they aren't counted in the table.
+- **Print** or **CSV** for your records.
+
+**Staff incentives:** a fixed amount for every sample a technician or collector draws, when you didn't draw it yourself.
+- **Set rate** (e.g. ₹30 per sample) for each staff member. Staff accounts are made the same way as collectors (**Customers → Make collector**).
+- A sample counts when the booking has **Sample drawn by** set to them and is collected or completed. Home visits fill this in by themselves when the collector marks them collected; for lab visits, choose it on the walk-in form or inside the booking.
+- The tab shows samples × rate, paid and balance for the period; **Record payment** works as for referrers.
 
 ## Settings
 
 **Admin → Settings.** Press **Save** at the bottom when done.
 - **Lab details:** name, tagline, phone, WhatsApp and email.
 - **Our labs:** each lab's name, address, opening hours and **map search text** (what Google Maps searches for, e.g. `Falakata, West Bengal`; put the exact shop name or a plus code here once you have it). These show on the contact page, footer, invoices and checkout. Add a lab with **Add a lab**; the first lab is the main one.
+  - **Google review link** and **Google Maps page link** for each lab (from its Google Business Profile; see [SETUP.md](SETUP.md#google-business-profile-free)). Once set, the site shows **Rate us on Google** and **Photos & reviews** buttons, and customers see the button after a completed visit. Links must start with `https://`.
 - **Home collection:** on/off, fee, and when it is free (always / above an order value / never). Currently free, shown as ~~₹100~~ FREE.
 - **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book.
 - **Reports & invoices:** pathologist name, registration number, quality line for the footer, invoice footer note.

@@ -9,6 +9,7 @@ const SECTIONS = {
   tests: () => import('./catalog.js'),
   offers: () => import('./offers.js'),
   customers: () => import('./customers.js'),
+  referrals: () => import('./referrals.js'),
   settings: () => import('./settings.js'),
 };
 

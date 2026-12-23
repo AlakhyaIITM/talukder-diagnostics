@@ -70,8 +70,9 @@ export function makeSupabaseApi(sb, CONFIG) {
     async changePassword(newPassword) { chk(await sb.auth.updateUser({ password: newPassword })); },
     async updateProfile(patch) {
       const id = await requireUid();
-      const { role, phone, id: _i, created_at, ...safe } = patch;
+      const { role, phone, id: _i, created_at, lab_id, incentive_per_sample, ...safe } = patch;
       if (safe.dob === '') safe.dob = null;
+      if (!Object.keys(safe).length) return loadProfile(); // nothing the customer may change
       profileCache = chk(await sb.from('profiles').update(safe).eq('id', id).select().single());
       return profileCache;
     },
@@ -132,7 +133,7 @@ export function makeSupabaseApi(sb, CONFIG) {
       const uidNow = await requireUid();
       const isAdmin = (profileCache ?? await loadProfile())?.role === 'admin';
       const row = clean({ ...payload, user_id: isAdmin ? (payload.user_id || null) : uidNow, source: isAdmin ? (payload.source || 'walkin') : 'online' });
-      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode']) delete row[k]; } // the database enforces this too
+      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'drawn_by', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode']) delete row[k]; } // the database enforces this too
       return chk(await sb.from('bookings').insert(row).select().single());
     },
     async listMyBookings() {
@@ -215,6 +216,25 @@ export function makeSupabaseApi(sb, CONFIG) {
     async getInvoice(id) { return chk(await sb.from('invoices').select('*').eq('id', id).single()); },
     async listInvoices() { return fetchAll(() => sb.from('invoices').select('*').order('created_at', { ascending: false }).order('id')); },
     async listMyInvoices() { const id = await requireUid(); return chk(await sb.from('invoices').select('*').eq('user_id', id)); },
+
+    // ---------- referrals & staff incentives ----------
+    /** Anyone: active referrers' names for the checkout picker (the table itself is admin-only). */
+    async listReferrerNames() { return chk(await sb.rpc('public_referrers')) || []; },
+    async listReferrers() { return chk(await sb.from('referrers').select('*').order('name')); },
+    async saveReferrer(r) {
+      const row = clean({ id: r.id, kind: r.kind || 'doctor', name: String(r.name || '').trim(), place: String(r.place || '').trim(), phone: r.phone || '', incentive_pct: Number(r.incentive_pct || 0), active: r.active !== false });
+      if (!row.id) delete row.id;
+      return chk(await sb.from('referrers').upsert(row).select().single());
+    },
+    /** Admin: ₹ a staff member earns per sample they draw. */
+    async setStaffRate(userId, rate) { return chk(await sb.from('profiles').update({ incentive_per_sample: Number(rate) || 0 }).eq('id', userId).select().single()); },
+    async listPayouts() { return fetchAll(() => sb.from('payouts').select('*').order('paid_on', { ascending: false }).order('id')); },
+    /** One of referrer_id / staff_id. */
+    async savePayout(p) {
+      return chk(await sb.from('payouts').insert(clean({ referrer_id: p.referrer_id || null, staff_id: p.staff_id || null, period_from: p.period_from, period_to: p.period_to,
+        amount: Number(p.amount), paid_on: p.paid_on || undefined, mode: p.mode || '', note: (p.note || '').slice(0, 200) })).select().single());
+    },
+    async deletePayout(id) { chk(await sb.from('payouts').delete().eq('id', id)); },
 
     // ---------- customers ----------
     /** Customers and collectors (everyone except admins). */

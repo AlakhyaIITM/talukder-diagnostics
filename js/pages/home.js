@@ -4,6 +4,7 @@ import { labsOf } from '../labs.js';
 import { store } from '../store.js';
 import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories } from '../components.js';
 import { go, setTitle } from '../nav.js';
+import { reviewButtons } from '../reviews.js';
 
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
 
@@ -98,7 +99,7 @@ export default function home(root) {
 
   <section class="section">
     <div class="container">
-      <div class="section-head"><div><h2>What our patients say</h2></div></div>
+      <div class="section-head"><div><h2>What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
       <div class="grid grid-3">${(s.testimonials || []).map((t) => html`
         <figure class="card testimonial" style="margin:0">
           <div class="stars" aria-label="${t.rating} out of 5">${'★'.repeat(t.rating || 5)}${'☆'.repeat(5 - (t.rating || 5))}</div>

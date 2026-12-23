@@ -461,5 +461,83 @@ await test('back to customer: open stops unassigned, done stops keep history, no
   await rejects(C.markCollected(ctx.h2.id, {}), /Collectors only/);
 });
 
+console.log('\nReferrals & staff incentives');
+const { referralReport, staffReport } = await import('../js/referrals.js');
+await test('only admins manage referrers; guests and customers get names only through public_referrers()', async () => {
+  const tag = phones.A.slice(-4);
+  await rejects(A.saveReferrer({ name: `Sneaky ${tag}`, kind: 'pharmacy', incentive_pct: 50 }));
+  ctx.ph = await admin.saveReferrer({ kind: 'pharmacy', name: `Live Pharmacy ${tag}`, place: 'Station Road, Falakata', phone: '9800044444', incentive_pct: 10 });
+  ctx.docOff = await admin.saveReferrer({ kind: 'doctor', name: `Dr. Hidden ${tag}`, active: false });
+  assert.equal(Number(ctx.ph.incentive_pct), 10); assert.equal(ctx.ph.kind, 'pharmacy');
+  await rejects(admin.saveReferrer({ name: 'Pct', incentive_pct: 150 }), /check/i);
+  await rejects(admin.saveReferrer({ name: 'Phone', phone: '123' }), /check/i);
+  await rejects(admin.saveReferrer({ name: 'Kind', kind: 'shop' }), /check/i);
+  await rejects(admin.saveReferrer({ name: 'X' }), /check/i);
+  for (const [who, cl] of [['guest', rawAnon], ['customer', rawA]]) {
+    await denied(cl.from('referrers').select('*'), `${who} reads referrers`);
+    await denied(cl.from('payouts').select('*'), `${who} reads payouts`);
+    await denied(cl.from('referrers').insert({ name: 'Raw' }).select(), `${who} inserts referrer`);
+    await denied(cl.from('referrers').update({ incentive_pct: 99 }).eq('id', ctx.ph.id).select(), `${who} edits %`);
+  }
+  const names = await guest.listReferrerNames();
+  const mine = names.find((d) => d.id === ctx.ph.id);
+  assert.deepEqual(Object.keys(mine).sort(), ['id', 'kind', 'name', 'place'], 'no phone or incentive % in public_referrers()');
+  assert.ok(!names.some((d) => d.id === ctx.docOff.id), 'hidden referrers are not listed');
+});
+await test('bookings take a listed, active referrer (name copied); customers cannot set who drew the blood; admins can relink', async () => {
+  ctx.rb = await A.createBooking(homeBooking({ lab_id: 'falakata', referrer_id: ctx.ph.id, referred_by: 'Someone Else' }));
+  assert.equal(ctx.rb.referrer_id, ctx.ph.id); assert.equal(ctx.rb.referred_by, ctx.ph.name);
+  await rejects(A.createBooking(homeBooking({ referrer_id: ctx.docOff.id })), /choose from the list/);
+  await rejects(A.createBooking(homeBooking({ referrer_id: '00000000-0000-0000-0000-000000000000' })), /choose from the list|foreign key/);
+  const { data: raw, error } = await rawA.from('bookings').insert({ ...homeBooking({ referred_by: 'Dr. Typed Name' }), user_id: ctx.A.id, drawn_by: ctx.A.id }).select().single();
+  assert.ifError(error);
+  assert.equal(raw.drawn_by, null, 'drawn_by ignored for customers'); assert.equal(raw.referrer_id, null); assert.equal(raw.referred_by, 'Dr. Typed Name');
+  const relinked = await admin.updateBooking(raw.id, { referrer_id: ctx.docOff.id });
+  assert.equal(relinked.referred_by, ctx.docOff.name, 'admins may link a hidden referrer');
+  await denied(rawA.from('bookings').update({ referrer_id: ctx.ph.id }).eq('id', raw.id).select(), 'customer relinks');
+});
+await test('referral report from live data: paid invoices without home charge, 10% due, payout reduces the balance', async () => {
+  const inv = await admin.createInvoice(ctx.rb.id, { payment_status: 'paid', payment_mode: 'Cash', home_charge: 100 });
+  const month = [T.slice(0, 7) + '-01', T];
+  const run = async () => referralReport({ referrers: await admin.listReferrers(), bookings: await admin.listBookings(), invoices: await admin.listInvoices(), payouts: await admin.listPayouts(), from: month[0], to: month[1] });
+  let r = (await run()).rows.find((x) => x.referrer.id === ctx.ph.id);
+  const billed = Number(inv.total) - Number(inv.home_charge);
+  assert.equal(r.bookings, 1); assert.equal(r.billed, billed); assert.equal(r.due, Math.round(billed / 10));
+  await rejects(A.savePayout({ referrer_id: ctx.ph.id, period_from: month[0], period_to: month[1], amount: 1 }));
+  await rejects(admin.savePayout({ referrer_id: ctx.ph.id, period_from: month[1], period_to: month[0], amount: 1 }), /check/i);
+  await rejects(admin.savePayout({ referrer_id: ctx.ph.id, staff_id: ctx.admin.id, period_from: month[0], period_to: month[1], amount: 1 }), /check/i);
+  const p = await admin.savePayout({ referrer_id: ctx.ph.id, period_from: month[0], period_to: month[1], amount: r.due, mode: 'UPI' });
+  r = (await run()).rows.find((x) => x.referrer.id === ctx.ph.id);
+  assert.equal(r.paid, Number(p.amount)); assert.equal(r.balance, 0);
+  await admin.deletePayout(p.id);
+  assert.ok(!(await admin.listPayouts()).some((x) => x.id === p.id));
+});
+await test('staff incentive: collector draws are recorded, only admins set the rate, report counts samples × rate', async () => {
+  const S = newApi(); const sp = rnd();
+  const st = await S.signUp({ name: 'Tech S', phone: sp, password: 'techS1' });
+  await admin.setRole(st.id, 'collector', 'falakata');
+  await S.signIn({ phone: sp, password: 'techS1' });
+  const self = await S.updateProfile({ incentive_per_sample: 999 });
+  assert.equal(Number(self.incentive_per_sample), 0, 'staff can’t set their own rate');
+  const rawS = await rawClient(sp, 'techS1');
+  const { data: hacked } = await rawS.from('profiles').update({ incentive_per_sample: 999, lab_id: 'jateswar', role: 'admin' }).eq('id', st.id).select().single();
+  assert.deepEqual([Number(hacked.incentive_per_sample), hacked.lab_id, hacked.role], [0, 'falakata', 'collector'], 'the database trigger protects them too');
+  await rejects(A.setStaffRate(st.id, 50));
+  assert.equal(Number((await admin.setStaffRate(st.id, 40)).incentive_per_sample), 40);
+  const h = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
+  await admin.setRoute([h.id], st.id);
+  await S.markCollected(h.id, { amount: 100, mode: 'Cash' });
+  assert.equal((await admin.getBooking(h.id)).drawn_by, st.id, 'the collector who marked it collected drew it');
+  const walk = await admin.createBooking({ ...homeBooking({ collection_type: 'lab', address: '' }), user_id: null, source: 'walkin', status: 'sample_collected', drawn_by: st.id });
+  assert.equal(walk.drawn_by, st.id, 'admins record who drew a lab sample');
+  const people = await admin.listCustomers();
+  const rep = staffReport({ staff: people.filter((p) => p.id === st.id), bookings: await admin.listBookings(), payouts: await admin.listPayouts(), from: T, to: T });
+  assert.equal(rep.rows[0].samples, 2); assert.equal(rep.rows[0].earned, 80);
+  const pay = await admin.savePayout({ staff_id: st.id, period_from: T, period_to: T, amount: 80, mode: 'Cash' });
+  assert.equal(pay.referrer_id, null);
+  await admin.deletePayout(pay.id);
+  await admin.setRole(st.id, 'customer');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;
