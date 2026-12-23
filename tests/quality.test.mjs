@@ -43,7 +43,7 @@ const login = async (p, phone, pass) => {
   await p.click('#auth-form [type=submit]'); await p.waitForSelector('.user-chip');
 };
 const logout = async (p) => { await p.click('.user-chip'); await p.click('[data-logout]'); await p.waitForSelector('.user-chip', { state: 'detached' }); };
-const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v3')));
+const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v4')));
 const toastHas = (p, re) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(s).test(t.textContent)), re.source, { polling: 100, timeout: 8000 });
 
 // ---------------------------------------------------------------------

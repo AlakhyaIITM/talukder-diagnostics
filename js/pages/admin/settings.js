@@ -5,7 +5,7 @@ import { api } from '../../api/index.js';
 import { store, notify } from '../../store.js';
 import { setTitle } from '../../nav.js';
 import { shell } from './shared.js';
-import { labsOf } from '../../labs.js';
+import { labsOf, parsePin } from '../../labs.js';
 import { httpsUrl } from '../../reviews.js';
 
 export default async function settingsPage(root) {
@@ -33,7 +33,8 @@ export default async function settingsPage(root) {
   const drawLabs = () => render($('#st-labs', root), html`${labs.map((l, i) => html`<div class="testi-edit" data-lab-row="${l.id}">
       <div class="field-row">${labField(i, 'name', 'Lab name (place)')}${labField(i, 'timings', 'Opening hours')}</div>
       ${labField(i, 'address', 'Address')}
-      ${labField(i, 'map_query', 'Map search text', 'What to search on Google Maps, e.g. “Talukder Diagnostics, Falakata”. Collectors’ routes start here too.')}
+      ${labField(i, 'map_query', 'Map search text', 'The name and address as Google Maps knows them, e.g. “TALUKDER’S DIAGNOSTICS, Main Road, Babupara, Falakata”. The map on the contact page shows this.')}
+      ${labField(i, 'pin', 'Map pin (exact location)', 'For directions and collectors’ routes. Paste the lab’s Google Maps link, or its numbers: in Google Maps, press and hold (or right-click) the lab’s door and copy the two numbers shown, e.g. 26.52107, 89.20096.')}
       ${labField(i, 'review_url', 'Google review link', 'From your Google Business Profile: “Ask for reviews” → copy the link. When set, “Rate us on Google” buttons appear on the site.')}
       ${labField(i, 'place_url', 'Google Maps page link', 'Open the lab on Google Maps → Share → copy the link. Optional.')}
       ${labs.length > 1 ? html`<button type="button" class="btn btn-ghost btn-sm danger-text" data-del-l="${i}">${icon('trash')} Remove this lab</button>` : ''}</div>`)}
@@ -44,7 +45,8 @@ export default async function settingsPage(root) {
     <section class="card card-pad"><h2 class="side-title">Lab details</h2>
       ${field('lab_name', 'Lab name', { required: true })}
       ${field('tagline', 'Tagline (home page)', { textarea: true })}
-      <div class="field-row">${field('phone', 'Phone', { type: 'tel', inputmode: 'numeric', required: true })}${field('whatsapp', 'WhatsApp number', { type: 'tel', inputmode: 'numeric', required: true })}</div>
+      <div class="field-row">${field('phone', 'Phone', { type: 'tel', inputmode: 'numeric', required: true })}${field('phone2', 'Second phone (optional)', { type: 'tel', inputmode: 'numeric' })}</div>
+      ${field('whatsapp', 'WhatsApp number', { type: 'tel', inputmode: 'numeric', required: true })}
       ${field('email', 'Email', { type: 'email' })}
     </section>
 
@@ -95,7 +97,7 @@ export default async function settingsPage(root) {
   form.addEventListener('change', (e) => { const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value; });
   form.addEventListener('click', (e) => {
     if (e.target.closest('[data-add-t]')) { testimonials.push({ name: '', text: '', rating: 5 }); drawTestimonials(); $('#st-dirty', root).textContent = 'Unsaved changes'; }
-    if (e.target.closest('[data-add-l]')) { labs.push({ id: '', name: '', address: '', map_query: '', timings: labs[0]?.timings || '', review_url: '', place_url: '' }); drawLabs(); dirty(); }
+    if (e.target.closest('[data-add-l]')) { labs.push({ id: '', name: '', address: '', map_query: '', pin: '', timings: labs[0]?.timings || '', review_url: '', place_url: '' }); drawLabs(); dirty(); }
     const delL = e.target.closest('[data-del-l]');
     if (delL) confirmBox('Remove this lab? Old bookings keep their history, but customers can no longer choose it.', { okText: 'Remove', danger: true }).then((ok) => { if (ok) { labs.splice(Number(delL.dataset.delL), 1); drawLabs(); dirty(); } });
     const del = e.target.closest('[data-del-t]'); if (del) { testimonials.splice(Number(del.dataset.delT), 1); drawTestimonials(); $('#st-dirty', root).textContent = 'Unsaved changes'; }
@@ -108,6 +110,7 @@ export default async function settingsPage(root) {
     const bad = (msg, n) => { err.textContent = msg; err.hidden = false; err.scrollIntoView({ block: 'center' }); if (n) { form.elements[n].setAttribute('aria-invalid', 'true'); form.elements[n].focus({ preventScroll: true }); } };
     if (!d.lab_name) return bad('Please enter the lab name.', 'lab_name');
     if (!validPhone(d.phone)) return bad('Please enter a valid 10-digit phone number.', 'phone');
+    if (d.phone2 && !validPhone(d.phone2)) return bad('Please enter a valid 10-digit second phone number, or leave it empty.', 'phone2');
     if (!validPhone(d.whatsapp)) return bad('Please enter a valid 10-digit WhatsApp number.', 'whatsapp');
     d.email = (d.email || '').trim();
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return bad('Please enter a valid email address, or leave it empty.', 'email');
@@ -115,11 +118,13 @@ export default async function settingsPage(root) {
     if (!slots.length) return bad('Please add at least one time slot.', 'slots');
     if (d.free_rule === 'above' && !(d.free_above > 0)) return bad('Enter the order amount above which collection is free.', 'free_above');
     const cleanLabs = labs.map((l) => ({ ...l, name: (l.name || '').trim(), address: (l.address || '').trim(), map_query: (l.map_query || '').trim(), timings: (l.timings || '').trim(),
-      review_url: (l.review_url || '').trim(), place_url: (l.place_url || '').trim() }));
+      review_url: (l.review_url || '').trim(), place_url: (l.place_url || '').trim(), pin: (l.pin || '').trim() }));
     const labError = (i, k, msg) => { err.textContent = msg; err.hidden = false; const el = $(`#lb-${k}-${i}`, root); el?.setAttribute('aria-invalid', 'true'); el?.focus(); };
     const badLab = cleanLabs.findIndex((l) => !l.name || !l.address);
     if (badLab >= 0) return labError(badLab, cleanLabs[badLab].name ? 'address' : 'name', 'Each lab needs a name and an address.');
     for (const [i, l] of cleanLabs.entries()) {
+      if (l.pin && !parsePin(l.pin)) return labError(i, 'pin', 'The map pin should be two numbers like 26.52107, 89.20096, or a Google Maps link to the lab.');
+      l.pin = l.pin ? parsePin(l.pin).replace(',', ', ') : '';
       for (const k of ['review_url', 'place_url']) {
         if (l[k] && !httpsUrl(l[k])) return labError(i, k, 'Links must be full web addresses starting with https://');
         l[k] = l[k] ? httpsUrl(l[k]) : '';
@@ -133,7 +138,7 @@ export default async function settingsPage(root) {
     }
     if (!(d.booking_days_ahead >= 1)) return bad('Customers must be able to book at least 1 day ahead.', 'booking_days_ahead');
     const patch = {
-      lab_name: d.lab_name, tagline: d.tagline, phone: normalizePhone(d.phone), whatsapp: normalizePhone(d.whatsapp), email: d.email,
+      lab_name: d.lab_name, tagline: d.tagline, phone: normalizePhone(d.phone), phone2: d.phone2 ? normalizePhone(d.phone2) : '', whatsapp: normalizePhone(d.whatsapp), email: d.email,
       labs: cleanLabs,
       // first lab kept in the old single-lab fields too, for anything that still reads them
       address: cleanLabs[0].address, map_query: cleanLabs[0].map_query || cleanLabs[0].address, timings: cleanLabs[0].timings,

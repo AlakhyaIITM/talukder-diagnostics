@@ -449,23 +449,30 @@ insert into public.settings (id, data) values
   (1, '{
   "lab_name": "Talukder''s Diagnostics",
   "tagline": "Accurate blood tests at honest prices. Free home sample collection. Reports in 24 hours.",
-  "phone": "9800000000",
-  "whatsapp": "9800000000",
+  "phone": "7602796041",
+  "phone2": "7479126549",
+  "whatsapp": "7602796041",
   "email": "info@talukderdiagnostics.in",
   "labs": [
     {
       "id": "falakata",
       "name": "Falakata",
-      "address": "Falakata, Alipurduar, West Bengal",
-      "map_query": "Falakata, West Bengal",
-      "timings": "Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM"
+      "address": "Main Road, Babupara, Falakata, Alipurduar, West Bengal 735211",
+      "map_query": "TALUKDER''S DIAGNOSTICS, Main Road, Babupara, Falakata, West Bengal 735211",
+      "pin": "26.5210756, 89.2009618",
+      "timings": "Open every day: 7:00 AM – 9:00 PM",
+      "place_url": "https://maps.google.com/?cid=4430773524810230397",
+      "review_url": ""
     },
     {
       "id": "jateswar",
       "name": "Jateswar",
-      "address": "Jateswar, Alipurduar, West Bengal",
-      "map_query": "Jateswar, West Bengal",
-      "timings": "Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM"
+      "address": "Radha Rani Medical, Jateswar, Alipurduar, West Bengal 735216",
+      "map_query": "",
+      "pin": "26.6037297, 89.1414483",
+      "timings": "Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM",
+      "place_url": "",
+      "review_url": ""
     }
   ],
   "home_collection_fee": 100,

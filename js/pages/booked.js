@@ -1,3 +1,4 @@
+import { labById, labsOf } from '../labs.js';
 // Booking confirmation, shown right after checkout (#/booked/:id).
 import { html, render, money, fmtDate, waLink } from '../ui.js';
 import { needsFasting } from '../items.js';
@@ -35,7 +36,7 @@ export default async function bookedPage(root, { params }) {
       <dl class="booked-facts">
         <div><dt>Patient</dt><dd>${b.patient_name}${b.patient_age != null ? html` <span class="muted">· ${b.patient_age} yrs</span>` : ''}</dd></div>
         <div><dt>${home ? 'Home collection' : 'Lab visit'}</dt><dd>${fmtDate(b.slot_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.slot_time}</dd></div>
-        ${home ? html`<div><dt>Address</dt><dd>${b.address}</dd></div>` : html`<div><dt>Lab address</dt><dd>${s.address}</dd></div>`}
+        ${home ? html`<div><dt>Address</dt><dd>${b.address}</dd></div>` : html`<div><dt>Lab address</dt><dd>${labById(s, b.lab_id)?.address || labsOf(s)[0]?.address || ''}</dd></div>`}
         <div><dt>Tests</dt><dd>${b.items.map((l) => l.name).join(', ')}</dd></div>
         <div><dt>To pay at visit</dt><dd><b class="num">${money(b.total)}</b>${home && !Number(b.home_charge) ? html` <span class="free-tag small">Home collection FREE</span>` : ''}</dd></div>
       </dl>

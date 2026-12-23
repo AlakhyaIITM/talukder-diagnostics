@@ -2,7 +2,7 @@
 import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone } from '../ui.js';
 import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
-import { labsOf, mapsSearch } from '../labs.js';
+import { labsOf, labMapLink } from '../labs.js';
 import { api } from '../api/index.js';
 import { store, cartItems, clearCart, restoreCoupon, setCoupon, notify } from '../store.js';
 import { cartTotals, homeIsFree } from '../pricing.js';
@@ -136,7 +136,7 @@ export default async function checkoutPage(app) {
             <div class="option-cards">${labs.map((l) => html`<label class="option-card"><input type="radio" name="lab" value="${l.id}" ${st.lab === l.id ? 'checked' : ''}>
               <b>${l.name}</b><span>${l.address}</span></label>`)}</div></fieldset>` : ''}
           <p class="small muted" id="lab-address" ${st.collection === 'lab' ? '' : 'hidden'} style="margin:14px 0 0">${icon('pin')} <span id="lab-address-text">${labAddr()}</span>
-            · <a href="${mapsSearch(labOf().map_query || labOf().address)}" id="lab-map-link" target="_blank" rel="noopener">Open in Maps</a></p>
+            · <a href="${labMapLink(labOf())}" id="lab-map-link" target="_blank" rel="noopener">Open in Maps</a></p>
         </section>
 
         <section class="card card-pad" aria-labelledby="h-when">
@@ -193,7 +193,7 @@ export default async function checkoutPage(app) {
     if (t.name === 'lab') {
       st.lab = t.value;
       $('#lab-address-text', root).textContent = labAddr();
-      $('#lab-map-link', root).href = mapsSearch(labOf().map_query || labOf().address);
+      $('#lab-map-link', root).href = labMapLink(labOf());
     }
     if (t.name === 'date') {
       st.date = t.value;

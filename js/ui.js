@@ -57,6 +57,10 @@ export function normalizePhone(p) {
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 export const validPhone = (p) => /^[6-9]\d{9}$/.test(normalizePhone(p));
+/** The lab's phone numbers (main first, then the optional second one), without repeats. */
+export const phonesOf = (s = {}) => [...new Set([s.phone, s.phone2].map(normalizePhone).filter((p) => p.length === 10))];
+/** "+91 76027 96041" */
+export const fmtPhone = (p) => { const d = normalizePhone(p); return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : d; };
 
 export function waLink(phone, text) {
   const num = String(phone || '').replace(/\D/g, '');

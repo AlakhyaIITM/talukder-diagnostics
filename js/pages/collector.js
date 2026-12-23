@@ -6,7 +6,7 @@ import { store, isAdmin, itemById } from '../store.js';
 import { setTitle } from '../nav.js';
 import { needsFasting } from '../items.js';
 import { GENDER } from '../people.js';
-import { labById, labsOf, placeOf, mapsDirections, routeLinks } from '../labs.js';
+import { labById, labsOf, placeOf, mapsDirections, routeLinks, labPlace } from '../labs.js';
 import { PAYMENT_MODES } from '../invoice.js';
 
 const OPEN = ['pending', 'confirmed'];
@@ -25,7 +25,7 @@ export default async function collectorPage(root) {
   await load();
 
   const lab = labById(s, me.lab_id) || labsOf(s)[0];
-  const start = lab?.map_query || lab?.address || '';
+  const start = lab ? labPlace(lab) : ''; // the lab's exact pin when set
 
   render(root, html`<div class="container collector">
     <header class="collector-head">

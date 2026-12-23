@@ -2,7 +2,7 @@
 // Each lab has its own profile, so its links live on the lab (settings.labs[].review_url / place_url).
 import { html } from './ui.js';
 import { icon } from './icons.js';
-import { labsOf, labById, mapsSearch } from './labs.js';
+import { labsOf, labById, mapsSearch, labMapQuery, parsePin } from './labs.js';
 
 /** The link if it is a proper https:// address, else '' (never javascript: or other schemes). */
 export function httpsUrl(u) {
@@ -54,11 +54,16 @@ export function businessJsonLd(s, siteUrl) {
       image: logo,
       logo,
       address: { '@type': 'PostalAddress', streetAddress: l.address, addressLocality: l.name, addressCountry: 'IN' },
-      hasMap: place || mapsSearch(l.map_query || l.address),
+      hasMap: place || mapsSearch(labMapQuery(l)),
       medicalSpecialty: 'Pathology',
       currenciesAccepted: 'INR',
       paymentAccepted: 'Cash, UPI, Card',
     };
+    const pin = parsePin(l.pin);
+    if (pin) { const [latitude, longitude] = pin.split(',').map(Number); o.geo = { '@type': 'GeoCoordinates', latitude, longitude }; }
+    const pin6 = String(l.address || '').match(/\b([1-9]\d{5})\b/); // Indian PIN code
+    if (pin6) o.address.postalCode = pin6[1];
+    if (/west bengal/i.test(l.address || '')) o.address.addressRegion = 'West Bengal';
     if (s.phone) o.telephone = `+91${s.phone}`;
     if (s.email) o.email = s.email;
     if (s.tagline) o.description = s.tagline;

@@ -1,6 +1,6 @@
 // Printable invoice (#/invoice/:id): A4 letterhead, "Print / Save as PDF" uses the browser.
 // Admins see edit, mark-paid, WhatsApp and delete; customers can open and print their own.
-import { html, render, money, fmtDate, waLink, toast, confirmBox, busy } from '../ui.js';
+import { html, render, money, fmtDate, waLink, toast, confirmBox, busy, phonesOf, fmtPhone } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, isAdmin } from '../store.js';
@@ -46,7 +46,7 @@ export default async function invoicePage(app, { params }) {
             <img src="assets/logo.svg" alt="" width="44" height="44">
             <div><b class="inv-lab-name">${s.lab_name}</b>
               ${labsOf(s).map((l) => html`<span>${labsOf(s).length > 1 ? `${l.name}: ` : ''}${l.address}</span>`)}
-              <span>Phone ${s.phone}${s.email ? html` · ${s.email}` : ''}</span>
+              <span>Phone ${phonesOf(s).map(fmtPhone).join(' / ') || s.phone}${s.email ? html` · ${s.email}` : ''}</span>
               ${s.reg_no ? html`<span>${s.reg_no}</span>` : ''}</div>
           </div>
           <div class="inv-title">

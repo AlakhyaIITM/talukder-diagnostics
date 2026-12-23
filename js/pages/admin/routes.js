@@ -5,7 +5,7 @@ import { api } from '../../api/index.js';
 import { store } from '../../store.js';
 import { setTitle } from '../../nav.js';
 import { shell, testsText } from './shared.js';
-import { labsOf, labById, placeOf, routeLinks, mapsSearch } from '../../labs.js';
+import { labsOf, labById, placeOf, routeLinks, mapsSearch, labPlace } from '../../labs.js';
 
 const OPEN = ['pending', 'confirmed'];
 /** A collector's stops in route order; unordered ones (just assigned) go last by time. */
@@ -81,7 +81,7 @@ export default async function routesPage(root, ctx) {
         const stops = visits.filter((b) => b.collector_id === c.id).sort(byRoute);
         const open = stops.filter((b) => OPEN.includes(b.status));
         const start = labById(s, c.lab_id) || lab;
-        const links = open.length ? routeLinks(start?.map_query || start?.address || '', open.map(placeOf)) : [];
+        const links = open.length ? routeLinks(start ? labPlace(start) : '', open.map(placeOf)) : [];
         return html`<section class="admin-section card card-pad collector-route" data-collector="${c.id}" aria-label="${c.name}’s route">
           <div class="row-between"><div><h2 class="section-sub" style="margin:0">${c.name}</h2>
             <span class="muted small">${labById(s, c.lab_id) ? `${labById(s, c.lab_id).name} · ` : ''}${stops.length} stop${stops.length === 1 ? '' : 's'}${stops.length - open.length ? `, ${stops.length - open.length} done` : ''} · <a href="tel:+91${c.phone}">+91 ${c.phone}</a></span></div>

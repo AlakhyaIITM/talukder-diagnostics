@@ -5,7 +5,7 @@ import { labsOf } from '../labs.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
-const KEY = 'td_demo_v3'; // v3: referrers and staff incentives
+const KEY = 'td_demo_v4'; // v4: real lab addresses, map pins and phone numbers
 let db = null;
 const listeners = new Set();
 

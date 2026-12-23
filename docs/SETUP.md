@@ -28,6 +28,8 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    SUPABASE_ANON_KEY: 'eyJ...',
    ```
    The anon key is public by design; the database's security rules protect the data. Commit and push.
+
+   Maps work without any key. Optionally, `GOOGLE_MAPS_EMBED_KEY` switches the embedded maps to Google's official Maps Embed API (free and unlimited, but it needs a Google Cloud project with a billing account). If you add one, restrict it in Google Cloud → **Credentials** to the site's address and to the **Maps Embed API** only.
 2. Go to [Cloudflare Pages](https://pages.cloudflare.com) → **Create** → **Connect to Git** → choose this repo.
    - Framework preset: **None**. Build command: *(empty)*. Output directory: `/`.
    - **Save and deploy.** The site is live at `https://<name>.pages.dev` in a minute. A custom domain can be added later under **Custom domains**.

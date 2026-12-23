@@ -141,8 +141,12 @@ Customers choose a referrer at checkout from a list grouped into Doctors, Pharma
 ## Settings
 
 **Admin → Settings.** Press **Save** at the bottom when done.
-- **Lab details:** name, tagline, phone, WhatsApp and email.
-- **Our labs:** each lab's name, address, opening hours and **map search text** (what Google Maps searches for, e.g. `Falakata, West Bengal`; put the exact shop name or a plus code here once you have it). These show on the contact page, footer, invoices and checkout. Add a lab with **Add a lab**; the first lab is the main one.
+- **Lab details:** name, tagline, phone, an optional **second phone** (both are shown on the site and invoices), WhatsApp and email.
+- **Our labs:** for each lab:
+  - **Name, address and opening hours**, shown on the contact page, footer, invoices and checkout.
+  - **Map search text**: the name and address as Google Maps knows them (e.g. `TALUKDER'S DIAGNOSTICS, Main Road, Babupara, Falakata`). The map on the contact page then shows your Google listing. Leave it empty to show a plain red pin.
+  - **Map pin**: the exact location, used for **Directions** and as the start of collectors' routes. Paste the lab's Google Maps link, or the two numbers you get by pressing and holding (or right-clicking) the lab's door in Google Maps, e.g. `26.52107, 89.20096`.
+  - Add a lab with **Add a lab**; the first lab is the main one.
   - **Google review link** and **Google Maps page link** for each lab (from its Google Business Profile; see [SETUP.md](SETUP.md#google-business-profile-free)). Once set, the site shows **Rate us on Google** and **Photos & reviews** buttons, and customers see the button after a completed visit. Links must start with `https://`.
 - **Home collection:** on/off, fee, and when it is free (always / above an order value / never). Currently free, shown as ~~₹100~~ FREE.
 - **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book.

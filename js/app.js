@@ -1,7 +1,7 @@
 // App shell: router, header, footer, floating buttons.
 import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
-import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab } from './ui.js';
+import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone } from './ui.js';
 import { icon } from './icons.js';
 import { labsOf } from './labs.js';
 import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
@@ -149,7 +149,7 @@ function renderHeader() {
           <a href="#/" data-logout>Log out</a>`
         : html`<a href="#/login">Log in</a><a href="#/register">Create account</a>`}
         <hr>
-        <a href="tel:+91${s.phone}">${icon('phone')} Call +91 ${s.phone}</a>
+        ${phonesOf(s).map((p) => html`<a href="tel:+91${p}">${icon('phone')} Call ${fmtPhone(p)}</a>`)}
       </div>
     </div>`);
   highlightNav(parseHash().path);
@@ -175,7 +175,7 @@ function renderFooter() {
         <li><a href="#/account">My bookings & reports</a></li>
       </ul></div>
       <div><h2 class="footer-title">Contact</h2><ul>
-        <li><a href="tel:+91${s.phone}">${icon('phone')} +91 ${s.phone}</a></li>
+        ${phonesOf(s).map((p) => html`<li><a href="tel:+91${p}">${icon('phone')} ${fmtPhone(p)}</a></li>`)}
         <li><a href="${waLink(s.whatsapp, 'Hello, I want to book a test.')}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a></li>
         ${s.email ? html`<li><a href="mailto:${s.email}">${s.email}</a></li>` : ''}
         ${reviewLabs(s).map((l) => html`<li><a href="${httpsUrl(l.review_url)}" target="_blank" rel="noopener" data-review>${icon('star')} ${reviewLabs(s).length > 1 ? `Rate ${l.name} on Google` : 'Rate us on Google'}</a></li>`)}

@@ -1,8 +1,8 @@
 // Reusable view pieces shared by several pages.
-import { html, raw, money, fmtDate, waLink } from './ui.js';
+import { html, raw, money, fmtDate, waLink, phonesOf, fmtPhone } from './ui.js';
 import { needsFasting } from './items.js';
 import { icon } from './icons.js';
-import { labsOf, mapsEmbed, mapsDirections } from './labs.js';
+import { labsOf, mapsEmbed, mapsDirections, labPlace, labMapQuery } from './labs.js';
 import { httpsUrl } from './reviews.js';
 import { priceOf, offerIsLive, homeIsFree } from './pricing.js';
 import { store, inCart, itemById } from './store.js';
@@ -110,7 +110,7 @@ export function contactBlock(s) {
   const labs = labsOf(s);
   return html`<div class="lab-cards">
     ${labs.map((l) => html`<div class="card lab-card" data-lab="${l.id}">
-      <iframe class="map-frame" title="Map of our ${l.name} lab" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${mapsEmbed(l.map_query || l.address)}"></iframe>
+      <iframe class="map-frame" title="Map of our ${l.name} lab" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${mapsEmbed(labMapQuery(l))}"></iframe>
       <div class="card-pad">
         <h3>${l.name}${labs.length > 1 ? ' lab' : ''}</h3>
         <ul class="contact-list">
@@ -118,7 +118,7 @@ export function contactBlock(s) {
           ${l.timings ? html`<li>${icon('clock')}<div><b>Timings</b><br><span class="muted">${l.timings}</span></div></li>` : ''}
         </ul>
         <div class="lab-card-actions">
-          <a class="btn btn-ghost btn-sm" href="${mapsDirections(l.map_query || l.address)}" target="_blank" rel="noopener">${icon('pin')} Directions</a>
+          <a class="btn btn-ghost btn-sm" href="${mapsDirections(labPlace(l))}" target="_blank" rel="noopener">${icon('pin')} Directions</a>
           ${httpsUrl(l.place_url) ? html`<a class="btn btn-ghost btn-sm" href="${httpsUrl(l.place_url)}" target="_blank" rel="noopener">Photos & reviews</a>` : ''}
           ${httpsUrl(l.review_url) ? html`<a class="btn btn-outline btn-sm review-btn" href="${httpsUrl(l.review_url)}" target="_blank" rel="noopener" data-review>${icon('star')} Rate us on Google</a>` : ''}
         </div>
@@ -127,11 +127,11 @@ export function contactBlock(s) {
   </div>
   <div class="card card-pad contact-bar">
     <ul class="contact-list">
-      <li>${icon('phone')}<div><b>Phone</b><br><a href="tel:+91${s.phone}">+91 ${s.phone}</a></div></li>
+      <li>${icon('phone')}<div><b>Phone</b><br>${phonesOf(s).map((p, i) => html`${i ? html`<br>` : ''}<a href="tel:+91${p}">${fmtPhone(p)}</a>`)}</div></li>
       ${s.email ? html`<li>${icon('file')}<div><b>Email</b><br><a href="mailto:${s.email}">${s.email}</a></div></li>` : ''}
     </ul>
     <div class="row">
-      <a class="btn btn-primary" href="tel:+91${s.phone}">${icon('phone')} Call now</a>
+      <a class="btn btn-primary" href="tel:+91${phonesOf(s)[0] || s.phone}">${icon('phone')} Call now</a>
       <a class="btn btn-wa" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`)}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
     </div>
   </div>`;

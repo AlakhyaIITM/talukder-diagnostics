@@ -524,6 +524,44 @@ await test('schema.org MedicalBusiness data for each lab', () => {
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(ld)));
 });
 
+console.log('\nlab locations & phone numbers');
+await test('map pins: plain numbers or a Google Maps link; nonsense is refused', async () => {
+  const { parsePin, labPlace, labMapQuery, labMapLink, mapsEmbed } = await import('../js/labs.js');
+  assert.equal(parsePin('26.5210756, 89.2009618'), '26.5210756,89.2009618');
+  assert.equal(parsePin("https://www.google.com/maps/place/TALUKDER'S+DIAGNOSTICS/@26.52,89.20,17z/data=!4m6!3m5!1s0x1:0x2!8m2!3d26.5210756!4d89.2009618!16s"), '26.5210756,89.2009618', 'the place, not the view');
+  assert.equal(parsePin('https://www.google.com/maps/@26.6037297,89.1414483,17z'), '26.6037297,89.1414483');
+  for (const bad of ['', 'Falakata', '126.5, 89.2', '26.5, 189.2', 'https://maps.app.goo.gl/abc']) assert.equal(parsePin(bad), '', bad);
+  const lab = { name: 'Falakata', address: 'Main Road, Falakata', map_query: "TALUKDER'S DIAGNOSTICS, Falakata", pin: '26.5210756, 89.2009618' };
+  assert.equal(labPlace(lab), '26.5210756,89.2009618', 'directions and routes use the exact pin');
+  assert.equal(labMapQuery(lab), "TALUKDER'S DIAGNOSTICS, Falakata", 'the map shows the Google listing');
+  assert.equal(labPlace({ ...lab, pin: '' }), lab.map_query);
+  assert.match(labMapLink(lab), /maps\/search\/\?api=1&query=TALUKDER/);
+  assert.equal(labMapLink({ ...lab, place_url: 'https://maps.google.com/?cid=1' }), 'https://maps.google.com/?cid=1');
+  assert.match(mapsEmbed(labMapQuery(lab)), /^https:\/\/maps\.google\.com\/maps\?q=TALUKDER.*&output=embed$/, 'keyless embed when no API key');
+});
+
+await test('phone numbers: main and second, formatted, no repeats', async () => {
+  const { phonesOf, fmtPhone } = await import('../js/ui.js');
+  assert.deepEqual(phonesOf({ phone: '7602796041', phone2: '+91 74791 26549' }), ['7602796041', '7479126549']);
+  assert.deepEqual(phonesOf({ phone: '7602796041', phone2: '7602796041' }), ['7602796041']);
+  assert.deepEqual(phonesOf({ phone: '7602796041', phone2: '' }), ['7602796041']);
+  assert.equal(fmtPhone('7602796041'), '+91 76027 96041');
+});
+
+await test('starting settings: real addresses, exact pins and both phone numbers', async () => {
+  const { SETTINGS } = await import('../js/seed.js');
+  const { parsePin } = await import('../js/labs.js');
+  assert.equal(SETTINGS.phone, '7602796041'); assert.equal(SETTINGS.phone2, '7479126549');
+  const [f, j] = SETTINGS.labs;
+  assert.match(f.address, /Babupara, Falakata.*735211/); assert.equal(parsePin(f.pin), '26.5210756,89.2009618');
+  assert.match(j.address, /Radha Rani Medical, Jateswar.*735216/); assert.equal(parsePin(j.pin), '26.6037297,89.1414483');
+  const { businessJsonLd } = await import('../js/reviews.js');
+  const ld = businessJsonLd(SETTINGS, 'https://example.in/');
+  assert.deepEqual(ld[0].geo, { '@type': 'GeoCoordinates', latitude: 26.5210756, longitude: 89.2009618 });
+  assert.equal(ld[0].address.postalCode, '735211'); assert.equal(ld[1].address.postalCode, '735216');
+  assert.equal(ld[0].address.addressRegion, 'West Bengal');
+});
+
 console.log('\nstart-up files');
 await test('index.html preloads every file the app needs at start-up, and nothing that is missing', async () => {
   const { readFileSync, existsSync } = await import('node:fs');
