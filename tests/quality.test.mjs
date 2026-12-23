@@ -199,7 +199,7 @@ await test('dialogs: focus goes in, Tab stays inside, Escape closes and focus re
   await nav(A, '#/admin/referrals?tab=list');
   await A.focus('[data-add-ref]'); await A.keyboard.press('Enter');
   await A.waitForSelector('#referrer-form');
-  assert.ok(await A.evaluate(() => !!document.activeElement.closest('.modal')), 'focus moved into the dialog');
+  await A.waitForFunction(() => !!document.activeElement.closest('.modal'), null, { timeout: 2000 }); // focus moves in just after it opens
   for (let i = 0; i < 25; i++) {
     await A.keyboard.press('Tab');
     assert.ok(await A.evaluate(() => !!document.activeElement.closest('.modal')), `Tab ${i + 1} left the dialog`);

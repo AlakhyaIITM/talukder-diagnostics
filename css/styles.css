@@ -88,7 +88,7 @@ main { flex: 1; outline: none; }
 img, svg { max-width: 100%; }
 a { color: var(--brand); text-decoration: none; }
 /* links inside sentences are underlined, so they don't rely on colour alone */
-p a:not(.btn), .muted a:not(.btn), .auth-alt a, .auth-switch a, .hint a, .small a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+p a:not(.btn), .muted a:not(.btn), .notice a:not(.btn), .auth-alt a, .auth-switch a, .hint a, .small a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 @media (hover: hover) { a:hover { text-decoration: underline; text-underline-offset: 3px; } }
 a, button, input, select, textarea, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
