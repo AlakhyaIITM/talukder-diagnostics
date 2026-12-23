@@ -280,6 +280,17 @@ await test('customer sees own invoice only; cannot create/edit invoices', async 
 });
 
 console.log('\nFiles (storage)');
+await test('no report until the bill is fully paid, even with the service key', async () => {
+  await rejects(admin.uploadReport(ctx.b1, pdf()), /Collect the balance/);
+  const { error } = await service.from('bookings').update({ report_path: `${ctx.A.id}/fake.pdf` }).eq('id', ctx.b1.id).select().single();
+  assert.match(error?.message || '', /full payment/);
+  const part = await admin.addPayment(ctx.inv.id, { amount: 100, mode: 'Cash', note: 'Advance at blood draw' });
+  assert.equal(part.payment_status, 'partial');
+  await rejects(admin.uploadReport(ctx.b1, pdf()), /Collect the balance of ₹/);
+  await rejects(admin.uploadReport(ctx.b2, pdf()), /Create the invoice/);
+  ctx.inv = await admin.addPayment(ctx.inv.id, { amount: Number(part.total) - 100, mode: 'UPI', note: 'Balance at report pickup' });
+  assert.equal(ctx.inv.payment_status, 'paid');
+});
 await test('admin uploads report; owner downloads; others cannot', async () => {
   const b = await admin.uploadReport(ctx.b1, pdf('CBC report (final).pdf'));
   assert.ok(b.report_path.startsWith(ctx.A.id + '/')); assert.ok(b.report_uploaded_at);
@@ -290,6 +301,8 @@ await test('admin uploads report; owner downloads; others cannot', async () => {
   ctx.b1 = fresh;
 });
 await test('walk-in report stored under walkin/ (admin only)', async () => {
+  const wi = (await admin.listInvoices()).find((i) => i.booking_id === ctx.walk.id);
+  await admin.addPayment(wi.id, { amount: Number(wi.total) - Number(wi.amount_paid || 0), mode: 'Cash' });
   const b = await admin.uploadReport(ctx.walk, pdf());
   assert.ok(b.report_path.startsWith('walkin/'));
   await rejects(A.reportUrl(b));
@@ -499,7 +512,8 @@ await test('bookings take a listed, active referrer (name copied); customers can
 });
 console.log('\nPart payments & prescriptions');
 await test('part payments: advance then balance; the database derives the status and refuses bad payments', async () => {
-  const inv = await admin.getInvoice(ctx.inv.id);
+  const bk = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
+  const inv = await admin.createInvoice(bk.id, {});
   const total = Number(inv.total);
   const adv = await admin.addPayment(inv.id, { amount: 100, mode: 'Cash', note: 'Advance at blood draw' });
   assert.equal(adv.payment_status, 'partial'); assert.equal(Number(adv.amount_paid), 100);
@@ -520,7 +534,6 @@ await test('part payments: advance then balance; the database derives the status
   const bal = await admin.addPayment(inv.id, { amount: total - 100, mode: 'UPI', note: 'Balance at report pickup' });
   assert.equal(bal.payment_status, 'paid'); assert.equal(bal.payment_mode, 'UPI'); assert.equal(Number(bal.amount_paid), total);
   await rejects(admin.addPayment(inv.id, { amount: 1, mode: 'Cash' }), /more than the bill/);
-  ctx.inv = bal;
 });
 await test('prescriptions: a customer attaches one to their own booking; staff attach for walk-ins; nobody else can', async () => {
   const rx = () => new File(['fake image'], 'rx photo.jpg', { type: 'image/jpeg' });

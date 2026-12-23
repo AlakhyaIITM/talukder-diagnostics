@@ -6,7 +6,7 @@ import { setTitle, go } from '../../nav.js';
 import { GENDER } from '../../people.js';
 import { shell, NEXT, waTemplates, priceChanges, whenText, statusPatch } from './shared.js';
 import { invoiceDialog, recordPaymentDialog } from './invoice-form.js';
-import { payBadge, paymentRows } from '../../invoice.js';
+import { payBadge, paymentRows, reportBlock } from '../../invoice.js';
 import { dueOf, paidOf } from '../../pricing.js';
 import { store } from '../../store.js';
 import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
@@ -27,6 +27,8 @@ export default async function bookingAdmin(root, { id }) {
   const sortedCollectors = [...collectors].sort((x, y) => (y.lab_id === b.lab_id) - (x.lab_id === b.lab_id) || x.name.localeCompare(y.name));
   const openStop = ['pending', 'confirmed'].includes(b.status);
   const inv = invoices.find((i) => i.booking_id === b.id);
+  // reports go out only once the bill is fully paid (the database checks this too)
+  const lock = b.status === 'cancelled' ? 'Cancelled bookings don’t get a report.' : reportBlock(inv);
   setTitle(`${b.booking_no} · Admin`);
   const home = b.collection_type === 'home';
   const changes = priceChanges(b);
@@ -91,15 +93,15 @@ export default async function bookingAdmin(root, { id }) {
 
         <section class="card card-pad">
           <h2 class="side-title">Report</h2>
-          ${inv && dueOf(inv) > 0 ? html`<div class="notice notice-warn due-notice" role="note">${icon('rupee')} <span>Collect <b class="num">${money(dueOf(inv))}</b> before handing over the report.${paidOf(inv) > 0 ? ` ${money(paidOf(inv))} was paid earlier.` : ''}</span>
-            <button class="btn btn-primary btn-sm" data-inv-pay>Record payment</button></div>` : ''}
+          ${lock ? html`<div class="notice notice-warn due-notice report-lock" role="note">${icon('rupee')} <span>${lock}${inv && paidOf(inv) > 0 ? ` ${money(paidOf(inv))} was paid earlier.` : ''}</span>
+            ${b.status === 'cancelled' ? '' : inv ? html`<button class="btn btn-primary btn-sm" data-inv-pay>Record payment</button>` : html`<button class="btn btn-primary btn-sm" data-inv-new>Create invoice</button>`}</div>` : ''}
           ${b.report_path ? html`<div class="report-row"><span>${icon('file')} Uploaded ${fmtDateTime(b.report_uploaded_at)}</span><button class="btn btn-sm btn-outline" data-report>View</button></div>` : html`<p class="muted small" style="margin-top:0">No report uploaded yet.</p>`}
-          <form id="report-form" class="report-form" novalidate>
+          ${lock ? '' : html`<form id="report-form" class="report-form" novalidate>
             <label class="sr-only" for="rep-file">Report file</label>
             <input id="rep-file" name="file" type="file" accept="application/pdf,image/*">
             ${b.status !== 'completed' ? html`<label class="check"><input type="checkbox" name="complete" checked> Mark booking as completed</label>` : ''}
             <button class="btn btn-primary" type="submit">${icon('download', 'flip')} ${b.report_path ? 'Replace report' : 'Upload report'}</button>
-          </form>
+          </form>`}
         </section>
 
         <section class="card card-pad">
@@ -204,7 +206,7 @@ export default async function bookingAdmin(root, { id }) {
     }
   });
 
-  $('#report-form', root).addEventListener('submit', async (e) => {
+  $('#report-form', root)?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target; const file = form.elements.file.files[0];
     if (!file) { toast('Choose the report file first', 'error'); form.elements.file.focus(); return; }

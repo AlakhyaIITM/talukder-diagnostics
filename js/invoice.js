@@ -53,6 +53,16 @@ export function payLine(inv) {
   return 'To be paid';
 }
 
+/**
+ * Reports are handed over only when the bill is fully paid: why an upload is blocked, or '' when it can go ahead.
+ * The database enforces the same rule (report_needs_payment trigger).
+ */
+export function reportBlock(inv) {
+  if (!inv) return 'Create the invoice and collect the full payment before uploading the report.';
+  const due = dueOf(inv);
+  return due > 0 ? `Collect the balance of ${money(due)} before uploading the report.` : '';
+}
+
 /** Status pill: Paid · Part paid ₹x of ₹y · Not paid. */
 export function payBadge(inv) {
   if (inv.payment_status === 'paid') return html`<span class="badge st-completed">Paid${inv.payment_mode && (inv.payments || []).length <= 1 ? ` · ${inv.payment_mode}` : ''}</span>`;

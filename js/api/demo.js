@@ -2,6 +2,7 @@
 // Same interface as supabase.js so pages don't care which one runs.
 import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS } from '../seed.js';
 import { labsOf } from '../labs.js';
+import { reportBlock } from '../invoice.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive, syncPayments } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
@@ -95,21 +96,19 @@ function buildSeed() {
     if (status === 'completed') {
       b.report_path = 'demo:sample'; b.report_uploaded_at = new Date(date + 'T18:00:00').toISOString();
       const extra = r() < 0.25 ? { type: 'flat', value: [50, 100, 150][Math.floor(r() * 3)], note: 'Regular patient' } : null;
-      // about a third paid an advance at the blood draw and the rest when collecting the report;
-      // a few still owe the balance (report sent on WhatsApp, not collected yet)
+      // a report goes out only once the bill is paid: about a third paid an advance at the
+      // blood draw and the balance when collecting the report, the rest paid in full
       const inv = makeInvoice(d, b, extra, { created_at: b.report_uploaded_at });
-      const roll = rp();
-      const advance = roll < 0.42 ? Math.min(inv.total - 1, Math.max(100, Math.round(inv.total * 0.4 / 100) * 100)) : 0;
+      const advance = rp() < 0.35 ? Math.min(inv.total - 1, Math.max(100, Math.round(inv.total * 0.4 / 100) * 100)) : 0;
       inv.payments = advance > 0
-        ? [{ amount: advance, mode: mode(), paid_on: date, note: 'Advance at blood draw' },
-          ...(roll < 0.32 ? [{ amount: inv.total - advance, mode: mode(), paid_on: date, note: 'Balance at report pickup' }] : [])]
+        ? [{ amount: advance, mode: mode(), paid_on: date, note: 'Advance at blood draw' }, { amount: inv.total - advance, mode: mode(), paid_on: date, note: 'Balance at report pickup' }]
         : [{ amount: inv.total, mode: mode(), paid_on: date, note: '' }];
       d.invoices.push(syncPayments(inv, '9999-12-31'));
     } else if (status === 'sample_collected' && date < todayISO()) {
-      // report not ready yet: billed, with an advance paid at the blood draw
+      // report not ready yet: billed at the blood draw, some paid in full, some only an advance
       const inv = makeInvoice(d, b, null, { created_at: new Date(date + 'T09:00:00').toISOString() });
-      const advance = Math.min(inv.total - 1, Math.max(100, Math.round(inv.total * 0.5 / 100) * 100));
-      inv.payments = advance > 0 ? [{ amount: advance, mode: mode(), paid_on: date, note: 'Advance at blood draw' }] : [];
+      const advance = rp() < 0.5 ? inv.total : Math.min(inv.total - 1, Math.max(100, Math.round(inv.total * 0.5 / 100) * 100));
+      inv.payments = advance > 0 ? [{ amount: advance, mode: mode(), paid_on: date, note: advance < inv.total ? 'Advance at blood draw' : '' }] : [];
       d.invoices.push(syncPayments(inv, '9999-12-31'));
     }
     d.bookings.push(b);
@@ -387,6 +386,8 @@ export const demoApi = {
   // ---------- files ----------
   async uploadReport(booking, file, patch = {}) {
     requireAdmin();
+    const inv = load().invoices.find((i) => i.booking_id === booking.id);
+    if (!inv || inv.payment_status !== 'paid') throw new Error(reportBlock(inv) || 'Collect the full payment before uploading the report.');
     if (file.size > 3 * 1024 * 1024) throw new Error('Demo mode stores files in the browser; please use a file under 3 MB.');
     const path = `${booking.user_id || 'walkin'}/${booking.id}/${Date.now()}-${file.name}`;
     load().files[path] = await readFileAsDataURL(file);

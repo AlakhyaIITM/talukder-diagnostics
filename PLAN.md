@@ -146,6 +146,7 @@ supabase/migrations/…_labs_collectors.sql  labs, collector role, routes, "mark
 supabase/migrations/…_referrals.sql  referrers, payouts, who drew the blood, staff incentive rate
 supabase/migrations/…_part_payments.sql  payments list on invoices (advance + balance), add_invoice_payment()
 supabase/migrations/…_my_tests.sql  attach_prescription(): customers add a prescription to a past booking
+supabase/migrations/…_report_after_payment.sql  a report only once the invoice is fully paid
 supabase/seed.sql        starting catalogue, offers, settings (generated from js/seed.js)
 supabase/config.jsonc    local Supabase (Docker) config used for testing
 tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
@@ -320,6 +321,7 @@ Feedback from the lab: there was no place to upload reports per patient or for p
 - [x] Invoice form: **Paid now** (advance, full amount or nothing; pre-filled from a collector's home visit); **Record payment** for the balance, from the booking, invoice page or invoices list; notes fill in ("Advance at blood draw", "Balance at report pickup")
 - [x] Invoice page: Part paid stamp, each payment printed, Paid and Balance due; WhatsApp text and customer views show the balance; dashboard counts money by the date it came in
 - [x] Admin **Reports** page: samples waiting for a report with upload from the list, uploaded reports with search, view and replace; "report ready" WhatsApp with the balance due; reminder on the booking page to collect the balance before handing over the report
+- [x] **No report until the bill is fully paid** (lab rule): the upload is replaced by "Collect the balance" / "Create the invoice" on the booking and Reports pages; the database refuses `report_path` on a booking whose invoice isn't paid (migration `20261227000000_report_after_payment.sql`, trigger `report_needs_payment`). Referral and pharmacy incentives count only fully paid invoices.
 - [x] Customer **My tests** tab: every past test as an order card (date, total, patient, tests) with **Download report**, **Invoice** and **Prescription**; add or replace a prescription later (migration `20261226000000_my_tests.sql`, `attach_prescription()`); staff can attach one from the booking page
 - [x] Tests: unit (payment maths and notes, demo rules, prescription ownership), browser (advance then balance on an invoice, record payment from the list, Reports page upload and WhatsApp, My tests with download, invoice and prescription upload), live (trigger refuses bad payments even with the service key, customers can't add payments, prescription only on own bookings), axe on the new pages
 
@@ -360,7 +362,7 @@ Bugs found and fixed during this phase:
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
-  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `20261225000000_part_payments.sql`, then `20261226000000_my_tests.sql`, then `supabase/seed.sql`
+  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `20261225000000_part_payments.sql`, then `20261226000000_my_tests.sql`, then `20261227000000_report_after_payment.sql`, then `supabase/seed.sql`
   3. Authentication → Email provider → turn **off** "Confirm email" (leave "Secure password change" off too; the site checks the current password itself)
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**

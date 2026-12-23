@@ -470,7 +470,7 @@ insert into public.settings (id, data) values
       "address": "Radha Rani Medical, Jateswar, Alipurduar, West Bengal 735216",
       "map_query": "",
       "pin": "26.6037297, 89.1414483",
-      "timings": "Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM",
+      "timings": "Open every day: 7:00 AM – 9:00 PM",
       "place_url": "",
       "review_url": ""
     }

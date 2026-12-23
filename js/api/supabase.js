@@ -2,6 +2,7 @@
 // makeSupabaseApi(client, config) builds the API around a supabase-js client.
 import { normalizePhone } from '../ui.js';
 import { invoiceTotals, invoiceLines } from '../pricing.js';
+import { reportBlock } from '../invoice.js';
 
 function chk({ data, error }) {
   if (error) {
@@ -152,6 +153,9 @@ export function makeSupabaseApi(sb, CONFIG) {
     // ---------- files ----------
     // patch (e.g. { status: 'completed' }) is saved in the same update as the report path
     async uploadReport(booking, file, patch = {}) {
+      // checked again by the database (report_needs_payment); asking first avoids storing a file that can't be used
+      const inv = chk(await sb.from('invoices').select('total, amount_paid, payment_status').eq('booking_id', booking.id).maybeSingle());
+      if (!inv || inv.payment_status !== 'paid') throw new Error(reportBlock(inv) || 'Collect the full payment before uploading the report.');
       const path = `${booking.user_id || 'walkin'}/${booking.id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
       chk(await sb.storage.from('reports').upload(path, file, { upsert: true, contentType: file.type || 'application/pdf' }));
       return this.updateBooking(booking.id, { ...patch, report_path: path, report_uploaded_at: new Date().toISOString() });

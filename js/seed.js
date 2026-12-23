@@ -29,7 +29,7 @@ export const SETTINGS = {
       timings: 'Open every day: 7:00 AM – 9:00 PM', place_url: 'https://maps.google.com/?cid=4430773524810230397', review_url: '' },
     { id: 'jateswar', name: 'Jateswar', address: 'Radha Rani Medical, Jateswar, Alipurduar, West Bengal 735216',
       map_query: '', pin: '26.6037297, 89.1414483', // inside Radha Rani Medical: the map shows a red pin rather than the pharmacy's listing
-      timings: 'Mon–Sat: 7:00 AM – 8:00 PM · Sunday: 7:00 AM – 1:00 PM', place_url: '', review_url: '' },
+      timings: 'Open every day: 7:00 AM – 9:00 PM', place_url: '', review_url: '' },
   ],
   home_collection_fee: 100,          // normal fee, shown struck out: ~~₹100~~ FREE
   free_home_collection_above: 0,     // 0 = always free · 999 = free from ₹999 · '' = always charged

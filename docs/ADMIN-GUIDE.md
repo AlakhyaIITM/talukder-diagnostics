@@ -16,9 +16,8 @@ How to run the lab from the website. You need a phone or computer with a browser
 | Before leaving for home visits | Open today's visits; tap **Maps** for each address | Dashboard → **Today's visits** |
 | On the way | Send "collector on the way" | Booking → **WhatsApp** → *On the way* |
 | After the blood draw | Tap **Sample collected**. Create the invoice and enter the **advance** the patient paid | Booking → **Create invoice** |
-| Report ready | Upload the PDF or photo straight from the list | **Reports** → *Waiting for report* |
-| Then | Tap **Tell patient**: the "report ready" WhatsApp message, with the **balance to pay** if any. The customer can download it from their account (the message ends with your Google review link, if set) | **Reports** |
-| At report pickup | Collect the balance → **Record payment**. The invoice shows both payments | Booking or invoice → **Record payment** |
+| Report ready | If a balance is due, send **Report ready** (it tells the patient the balance), collect it and tap **Record payment** | Booking → **WhatsApp**, then **Record payment** |
+| Once fully paid | Upload the PDF or photo straight from the list, then tap **Tell patient**. The customer downloads it from their account (the message ends with your Google review link, if set) | **Reports** → *Waiting for report* |
 | Evening | Check **Remaining**: anything not completed or cancelled | **Bookings** |
 
 A booking moves through: **New → Confirmed → Sample collected → Completed**. It can be **Cancelled** at any time before completion, and restored later.
@@ -37,7 +36,7 @@ A booking moves through: **New → Confirmed → Sample collected → Completed*
 - **Status buttons:** next step, cancel (asks first), restore a cancelled booking, undo a completed one.
 - **Price changed?** If you changed a test's price after the customer booked, a yellow note shows the old and new price. The booking keeps the price the customer saw.
 - **Prescription:** opens the file the customer uploaded. **Attach a photo or PDF** adds one for them (for example a paper prescription brought to the lab); it shows in their **My tests**.
-- **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. If the invoice still has a balance, a yellow note says **Collect ₹… before handing over the report**.
+- **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. **A report can be uploaded only once the bill is fully paid.** Until then a yellow note says what is missing (*Create the invoice…* or *Collect the balance of ₹…*) with the button to fix it.
 - **Lab notes:** only staff see these (gate codes, "call before coming", etc.).
 - **Referred by:** the doctor, pharmacy or lab that sent the patient. Change it here if the customer picked the wrong one or typed a name.
 - **Sample drawn by:** who drew the blood. Leave it as **Owner** if you did it yourself; pick a technician or collector if they did, so they earn their per-sample incentive.
@@ -61,7 +60,8 @@ Prices on walk-ins are the current site prices; there is no online payment anywh
 
 **Admin → Reports** is the quickest way to upload reports.
 - **Waiting for report:** every booking marked *Sample collected* without a report, oldest first. Tap **Choose file…**, then **Upload**. The booking moves to *Completed*.
-- After uploading, tap **Tell patient** to send the "report ready" message on WhatsApp. If money is still due, the message says how much, and a reminder appears: *Collect ₹… when they pick it up*.
+- **Reports go out only when the bill is fully paid.** A row with money due shows *Collect the balance of ₹…* and a **Record payment** button instead of the upload; once the balance is recorded, the upload appears. A row without an invoice links to the booking to create one.
+- After uploading, tap **Tell patient** to send the "report ready" message on WhatsApp.
 - **Uploaded:** the latest reports, newest first. Search by name, phone or booking number to find older ones. **View** opens the report; **Replace** uploads a corrected one.
 - The dashboard's *samples waiting for a report* opens this page.
 

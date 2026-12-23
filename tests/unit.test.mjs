@@ -233,6 +233,18 @@ await test('part payments: advance at the blood draw, balance at report pickup',
   await assert.rejects(api.addPayment(created.id, { amount: 1, mode: 'Cash' }));
   await api.signIn({ phone: '9999999999', password: 'admin123' });
 });
+await test('no report until the bill is fully paid', async () => {
+  const { reportBlock } = await import('../js/invoice.js');
+  assert.match(reportBlock(null), /Create the invoice/);
+  assert.match(reportBlock({ total: 800, amount_paid: 300, payment_status: 'partial' }), /balance of ₹500/);
+  assert.equal(reportBlock({ total: 800, amount_paid: 800, payment_status: 'paid' }), '');
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const b = (await api.listBookings()).find((x) => x.status !== 'cancelled' && !x.invoice_id && !x.report_path);
+  const file = new Blob(['%PDF'], { type: 'application/pdf' }); file.name = 'r.pdf';
+  await assert.rejects(api.uploadReport(b, file), /Create the invoice/);
+  const inv = await api.createInvoice(b.id, { payments: [{ amount: 1, mode: 'Cash', paid_on: T, note: '' }] });
+  if (inv.total > 1) await assert.rejects(api.uploadReport(b, file), /Collect the balance/);
+});
 await test('a customer can attach a prescription to their own booking only', async () => {
   globalThis.FileReader ??= class { readAsDataURL(b) { b.arrayBuffer().then((buf) => { this.result = `data:${b.type};base64,${Buffer.from(buf).toString('base64')}`; this.onload(); }); } };
   await api.signIn({ phone: '9123456789', password: 'pass123' });

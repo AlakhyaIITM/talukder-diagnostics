@@ -66,16 +66,19 @@ await test('register → book → admin collects, uploads report, bills → pati
   assert.equal(booking.status, 'pending');
   await logout(p);
 
-  // the lab: confirm, collect, upload the report, bill it as paid
+  // the lab: confirm, collect, bill it as paid, then upload the report (reports go out only once paid)
   await login(p, '9999999999', 'admin123');
   await nav(p, `#/admin/booking/${booking.id}`);
   await p.click('[data-status="confirmed"]'); await toastHas(p, /Confirmed/);
   await p.click('[data-status="sample_collected"]'); await toastHas(p, /Sample collected/);
+  await p.waitForSelector('.report-lock');
+  await p.click('[data-inv-new] >> nth=0'); await p.waitForSelector('#invoice-form');
+  await p.click('[data-pay-full]'); await p.selectOption('#inv-mode', 'Cash');
+  await p.click('#invoice-form [type=submit]'); await hashIs(p, /#\/invoice\//); await p.waitForSelector('.invoice-sheet');
+  await nav(p, `#/admin/booking/${booking.id}`); await p.waitForSelector('#report-form');
   await p.setInputFiles('#rep-file', { name: 'lipid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await p.click('#report-form [type=submit]'); await toastHas(p, /Report uploaded/);
-  await p.click('[data-inv-new]'); await p.waitForSelector('#invoice-form');
-  await p.click('[data-pay-full]'); await p.selectOption('#inv-mode', 'Cash');
-  await p.click('#invoice-form [type=submit]'); await hashIs(p, /#\/invoice\//);
+  await p.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.report_path, booking.id);
   const d = await db(p);
   const done = d.bookings.find((b) => b.id === booking.id);
   const inv = d.invoices.find((i) => i.booking_id === booking.id);

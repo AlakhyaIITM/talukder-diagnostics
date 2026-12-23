@@ -88,6 +88,17 @@ await test('booking detail: notes, WhatsApp templates, report upload completes t
   await A.fill('#adm-notes', 'Gate code 1234'); await A.click('#notes-form [type=submit]'); await toastHas(A, /Notes saved/);
   await A.click('[data-status="sample_collected"]'); await toastHas(A, /Sample collected/);
   await A.waitForSelector('.steps li.current');
+  // no report until the bill is fully paid: create the invoice with an advance, then clear the balance
+  await A.waitForSelector('.report-lock'); assert.ok(!(await A.$('#report-form')), 'upload is locked without an invoice');
+  await A.click('.report-lock [data-inv-new]'); await A.waitForSelector('#invoice-form');
+  await A.fill('#inv-paid', '100'); await A.selectOption('#inv-mode', 'Cash');
+  await A.click('#invoice-form [type=submit]'); await hashIs(A, /#\/invoice\//); await A.waitForSelector('.invoice-sheet');
+  await nav(A, `#/admin/booking/${b.id}`);
+  assert.match(await A.textContent('.report-lock'), /Collect the balance of ₹/); assert.ok(!(await A.$('#report-form')), 'upload is locked with a balance');
+  await A.click('.report-lock [data-inv-pay]'); await A.waitForSelector('#pay-form');
+  await A.click('#pay-form [type=submit]'); await toastHas(A, /fully paid/);
+  await nav(A, `#/admin/booking/${b.id}`); await A.waitForSelector('#report-form');
+  assert.ok(!(await A.$('.report-lock')));
   await A.setInputFiles('#rep-file', { name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await A.click('#report-form [type=submit]');
   await toastHas(A, /Report uploaded/);
@@ -96,25 +107,37 @@ await test('booking detail: notes, WhatsApp templates, report upload completes t
   assert.equal(after.status, 'completed'); assert.ok(after.report_path); assert.equal(after.admin_notes, 'Gate code 1234');
 });
 
-await test('reports page: waiting list, upload from the list, balance reminder, WhatsApp', async () => {
+await test('reports page: waiting list, balance must be paid before the upload, WhatsApp', async () => {
   let d = await db(A);
-  const dueOn = (b) => { const i = d.invoices.find((x) => x.booking_id === b.id); return i ? i.total - (i.amount_paid || 0) : 0; };
-  let waiting = d.bookings.filter((x) => x.status === 'sample_collected' && !x.report_path);
+  const waiting = d.bookings.filter((x) => x.status === 'sample_collected' && !x.report_path);
   assert.ok(waiting.length, 'demo data has samples waiting for a report');
-  const b = waiting.find((x) => dueOn(x) > 0 && x.phone) || waiting[0];
-  const due = dueOn(b);
-  // the booking page warns before the report is handed over
+  const invOf = (b) => d.invoices.find((x) => x.booking_id === b.id);
+  const b = waiting.find((x) => x.phone && invOf(x) && invOf(x).payment_status !== 'paid') || waiting.find((x) => x.phone && !invOf(x)) || waiting[0];
+  if (!invOf(b)) { // bill it with an advance, as at the blood draw
+    await A.evaluate(async (id) => {
+      const { api } = await import('./js/api/index.js'); const { todayISO } = await import('./js/ui.js');
+      await api.createInvoice(id, { payments: [{ amount: 100, mode: 'Cash', paid_on: todayISO(), note: 'Advance at blood draw' }] });
+    }, b.id);
+    d = await db(A);
+  }
+  assert.notEqual(invOf(b).payment_status, 'paid', 'test needs a booking with a balance');
+  // the booking page: upload locked, "report ready" message mentions the balance
   await nav(A, `#/admin/booking/${b.id}`);
-  if (due > 0) {
-    assert.match(await A.textContent('.due-notice'), /Collect ₹/);
-    assert.match(decodeURIComponent(await A.getAttribute('[data-wa="report"]', 'href')), /Balance to pay: ₹/);
-  } else assert.ok(!(await A.$('.due-notice')));
+  assert.match(await A.textContent('.report-lock'), /Collect the balance of ₹/);
+  assert.ok(!(await A.$('#report-form')));
+  if (b.phone) assert.match(decodeURIComponent(await A.getAttribute('[data-wa="report"]', 'href')), /Balance to pay: ₹/);
   // the dashboard's "waiting for a report" goes to the Reports page
   await nav(A, '#/admin'); await A.click('.attention a[href="#/admin/reports"]');
   await hashIs(A, /#\/admin\/reports$/); await A.waitForSelector('.report-item');
   assert.equal(await A.locator('#rp-list .report-item').count(), waiting.length);
   await A.fill('#rp-q', b.booking_no);
   await A.waitForFunction(() => document.querySelectorAll('#rp-list .report-item').length === 1);
+  // locked until paid: record the balance from the row
+  assert.match(await A.textContent(`#rp-${b.id} .rp-lock`), /Collect the balance/);
+  assert.ok(!(await A.$(`#rp-${b.id} [data-up]`)), 'no upload while money is due');
+  await A.click(`#rp-${b.id} [data-pay-inv]`); await A.waitForSelector('#pay-form');
+  await A.click('#pay-form .pay-chip:has-text("UPI")'); await A.click('#pay-form [type=submit]'); await toastHas(A, /fully paid/);
+  await A.waitForSelector(`#rp-${b.id} [data-up]`);
   // upload without a file → asks for one; then upload
   await A.click(`#rp-${b.id} [type=submit]`); await toastHas(A, /Choose the report file/);
   await A.setInputFiles(`#rp-${b.id} input[name="file"]`, { name: 'cbc-report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
@@ -122,16 +145,16 @@ await test('reports page: waiting list, upload from the list, balance reminder, 
   await A.click(`#rp-${b.id} [type=submit]`);
   // wait for the save itself: the previous test's "Report uploaded" toast can still be on screen
   await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.report_path, b.id, { polling: 100, timeout: 8000 });
-  await toastHas(A, due > 0 ? /Report uploaded\. Collect ₹/ : /Report uploaded for/);
+  await toastHas(A, /Report uploaded for/);
   d = await db(A);
   const after = d.bookings.find((x) => x.id === b.id);
   assert.equal(after.status, 'completed'); assert.ok(after.report_path);
+  assert.equal(invOf(after).payment_status, 'paid');
   assert.match(A.url(), /tab=uploaded/);
   if (b.phone) {
     await A.waitForSelector(`#rp-${b.id} .btn-wa`);
     const msg = decodeURIComponent(await A.getAttribute(`#rp-${b.id} .btn-wa`, 'href'));
-    assert.ok(msg.includes(b.booking_no) && /is ready/.test(msg));
-    if (due > 0) assert.match(msg, /Balance to pay/);
+    assert.ok(msg.includes(b.booking_no) && /is ready/.test(msg)); assert.doesNotMatch(msg, /Balance to pay/);
   }
   // the uploaded report opens
   const [popup] = await Promise.all([A.waitForEvent('popup'), A.click(`#rp-${b.id} [data-view]`)]);

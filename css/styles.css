@@ -1076,3 +1076,5 @@ body.has-cart-bar main { padding-bottom: 84px; }
   .order-actions { flex-basis: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .order-actions > .btn-primary { grid-column: 1 / -1; }
 }
+.rp-lock { margin: 0; max-width: 34ch; text-align: right; color: #6b4a00; display: flex; gap: 6px; align-items: baseline; }
+@media (max-width: 560px) { .rp-lock { text-align: left; max-width: none; } }

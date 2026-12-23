@@ -1,12 +1,13 @@
 // Admin: reports — samples waiting for a report (upload right from the list) and recently uploaded ones.
-import { html, render, $, money, fmtDate, fmtDateTime, toast, busy, debounce, normalizePhone, todayISO, addDays } from '../../ui.js';
-import { labDay } from '../../invoice.js';
+// A report is uploaded only once the bill is fully paid; until then the row offers "Record payment".
+import { html, render, $, fmtDate, fmtDateTime, toast, busy, debounce, normalizePhone, todayISO, addDays } from '../../ui.js';
+import { labDay, reportBlock } from '../../invoice.js';
+import { recordPaymentDialog } from './invoice-form.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
 import { store } from '../../store.js';
 import { labById } from '../../labs.js';
-import { dueOf } from '../../pricing.js';
 import { shell, statTile, testsText, waTemplates } from './shared.js';
 
 export default async function reportsPage(root, { query }) {
@@ -41,27 +42,29 @@ export default async function reportsPage(root, { query }) {
     return b.patient_name.toLowerCase().includes(q) || b.booking_no.toLowerCase().includes(q) || (digits.length >= 3 && (b.phone || '').includes(digits));
   };
 
-  const dueTag = (b) => { const inv = invOf(b); const due = inv ? dueOf(inv) : 0; return due > 0 ? html`<span class="due-tag">Collect ${money(due)} at pickup</span>` : ''; };
   const reportWa = (b) => waTemplates(b, invOf(b)).find((t) => t.k === 'report');
 
   const card = (b) => {
     const lab = labById(store.settings, b.lab_id);
     const done = !!b.report_path;
     const wa = reportWa(b);
+    const inv = invOf(b);
+    const lock = reportBlock(inv);
     return html`<li class="card report-item" id="rp-${b.id}">
       <div class="report-info">
         <b><a href="#/admin/booking/${b.id}">${b.patient_name}</a></b>
         <span>${testsText(b, 3)}</span>
         <span class="muted small"><span translate="no">${b.booking_no}</span> · sample ${fmtDate(b.slot_date)}${lab ? ` · ${lab.name}` : ''}${b.phone ? ` · +91 ${b.phone}` : ''}</span>
         ${done ? html`<span class="sub ok">${icon('check')} Uploaded ${fmtDateTime(b.report_uploaded_at)}</span>` : ''}
-        ${dueTag(b)}
       </div>
       <div class="report-act">
-        <form class="rp-upload" data-up="${b.id}" novalidate>
+        ${lock ? html`<p class="small rp-lock">${icon('rupee')} ${lock}</p>
+          ${inv ? html`<button class="btn btn-sm btn-primary" data-pay-inv="${inv.id}">Record payment</button>` : html`<a class="btn btn-sm btn-primary" href="#/admin/booking/${b.id}">Create invoice</a>`}`
+        : html`<form class="rp-upload" data-up="${b.id}" novalidate>
           <label class="btn btn-sm ${done ? 'btn-ghost' : 'btn-outline'} file-pick">${icon('file')} <span data-fname>${done ? 'Replace file…' : 'Choose file…'}</span>
             <input type="file" name="file" class="sr-only" accept="application/pdf,image/*" aria-label="Report file for ${b.patient_name}, ${b.booking_no}"></label>
           <button class="btn btn-sm btn-primary" type="submit">${icon('download', 'flip')} ${done ? 'Replace' : 'Upload'}</button>
-        </form>
+        </form>`}
         <div class="row" style="gap:6px">
           ${done ? html`<button class="btn btn-sm btn-outline" data-view="${b.id}">View</button>` : ''}
           ${done && wa && b.phone ? html`<a class="btn btn-sm ${sent.has(b.id) ? 'btn-wa' : 'btn-ghost'}" href="${wa.href}" target="_blank" rel="noopener">${icon('whatsapp')} Tell patient</a>` : ''}
@@ -78,6 +81,7 @@ export default async function reportsPage(root, { query }) {
     const today = todayISO();
     render($('#rp-stats', root), html`
       ${statTile('Waiting for report', w.length, '', w.length ? 'warn' : '')}
+      ${statTile('Balance not yet paid', w.filter((b) => reportBlock(invOf(b))).length)}
       ${statTile('Waiting over 2 days', w.filter((b) => b.slot_date < addDays(today, -2)).length)}
       ${statTile('Uploaded today', u.filter((b) => b.report_uploaded_at && labDay(b.report_uploaded_at) === today).length, '', 'ok')}`);
     $('#rp-count', root).textContent = f.tab === 'waiting'
@@ -103,6 +107,12 @@ export default async function reportsPage(root, { query }) {
   });
   root.addEventListener('click', async (e) => {
     const tab = e.target.closest('[data-tab]'); if (tab) { f.tab = tab.dataset.tab; draw(); return; }
+    const pay = e.target.closest('[data-pay-inv]');
+    if (pay) {
+      const saved = await recordPaymentDialog(invoices.find((i) => i.id === pay.dataset.payInv));
+      if (saved) { invoices = invoices.map((i) => (i.id === saved.id ? saved : i)); draw(); }
+      return;
+    }
     const v = e.target.closest('[data-view]');
     if (v) {
       const b = bookings.find((x) => x.id === v.dataset.view);
@@ -124,8 +134,7 @@ export default async function reportsPage(root, { query }) {
       const saved = await api.uploadReport(b, file, b.status === 'sample_collected' ? { status: 'completed' } : {});
       bookings = bookings.map((x) => (x.id === saved.id ? saved : x));
       sent.add(saved.id);
-      const inv = invOf(saved); const due = inv ? dueOf(inv) : 0;
-      toast(due > 0 ? `Report uploaded. Collect ${money(due)} when ${saved.patient_name.split(' ')[0]} picks it up.` : `Report uploaded for ${saved.patient_name}`);
+      toast(`Report uploaded for ${saved.patient_name}`);
       if (f.tab === 'waiting') { f.tab = 'uploaded'; f.q = saved.booking_no; $('#rp-q', root).value = f.q; }
       draw();
       root.querySelector(`#rp-${saved.id} .btn-wa`)?.focus();
