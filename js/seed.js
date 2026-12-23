@@ -42,6 +42,34 @@ export const SETTINGS = {
   invoice_note: 'Diagnostic services are exempt from GST. This is a computer-generated invoice.',
   years: 10,
   happy_patients: '25,000+',
+  // Reference-lab partner, shown on the home page. Facts are GD Labs' own published figures
+  // (gd-lab.com, Dec 2026), written in our words and linked back. Set show: false to hide the section.
+  // Using GD's name or logo needs their written OK (gd-lab.com Terms of Use, 9.2 and 9.4).
+  partner: {
+    show: true,
+    name: 'GD Labs',
+    legal: 'General Diagnostics International Pvt. Ltd.',
+    url: 'https://gd-lab.com/',
+    blurb: 'Tests that need advanced equipment are sent to GD Labs, a national reference laboratory headquartered in Navi Mumbai. Your sample is collected here, by us, and your report comes back to your account as usual.',
+    stats: [
+      { value: '1.5 Million+', label: 'patients a year' },
+      { value: '1,500+', label: 'tests on the menu' },
+      { value: '2,500+', label: 'collection centres' },
+      { value: '800+', label: 'hospitals served' },
+    ],
+    accreditations: [
+      { name: 'NABL', body: 'National Accreditation Board for Testing and Calibration Laboratories, India' },
+      { name: 'CAP', body: 'College of American Pathologists, USA' },
+      { name: 'CDC', body: 'Centers for Disease Control and Prevention, Atlanta, USA' },
+      { name: 'ERNDIM', body: 'European quality scheme for metabolic disorder testing, UK' },
+      { name: 'PMF', body: 'Preventive Medicine Foundation, Taiwan' },
+    ],
+    highlights: [
+      'Labs run 24 × 7, all year round',
+      'UTICA quality-control technology on every run',
+      '35+ labs in India and 5 abroad on one lab system',
+    ],
+  },
   testimonials: [
     { name: 'Sumita Chakraborty', text: 'The collection person came at 7 AM sharp. Painless, and the report was on WhatsApp the same evening.', rating: 5 },
     { name: 'Rajib Hossain', text: 'Much cheaper than the big chains for the full body checkup. Staff explained everything politely.', rating: 5 },

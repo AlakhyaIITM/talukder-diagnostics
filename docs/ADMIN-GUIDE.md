@@ -182,7 +182,11 @@ Customers choose a referrer at checkout from a list grouped into Doctors, Pharma
 - **Home collection:** on/off, fee, and when it is free (always / above an order value / never). Currently free, shown as ~~₹100~~ FREE.
 - **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book.
 - **Reports & invoices:** pathologist name, registration number, quality line for the footer, invoice footer note.
-- **Home page:** years of service, happy patients, testimonials.
+- **Home page:** years of service and happy patients (shown under the headline).
+- **Partner lab:** tick or untick **Show the GD Labs section on the home page**. The section says that specialised tests go to GD Labs (General Diagnostics International Pvt. Ltd.), with their published figures and accreditations (NABL, CAP, CDC, ERNDIM, PMF) and a link to gd-lab.com. It uses no GD logo.
+  - **Before going live, get GD Labs' written OK** to use their name on your site. Their terms of use (sections 9.2 and 9.4) don't allow using their name, logo or content without permission. If they send a logo or approved wording, ask your developer to add it.
+  - Their figures are from gd-lab.com in December 2026. Check them once in a while.
+- **Testimonials:** real quotes from your own patients, with their permission. The demo quotes are made up, so replace or delete them before going live. The section disappears when the list is empty. GD Labs' own testimonials are from their franchise owners, not patients, so they aren't on the site.
 
 ---
 

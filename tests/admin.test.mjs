@@ -536,6 +536,27 @@ await test('settings: labs editor adds a lab that customers can then pick; conta
   assert.equal((await db(A)).settings.labs.length, 2);
 });
 
+await test('settings: the partner-lab section on the home page can be hidden and shown again', async () => {
+  await nav(A, '#/');
+  await A.waitForSelector('#partner');
+  assert.match(await A.textContent('#partner'), /GD Labs/);
+  assert.match(await A.textContent('#partner'), /NABL/);
+  assert.equal(await A.getAttribute('#partner a[href^="https://gd-lab.com"]', 'rel'), 'noopener');
+  await nav(A, '#/admin/settings');
+  await A.uncheck('[name=partner_show]');
+  await A.click('#settings-form [type=submit]'); await toastHas(A, /Settings saved/);
+  assert.equal((await db(A)).settings.partner.show, false);
+  assert.equal((await db(A)).settings.partner.name, 'GD Labs', 'the rest of the partner details are kept');
+  await nav(A, '#/');
+  await A.waitForSelector('.hero h1');
+  assert.equal(await A.$('#partner'), null);
+  assert.equal(await A.$('.hero-trust'), null);
+  await nav(A, '#/admin/settings');
+  await A.check('[name=partner_show]');
+  await A.click('#settings-form [type=submit]'); await toastHas(A, /Settings saved/);
+  assert.equal((await db(A)).settings.partner.show, true);
+});
+
 await test('customers: make a customer a collector for Jateswar, then a customer again', async () => {
   await nav(A, '#/admin/customers');
   await A.fill('#cu-q', '9876543210');

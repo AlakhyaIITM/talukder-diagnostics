@@ -18,7 +18,8 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    5. `supabase/migrations/20261226000000_my_tests.sql`: customers attach a prescription to a past booking
    6. `supabase/migrations/20261227000000_report_after_payment.sql`: a report can be uploaded only once the bill is fully paid
    7. `supabase/migrations/20261228000000_ghosted.sql`: "Customer ghosted" and the blacklist
-   8. `supabase/seed.sql`: the test catalogue, sample offers and settings
+   8. `supabase/migrations/20261229000000_partner_lab.sql`: the GD Labs section on the home page (only fills in a database seeded before it existed)
+   9. `supabase/seed.sql`: the test catalogue, sample offers and settings
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)

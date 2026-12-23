@@ -79,7 +79,12 @@ export default async function settingsPage(root) {
       <div class="field-row">${field('years', 'Years of service', { type: 'number', min: 0 })}${field('happy_patients', 'Happy patients (e.g. 25,000+)')}</div>
     </section>
 
-    <section class="card card-pad"><h2 class="side-title">Testimonials</h2><div id="st-testi" class="stack"></div></section>
+    ${s.partner ? html`<section class="card card-pad"><h2 class="side-title">Partner lab</h2>
+      <label class="check"><input type="checkbox" name="partner_show" ${s.partner.show !== false ? 'checked' : ''}> Show the ${s.partner.name} section on the home page</label>
+      <span class="hint">Specialised tests sent to ${s.partner.name}: their published figures and accreditations, linked to their website. Get ${s.partner.name}’s written OK before using their name publicly.</span>
+    </section>` : ''}
+
+    <section class="card card-pad"><h2 class="side-title">Testimonials</h2><p class="hint">Real patient quotes only (ask first). The section is hidden when the list is empty.</p><div id="st-testi" class="stack"></div></section>
 
     <div class="save-bar"><span class="muted small" id="st-dirty" aria-live="polite"></span><button class="btn btn-primary" type="submit">Save settings</button></div>
   </form>`));
@@ -147,6 +152,7 @@ export default async function settingsPage(root) {
       slots, slot_capacity: Math.max(0, Math.round(d.slot_capacity || 0)), booking_days_ahead: Math.round(d.booking_days_ahead),
       pathologist: d.pathologist, reg_no: d.reg_no, accreditation: d.accreditation, invoice_note: d.invoice_note,
       years: d.years, happy_patients: d.happy_patients,
+      ...(store.settings.partner ? { partner: { ...store.settings.partner, show: !!d.partner_show } } : {}),
       testimonials: testimonials.filter((t) => (t.name || '').trim() && (t.text || '').trim()).map((t) => ({ name: t.name.trim(), text: t.text.trim(), rating: Number(t.rating) || 5 })),
     };
     const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');

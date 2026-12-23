@@ -22,6 +22,7 @@ function load() {
   if (db) return db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
   if (!db || !db.items) { db = buildSeed(); save(); }
+  if (db.settings && !db.settings.partner) { db.settings.partner = clone(SETTINGS.partner); save(); } // added after v5
   return db;
 }
 

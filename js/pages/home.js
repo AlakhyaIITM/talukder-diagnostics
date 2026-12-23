@@ -19,12 +19,14 @@ export default function home(root) {
   const allCats = sortCategories(new Set(tests.map((t) => t.category)));
   const cats = allCats.slice(0, 11); // the rest are one tap away under "All categories"
   const fee = Number(s.home_collection_fee) || 0;
+  const partner = s.partner?.show && s.partner?.name ? s.partner : null;
   const alwaysFree = s.free_home_collection_above === 0 || s.free_home_collection_above === '0';
 
   render(root, html`
   <section class="hero">
+    <div class="hero-bg" aria-hidden="true"></div>
     <div class="container hero-inner">
-      <div>
+      <div class="hero-copy">
         <span class="eyebrow">${icon('home')} Home sample collection${alwaysFree && fee ? html` — <span class="strike">₹${fee}</span>&nbsp;<b class="free-tag">FREE</b>` : ''}</span>
         <h1>Blood tests at home.<br><em>Reports on your phone.</em></h1>
         <p class="hero-lead">${s.tagline}</p>
@@ -43,14 +45,30 @@ export default function home(root) {
           <div class="stat"><b>${s.happy_patients || '25,000+'}</b><span>happy patients</span></div>
           <div class="stat"><b>${tests.length}+</b><span>tests available</span></div>
         </div>
+        ${partner ? html`<a class="hero-trust" href="#partner">${icon('shield')}<span>Advanced tests processed with <b>${partner.name}</b>${(partner.accreditations || []).length ? html` · ${partner.accreditations.slice(0, 2).map((a) => a.name).join(' & ')} accredited` : ''}</span></a>` : ''}
       </div>
-      <aside class="hero-card" aria-label="Why book with us">
-        <h3>Why book with us</h3>
-        <div class="perk"><div class="perk-icon">${icon('home')}</div><div><b>Free home collection ${fee && alwaysFree ? html`<span class="strike small">₹${fee}</span>` : ''}</b><span>Trained phlebotomist at your door, as early as ${(s.slots?.[0] || '6:30 AM').split('–')[0].trim()}</span></div></div>
-        <div class="perk"><div class="perk-icon">${icon('file')}</div><div><b>Reports on your phone</b><span>Download from your account — most within 24 hours</span></div></div>
-        <div class="perk"><div class="perk-icon">${icon('shield')}</div><div><b>Accurate & verified</b><span>${s.accreditation}</span></div></div>
-        <div class="perk"><div class="perk-icon">${icon('rupee')}</div><div><b>Pay at visit</b><span>No online payment needed — cash, UPI or card</span></div></div>
-      </aside>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="hv-card hv-booked">
+          <span class="hv-dot">${icon('check')}</span>
+          <div><b>Home collection booked</b><span>Tomorrow · ${(s.slots?.[0] || '06:30 – 07:30 AM').split('–')[0].trim()} · ${alwaysFree ? 'Free' : 'At your door'}</span></div>
+        </div>
+        <div class="hv-card hv-report">
+          <div class="hv-head"><span class="perk-icon">${icon('file')}</span><div><b>Your report is ready</b><span>Sample report · verified by pathologist</span></div></div>
+          ${[['Haemoglobin', '13.8 g/dL', 62], ['TSH', '2.1 µIU/mL', 40], ['Vitamin D', '32 ng/mL', 55], ['HbA1c', '5.4 %', 35]].map(([n, v, pos]) => html`
+          <div class="hv-row"><span>${n}</span><b>${v}</b><span class="hv-bar"><i style="left:${pos}%"></i></span></div>`)}
+          <div class="hv-foot">${icon('download')} Download PDF</div>
+        </div>
+        <div class="hv-card hv-wa">${icon('whatsapp')}<span>Report sent on WhatsApp</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="perk-strip" aria-label="Why book with us">
+    <div class="container perk-grid">
+      <div class="perk"><div class="perk-icon">${icon('home')}</div><div><b>Free home collection ${fee && alwaysFree ? html`<span class="strike small">₹${fee}</span>` : ''}</b><span>At your door from ${(s.slots?.[0] || '6:30 AM').split('–')[0].trim()}</span></div></div>
+      <div class="perk"><div class="perk-icon">${icon('file')}</div><div><b>Reports on your phone</b><span>Most within 24 hours</span></div></div>
+      <div class="perk"><div class="perk-icon">${icon('shield')}</div><div><b>Accurate & verified</b><span>${s.accreditation}</span></div></div>
+      <div class="perk"><div class="perk-icon">${icon('rupee')}</div><div><b>Pay at visit</b><span>Cash, UPI or card</span></div></div>
     </div>
   </section>
 
@@ -62,6 +80,8 @@ export default function home(root) {
       <div class="grid grid-3">${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
     </div>
   </section>
+
+  ${partner ? partnerSection(partner, s) : ''}
 
   <section class="section defer" style="padding-top:0">
     <div class="container">
@@ -97,7 +117,7 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section defer">
+  ${(s.testimonials || []).length ? html`<section class="section defer">
     <div class="container">
       <div class="section-head"><div><h2>What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
       <div class="grid grid-3">${(s.testimonials || []).map((t) => html`
@@ -107,7 +127,7 @@ export default function home(root) {
           <figcaption><b>${t.name}</b></figcaption>
         </figure>`)}</div>
     </div>
-  </section>
+  </section>` : ''}
 
   <section class="section defer" style="padding-top:0" id="contact">
     <div class="container">
@@ -123,3 +143,27 @@ export default function home(root) {
   });
 }
 
+
+// The reference lab we send specialised tests to. Their own published figures, in our words, linked back.
+function partnerSection(p, s) {
+  const host = (() => { try { const u = new URL(p.url); return u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } })();
+  return html`<section class="section defer partner" id="partner" aria-labelledby="partner-title">
+    <div class="container">
+      <div class="partner-panel">
+        <div class="partner-copy">
+          <span class="partner-eyebrow">Our reference lab partner</span>
+          <h2 id="partner-title">Specialised tests, processed by ${p.name}</h2>
+          <p>${p.blurb}</p>
+          ${(p.highlights || []).length ? html`<ul class="partner-points">${p.highlights.map((h) => html`<li>${icon('check')}<span>${h}</span></li>`)}</ul>` : ''}
+          ${host ? html`<a class="btn btn-light btn-sm" href="${p.url}" target="_blank" rel="noopener">About ${p.name} on ${host}${icon('chevron')}</a>` : ''}
+        </div>
+        ${(p.stats || []).length ? html`<dl class="partner-stats">${p.stats.map((x) => html`<div><dt>${x.label}</dt><dd>${x.value}</dd></div>`)}</dl>` : ''}
+        ${(p.accreditations || []).length ? html`<div class="partner-accr">
+          <h3>Accreditations & quality programmes</h3>
+          <ul>${p.accreditations.map((a) => html`<li><b>${a.name}</b><span>${a.body}</span></li>`)}</ul>
+        </div>` : ''}
+        <p class="partner-note">Figures and accreditations as published by ${p.legal || p.name}${host ? ` on ${host}` : ''}. ${s.lab_name} collects your sample and gives you your report.</p>
+      </div>
+    </div>
+  </section>`;
+}

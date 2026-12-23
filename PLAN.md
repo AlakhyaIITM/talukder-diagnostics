@@ -148,6 +148,7 @@ supabase/migrations/…_part_payments.sql  payments list on invoices (advance + 
 supabase/migrations/…_my_tests.sql  attach_prescription(): customers add a prescription to a past booking
 supabase/migrations/…_report_after_payment.sql  a report only once the invoice is fully paid; completed only by uploading it
 supabase/migrations/…_ghosted.sql  customer ghosted: close unpaid, write off, blacklist, reopen
+supabase/migrations/…_partner_lab.sql  GD Labs partner details in settings, for databases seeded before them
 supabase/seed.sql        starting catalogue, offers, settings (generated from js/seed.js)
 supabase/config.jsonc    local Supabase (Docker) config used for testing
 tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
@@ -325,6 +326,7 @@ Feedback from the lab: there was no place to upload reports per patient or for p
 - [x] **No report until the bill is fully paid** (lab rule): the upload is replaced by "Collect the balance" / "Create the invoice" on the booking and Reports pages; the database refuses `report_path` on a booking whose invoice isn't paid (migration `20261227000000_report_after_payment.sql`, trigger `report_needs_payment`). Referral and pharmacy incentives count only fully paid invoices.
 - [x] **No "Mark completed"**: a booking is completed only by uploading its report; "Upload report" replaces the button and stays disabled until the invoice is fully paid. The database refuses `completed` without a report and a paid invoice, and refuses creating a booking as completed.
 - [x] **Customer ghosted**: close a collected-but-unpaid booking as *Closed – unpaid*; the advance stays, the rest is written off (`invoices.written_off`); the number can go on a **blacklist** (no online booking, warning on walk-ins); **Reopen** undoes everything; Customers page lists and removes blacklisted numbers (migration `20261228000000_ghosted.sql`: `ghost_booking()`, `reopen_booking()`, `check_blacklist` trigger, admin-only `blacklist` table)
+- [x] **Home page redesign + GD Labs partner**: new hero (gradient, a picture of a booking, a report and a WhatsApp message, built in CSS), a "Why book with us" strip under it, and a **reference-lab partner** section. It covers GD Labs' published network figures, quality points and accreditations in our own words, credits them and links to gd-lab.com, and uses no logo (their terms need written permission). Stored in `settings.partner` and shown or hidden from Admin → Settings. The testimonials section hides when empty.
 - [x] Admins see the public site without the shop: no cart or customer pages; "Book for a patient" opens New booking with the test added
 - [x] Customer **My tests** tab: every past test as an order card (date, total, patient, tests) with **Download report**, **Invoice** and **Prescription**; add or replace a prescription later (migration `20261226000000_my_tests.sql`, `attach_prescription()`); staff can attach one from the booking page
 - [x] Tests: unit (payment maths and notes, demo rules, prescription ownership), browser (advance then balance on an invoice, record payment from the list, Reports page upload and WhatsApp, My tests with download, invoice and prescription upload), live (trigger refuses bad payments even with the service key, customers can't add payments, prescription only on own bookings), axe on the new pages
@@ -366,7 +368,7 @@ Bugs found and fixed during this phase:
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
-  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `20261225000000_part_payments.sql`, then `20261226000000_my_tests.sql`, then `20261227000000_report_after_payment.sql`, then `20261228000000_ghosted.sql`, then `supabase/seed.sql`
+  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `20261225000000_part_payments.sql`, then `20261226000000_my_tests.sql`, then `20261227000000_report_after_payment.sql`, then `20261228000000_ghosted.sql`, then `20261229000000_partner_lab.sql`, then `supabase/seed.sql`
   3. Authentication → Email provider → turn **off** "Confirm email" (leave "Secure password change" off too; the site checks the current password itself)
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**
