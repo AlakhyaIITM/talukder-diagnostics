@@ -63,14 +63,14 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section" style="padding-top:0">
+  <section class="section defer" style="padding-top:0">
     <div class="container">
       <div class="section-head"><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
       <div class="grid grid-4">${popularTests.map(itemCard)}</div>
     </div>
   </section>
 
-  <section class="section" style="padding-top:0">
+  <section class="section defer" style="padding-top:0">
     <div class="container">
       <div class="section-head"><div><h2>Browse by category</h2></div></div>
       <div class="grid grid-4">${cats.map((c) => html`
@@ -85,7 +85,7 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section section-white">
+  <section class="section defer section-white">
     <div class="container">
       <div class="section-head"><div><h2>How it works</h2><p>Book in under a minute — no payment needed online</p></div></div>
       <div class="steps">
@@ -97,19 +97,19 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section">
+  <section class="section defer">
     <div class="container">
       <div class="section-head"><div><h2>What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
       <div class="grid grid-3">${(s.testimonials || []).map((t) => html`
         <figure class="card testimonial" style="margin:0">
-          <div class="stars" aria-label="${t.rating} out of 5">${'★'.repeat(t.rating || 5)}${'☆'.repeat(5 - (t.rating || 5))}</div>
+          <div class="stars" role="img" aria-label="${t.rating || 5} out of 5">${[1, 2, 3, 4, 5].map((n) => icon('star', n <= (t.rating || 5) ? 'on' : ''))}</div>
           <p>“${t.text}”</p>
           <figcaption><b>${t.name}</b></figcaption>
         </figure>`)}</div>
     </div>
   </section>
 
-  <section class="section" style="padding-top:0" id="contact">
+  <section class="section defer" style="padding-top:0" id="contact">
     <div class="container">
       <div class="section-head"><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
       ${contactBlock(s)}

@@ -524,4 +524,32 @@ await test('schema.org MedicalBusiness data for each lab', () => {
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(ld)));
 });
 
+console.log('\nstart-up files');
+await test('index.html preloads every file the app needs at start-up, and nothing that is missing', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const { posix } = await import('node:path');
+  const root = new URL('../', import.meta.url);
+  const read = (f) => readFileSync(new URL(f, root), 'utf8');
+  const graph = new Set();
+  (function walk(f) {
+    if (graph.has(f)) return; graph.add(f);
+    for (const m of read(f).matchAll(/^\s*(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]/gm)) walk(posix.join(posix.dirname(f), m[1]));
+  })('js/app.js');
+  graph.delete('js/app.js'); // loaded by its own <script> tag
+  const preloaded = [...read('index.html').matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+  for (const f of graph) assert.ok(preloaded.includes(f), `${f} is imported at start-up but not preloaded in index.html`);
+  for (const f of preloaded) assert.ok(existsSync(new URL(f, root)), `index.html preloads ${f}, which doesn't exist`);
+  // the live-mode files: the API and the pinned Supabase client
+  for (const f of ['js/api/supabase.js', 'js/vendor/supabase.js']) assert.ok(preloaded.includes(f), `${f} not preloaded`);
+});
+
+await test('the pinned Supabase client matches the version in package.json', async () => {
+  const { readFileSync } = await import('node:fs');
+  const root = new URL('../', import.meta.url);
+  const want = JSON.parse(readFileSync(new URL('node_modules/@supabase/supabase-js/package.json', root), 'utf8')).version;
+  const head = readFileSync(new URL('js/vendor/supabase.js', root), 'utf8').slice(0, 200);
+  assert.match(head, new RegExp(`@supabase/supabase-js ${want.replace(/\./g, '\\.')} `), 'run: npm run vendor');
+  assert.equal(typeof (await import('../js/vendor/supabase.js')).createClient, 'function');
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

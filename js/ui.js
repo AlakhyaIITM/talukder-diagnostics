@@ -95,6 +95,16 @@ const openModals = new Set();
 /** Close every open dialog (the router calls this on navigation). */
 export const closeAllModals = () => [...openModals].forEach((close) => close());
 
+/** Keep Tab / Shift+Tab inside `box` (dialogs, the phone menu). */
+export function trapTab(e, box) {
+  const els = [...box.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((el) => !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  if (!els.length) return;
+  const first = els[0], last = els[els.length - 1], cur = document.activeElement;
+  if (e.shiftKey && (cur === first || !box.contains(cur) || cur === box.querySelector('.modal'))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (cur === last || !box.contains(cur))) { e.preventDefault(); first.focus(); }
+}
+
 export function modal(content, { wide = false, onClose } = {}) {
   const opener = document.activeElement;
   const wrap = document.createElement('div');
@@ -113,7 +123,11 @@ export function modal(content, { wide = false, onClose } = {}) {
     onClose && onClose();
   };
   openModals.add(close);
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => {
+    if (wrap !== [...document.querySelectorAll('.modal-backdrop')].pop()) return; // only the dialog on top
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key === 'Tab') trapTab(e, wrap);
+  };
   document.addEventListener('keydown', onKey);
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap || e.target.closest('[data-close]')) close();
@@ -122,6 +136,8 @@ export function modal(content, { wide = false, onClose } = {}) {
   const first = !isTouch() && wrap.querySelector('input,select,textarea');
   const dialog = wrap.querySelector('.modal');
   dialog.tabIndex = -1;
+  const heading = dialog.querySelector('h1, h2, h3');
+  if (heading) { heading.id ||= `dlg-${Date.now().toString(36)}`; dialog.setAttribute('aria-labelledby', heading.id); }
   setTimeout(() => (first || dialog).focus({ preventScroll: true }), 30);
   return { el: wrap, close };
 }

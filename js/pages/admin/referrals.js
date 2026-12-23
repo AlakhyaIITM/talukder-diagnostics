@@ -166,7 +166,7 @@ export default async function referralsPage(root, { query }) {
         <tbody>${srep.rows.map((r) => html`<tr data-staff="${r.staff.id}">
           <td data-label="Staff"><b>${r.staff.name}</b>${r.staff.role !== 'collector' ? html`<span class="mini-tag">No longer staff</span>` : ''}${r.staff.phone ? html`<span class="sub">+91 ${r.staff.phone}</span>` : ''}</td>
           <td data-label="Samples" class="num">${r.samples}</td>
-          <td data-label="Per sample" class="num"><button class="link-btn" data-rate="${r.staff.id}" aria-label="Change ${r.staff.name}’s amount per sample">${money(r.rate)}</button></td>
+          <td data-label="Per sample" class="num"><button class="link-btn" data-rate="${r.staff.id}" aria-label="${money(r.rate)} – change ${r.staff.name}’s amount per sample">${money(r.rate)}</button></td>
           <td data-label="Earned" class="num">${money(r.earned)}</td>
           <td data-label="Paid" class="num">${money(r.paid)}</td>
           <td data-label="Balance" class="num"><b>${money(r.balance)}</b></td>

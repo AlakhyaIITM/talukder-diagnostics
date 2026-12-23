@@ -23,7 +23,7 @@ Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: custom
 | Pick who referred you (doctor, pharmacy or lab) | **Referrals**: report by doctor, pharmacy or lab, optional incentive %, payments; **staff incentive** per sample drawn |
 | "Rate us on Google" for each lab, after a completed visit | Google review links per lab, "Ask for a review" on WhatsApp, schema.org data for Google |
 
-Design: Apple-inspired, accessible (skip link, reduced motion, 44 px tap targets). See [PLAN.md](PLAN.md#design-system).
+Design: Apple-inspired and accessible: no WCAG 2.2 AA problems found by axe-core on any page, full keyboard use, 44 px tap targets, reduced motion. Home page shows its content in about 1.5 s on 4G. See [PLAN.md](PLAN.md#design-system).
 
 ## Tech
 Plain HTML, CSS and JavaScript (no build step) · Supabase (Postgres, Auth, Storage, Row Level Security) · Cloudflare Pages · GitHub Actions keep-alive.
@@ -44,6 +44,8 @@ Demo logins are shown in the yellow banner. Sample collectors: **9000000009 / co
 | `npm run test:e2e` | Every customer and admin page in a real browser (needs Edge or Chrome) |
 | `npm run test:local` | Full backend against a local Supabase (needs Docker: `npx supabase start`) |
 | `npm run test:local-ui` | Customer and admin flows in a real browser against the local Supabase |
+| `npm run test:quality` | One patient's whole journey; accessibility (axe-core, WCAG 2.2 AA), layout at 360 px and desktop, and keyboard use on every page |
+| `npm run perf` | Home page load time on a throttled 4G phone (first paint, largest paint, data size) |
 
 GitHub Actions runs all of these on every push ([tests.yml](.github/workflows/tests.yml)).
 

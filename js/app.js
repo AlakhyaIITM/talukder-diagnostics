@@ -1,7 +1,7 @@
 // App shell: router, header, footer, floating buttons.
 import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
-import { html, render, $, money, toast, waLink, esc, closeAllModals } from './ui.js';
+import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab } from './ui.js';
 import { icon } from './icons.js';
 import { labsOf } from './labs.js';
 import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
@@ -111,7 +111,7 @@ function renderHeader() {
   const s = store.settings; const p = store.profile; const n = store.cart.length;
   const userArea = p
     ? html`<div class="user-menu" id="user-menu">
-        <button class="user-chip" data-toggle-user aria-expanded="false" aria-label="Account menu"><span class="avatar">${initials(p.name)}</span><span class="user-first">${p.name.split(' ')[0] || 'Account'}</span></button>
+        <button class="user-chip" data-toggle-user aria-expanded="false"><span class="avatar" aria-hidden="true">${initials(p.name)}</span><span class="user-first">${p.name.split(' ')[0] || 'Account'}</span><span class="sr-only"> – account menu</span></button>
         <div class="user-dropdown">
           ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a>` : ''}
           ${isCollector() ? html`<a href="#/collector">${icon('pin')} My route</a>` : ''}
@@ -123,7 +123,7 @@ function renderHeader() {
     : html`<a class="btn btn-outline btn-sm header-login" href="#/login">Log in</a>`;
   render($('#site-header'), html`
     <div class="container header-inner">
-      <a class="brand" href="#/" aria-label="${s.lab_name} home">
+      <a class="brand" href="#/">
         <img src="assets/logo.svg" alt="" width="36" height="36">
         <span class="brand-name" translate="no">${s.lab_name}<small>Pathology & Blood Tests</small></span>
       </a>
@@ -199,7 +199,7 @@ function renderFloating() {
       <div><b>${items.length} test${items.length > 1 ? 's' : ''} · ${money(t.total)}</b><span>${homeIsFree(s, t.total) ? 'Home collection FREE · ' : ''}Pay at visit</span></div>
       <a class="btn btn-primary btn-sm" href="#/cart">View cart ${icon('chevron')}</a></div>`;
   }
-  const wa = path.startsWith('/admin') || path.startsWith('/invoice') ? '' : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
+  const wa = /^\/(admin|invoice|collector)/.test(path) ? '' /* staff pages: the chat bubble would cover their buttons */ : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
   render($('#floating'), html`${bar}${wa}`);
 }
 
@@ -249,12 +249,21 @@ document.addEventListener('click', async (e) => {
     if (confirm('Reset all demo data to the original sample data?')) { api.resetDemo(); localStorage.removeItem('td_cart_v1'); location.reload(); }
   }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+document.addEventListener('keydown', (e) => {
+  const nav = $('#mobile-nav'); const user = $('#user-menu');
+  const navOpen = nav?.classList.contains('open'), userOpen = user?.classList.contains('open');
+  if (e.key === 'Tab' && navOpen) { trapTab(e, nav); return; }
+  if (e.key !== 'Escape' || $('.modal-backdrop')) return;
+  closeMenus();
+  if (navOpen) $('[data-open-menu]')?.focus();
+  else if (userOpen) $('.user-chip')?.focus();
+});
 
 // ---------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------
 async function boot() {
+  match(parseHash().path)?.route.page().catch(() => {}); // fetch the first page's code while the data loads
   try {
     await loadBase();
   } catch (e) {

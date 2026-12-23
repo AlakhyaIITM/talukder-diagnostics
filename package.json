@@ -9,10 +9,14 @@
     "test:local": "node tools/test-local.mjs --reset",
     "seed:sql": "node tools/gen-seed-sql.mjs",
     "test:e2e": "node tests/e2e.test.mjs && node tests/admin.test.mjs",
-    "test:local-ui": "node tools/live-ui-smoke.mjs"
+    "test:quality": "node tests/quality.test.mjs",
+    "test:local-ui": "node tools/live-ui-smoke.mjs",
+    "perf": "node tools/perf.mjs",
+    "vendor": "node tools/vendor-supabase.mjs"
   },
   "devDependencies": {
     "@supabase/supabase-js": "^2.121.0",
+    "axe-core": "^4.14.1",
     "playwright-core": "^1.66.1"
   }
 }

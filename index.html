@@ -6,16 +6,31 @@
   <title>Talukder's Diagnostics</title>
   <meta name="description" content="Book blood tests online with free home sample collection. Health packages, offers and reports on your phone. Talukder's Diagnostics.">
   <meta name="theme-color" content="#ffffff">
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/styles.css">
+  <!-- start downloading every startup file at once (tests/unit.test.mjs keeps this list complete) -->
+  <link rel="modulepreload" href="js/api/index.js">
+  <link rel="modulepreload" href="js/config.js">
+  <link rel="modulepreload" href="js/store.js">
+  <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/icons.js">
+  <link rel="modulepreload" href="js/labs.js">
+  <link rel="modulepreload" href="js/reviews.js">
+  <link rel="modulepreload" href="js/components.js">
+  <link rel="modulepreload" href="js/items.js">
+  <link rel="modulepreload" href="js/pricing.js">
+  <link rel="modulepreload" href="js/nav.js">
+  <link rel="modulepreload" href="js/api/supabase.js">
+  <link rel="modulepreload" href="js/vendor/supabase.js">
+  <link rel="modulepreload" href="js/pages/home.js">
 </head>
 <body>
   <a class="skip-link" href="#app">Skip to content</a>
   <div id="demo-banner" hidden></div>
-  <header id="site-header"></header>
+  <!-- shown until the app starts (so the first paint isn't blank); js/app.js renderHeader() replaces it -->
+  <header id="site-header"><div class="container header-inner"><a class="brand" href="#/"><img src="assets/logo.svg" alt="" width="36" height="36"><span class="brand-name" translate="no">Talukder's Diagnostics<small>Pathology &amp; Blood Tests</small></span></a></div></header>
   <main id="app" tabindex="-1"><div class="page-loading"><div class="spinner"></div></div></main>
   <footer id="site-footer"></footer>
   <div id="floating"></div>

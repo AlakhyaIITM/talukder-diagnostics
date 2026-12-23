@@ -67,7 +67,7 @@ export default async function bookingsPage(root, { query }) {
           ${[['all', 'All'], ['home', 'Home'], ['lab', 'Lab']].map(([k, t]) => html`<button role="tab" data-type="${k}" aria-selected="${f.type === k}">${t}</button>`)}
         </div>
       </div>
-      <div class="chips-scroll" role="tablist" aria-label="Status">
+      <div class="chips-scroll" role="group" aria-label="Status">
         ${STATUS_FILTERS.map(([k, t]) => html`<button class="chip ${f.status === k ? 'active' : ''}" data-status="${k}" aria-pressed="${f.status === k}">${t}<span class="chip-count" data-count="${k}"></span></button>`)}
       </div>
     </div>

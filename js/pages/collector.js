@@ -59,7 +59,7 @@ export default async function collectorPage(root) {
         <div class="visit-due"><span>To collect</span><b class="num">${money(b.total)}</b></div>
         <div class="visit-actions">
           <a class="btn btn-outline" href="tel:+91${b.phone}" aria-label="Call ${b.patient_name}">${icon('phone')} Call</a>
-          <a class="btn btn-wa" href="${onWay}" target="_blank" rel="noopener" aria-label="Tell ${first} you are on the way on WhatsApp">${icon('whatsapp')} On my way</a>
+          <a class="btn btn-wa" href="${onWay}" target="_blank" rel="noopener" aria-label="On my way – tell ${first} on WhatsApp">${icon('whatsapp')} On my way</a>
           <a class="btn btn-outline" href="${mapsDirections(placeOf(b))}" target="_blank" rel="noopener">${icon('pin')} Navigate</a>
         </div>
         <button class="btn btn-primary btn-block" data-collect="${b.id}">${icon('check')} Sample collected</button>`

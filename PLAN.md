@@ -140,6 +140,7 @@ js/api/demo.js           demo backend (localStorage)
 js/api/supabase.js       live backend (Supabase)
 js/pages/*.js            public + customer pages
 js/pages/admin/*.js      admin pages
+js/vendor/supabase.js    pinned copy of the Supabase client (npm run vendor)
 supabase/migrations/…_init.sql  the database: tables, security rules, server-side pricing, functions, storage
 supabase/migrations/…_labs_collectors.sql  labs, collector role, routes, "mark collected"
 supabase/migrations/…_referrals.sql  referrers, payouts, who drew the blood, staff incentive rate
@@ -150,6 +151,8 @@ tools/test-local.mjs     runs the live tests against local Supabase (npm run tes
 tests/unit.test.mjs      pricing + demo backend tests (npm test)
 tests/live.test.mjs      full backend tests against real Supabase, incl. attack tests
 tests/e2e.test.mjs       browser tests in Edge/Chrome (npm run test:e2e)
+tests/quality.test.mjs   whole journey, accessibility, layout, keyboard (npm run test:quality)
+tools/perf.mjs           load time on a throttled 4G phone (npm run perf)
 tools/serve.mjs          tiny local web server (npm start)
 tools/screenshots.mjs    phone screenshots for design review
 .github/workflows/       keep-alive cron
@@ -323,12 +326,22 @@ Bugs found and fixed during this phase:
 3. Admin walk-in bookings could be saved as online bookings if the profile wasn't loaded yet (fixed)
 4. Customer-supplied prices were trusted (fixed: the database now recalculates them; demo mode does the same)
 
-### Phase 8: Testing & polish
-- [ ] Automated browser tests (Playwright + Edge) on demo mode, covering register → book → admin completes → invoice → customer sees report and invoice; admin price change; offer and coupon maths
-- [ ] Manual check on mobile sizes (360 px) and desktop
-- [ ] Security test in live mode: customer tries to read others' data, change own role, or edit prices (all must fail)
-- [ ] Accessibility basics: labels, contrast, keyboard use (skip link, labels, tap targets and reduced motion are already covered by e2e tests)
-- [ ] Performance: no heavy libraries; page load under 1 s on 4G
+### Phase 8: Testing & polish ✅
+- [x] Browser tests (Playwright + Edge/Chrome, demo mode): one patient's whole journey in a single test (register → book → admin confirms, collects, uploads the report, bills it paid → patient downloads the report and sees the paid invoice), plus the existing tests for price changes and offer/coupon maths (`npm run test:quality`, `npm run test:e2e`)
+- [x] Every page checked at **360 px** and **1280 px** as guest, customer, admin and collector: nothing scrolls sideways (automated), and screenshots reviewed by eye
+- [x] Security in live mode: the 52 live tests include direct-API attacks: reading others' data, making yourself admin, faking prices or status, setting who drew the blood, raising your own incentive (all fail)
+- [x] Accessibility: **axe-core finds no WCAG 2.2 A/AA problems** on any page at either size. Fixed: text contrast (pink tags and codes, WhatsApp buttons, counts, dimmed finished visits), links inside sentences now underlined, button names that match their visible text, an invalid ARIA role, dialogs keep Tab inside and Escape closes only the top one, the phone and account menus give focus back when closed
+- [x] Performance, measured with `npm run perf` (home page, first visit, phone CPU 4× slower, live mode):
+
+  | | First paint | Largest paint | Test cards shown |
+  |---|---|---|---|
+  | Before, 4G | 1.7 s | n/a | 4.0 s |
+  | **After, 4G** | **0.55 s** | **1.45 s** | **2.1 s** |
+  | After, slow 4G | 0.75 s | 2.5 s | 3.2 s |
+
+  Largest paint is inside Google's "good" limit (2.5 s) on 4G. What changed: the Supabase client is a pinned copy served with the site (was ~11 files from a CDN, unpinned `@2`); every start-up file is preloaded at once; visitors who aren't signed in get the catalogue straight away, while the client loads; the first page's code loads alongside the data; the header is in the HTML, so the first paint isn't blank; home sections below the first screen are laid out only when reached; star ratings are icons (star characters needed a slow font fallback); system font first in the font list. The original "under 1 s" target holds for the first paint; the full page needs the data from Supabase, so ~1.5 s is the realistic figure
+
+**Done when:** all tests pass in CI and the site is usable by keyboard and on a small phone. ✔
 
 ### Phase 9: Go-live & handover
 Done together with the lab owner, using **his** accounts.
@@ -345,7 +358,7 @@ Done together with the lab owner, using **his** accounts.
 - [ ] Confirm with the lab: what each package contains; report times; near-duplicates with different prices (e.g. two Peripheral Blood Smear prices, several urine protein/albumin ratios); the "GD" names and 2022 festival package names; fasting advice for packages
 - [ ] Replace the sample offers (winter sale, vitamin week, FIRST100, SENIOR15) with the lab's own
 - [ ] Replace placeholders: real lab name, logo, address, phone, pathologist, registration number
-- [ ] Go-live checklist and a test booking end to end
+- [ ] Go-live checklist and a test booking end to end, including a quick look on the owner's and a collector's own phones
 
 ### Phase 10: Later (optional, may cost money)
 | Idea | Cost |

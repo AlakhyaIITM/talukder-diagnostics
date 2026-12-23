@@ -1,5 +1,6 @@
 # Runs every test on each push and pull request (free on public repos).
-#  - site:    unit tests + browser tests of the demo site (customer + admin)
+#  - site:    unit tests + browser tests of the demo site (customer + admin),
+#             accessibility, layout and keyboard checks
 #  - backend: real Supabase in Docker — database rules, RPCs, storage, and the
 #             customer + admin flows in a browser against it
 name: Tests
@@ -28,6 +29,8 @@ jobs:
         run: npm test
       - name: Browser tests (demo mode, uses the runner's Google Chrome)
         run: npm run test:e2e
+      - name: Quality (whole journey, accessibility, layout, keyboard)
+        run: npm run test:quality
 
   backend:
     runs-on: ubuntu-latest
@@ -45,3 +48,6 @@ jobs:
         run: npm run test:local
       - name: Browser tests against the real backend
         run: npm run test:local-ui
+      - name: Load time on a throttled 4G phone (for information; runner speed varies)
+        run: npm run perf
+        continue-on-error: true
