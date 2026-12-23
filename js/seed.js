@@ -44,7 +44,7 @@ export const SETTINGS = {
   happy_patients: '25,000+',
   // Reference-lab partner, shown on the home page. Facts are GD Labs' own published figures
   // (gd-lab.com, Dec 2026), written in our words and linked back. Set show: false to hide the section.
-  // Using GD's name or logo needs their written OK (gd-lab.com Terms of Use, 9.2 and 9.4).
+  // The lab is a GD Labs franchise, which covers using GD's name.
   partner: {
     show: true,
     name: 'GD Labs',
@@ -70,11 +70,11 @@ export const SETTINGS = {
       '35+ labs in India and 5 abroad on one lab system',
     ],
   },
-  testimonials: [
-    { name: 'Sumita Chakraborty', text: 'The collection person came at 7 AM sharp. Painless, and the report was on WhatsApp the same evening.', rating: 5 },
-    { name: 'Rajib Hossain', text: 'Much cheaper than the big chains for the full body checkup. Staff explained everything politely.', rating: 5 },
-    { name: 'Pooja Agarwal', text: 'Booked for my parents online — very easy. Reports were in my account next day.', rating: 4 },
-  ],
+  // Google reviews of the main lab on the home page (Places API key: see docs/SETUP.md). Empty = off.
+  google_api_key: '',
+  google_place_id: '', // optional: found from the lab's map name when empty
+  // The lab's own patient quotes, shown when Google reviews aren't set up or can't load.
+  testimonials: [],
 };
 
 // ------------------------------------------------------------------

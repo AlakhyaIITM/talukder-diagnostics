@@ -5,6 +5,7 @@ import { store } from '../store.js';
 import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories } from '../components.js';
 import { go, setTitle } from '../nav.js';
 import { reviewButtons } from '../reviews.js';
+import { loadGoogleReviews, googleReviewCards } from '../google-reviews.js';
 
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
 
@@ -117,15 +118,10 @@ export default function home(root) {
     </div>
   </section>
 
-  ${(s.testimonials || []).length ? html`<section class="section defer">
+  ${s.google_api_key || (s.testimonials || []).length || reviewButtons(s) ? html`<section class="section defer" id="reviews" aria-labelledby="reviews-title">
     <div class="container">
-      <div class="section-head"><div><h2>What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
-      <div class="grid grid-3">${(s.testimonials || []).map((t) => html`
-        <figure class="card testimonial" style="margin:0">
-          <div class="stars" role="img" aria-label="${t.rating || 5} out of 5">${[1, 2, 3, 4, 5].map((n) => icon('star', n <= (t.rating || 5) ? 'on' : ''))}</div>
-          <p>“${t.text}”</p>
-          <figcaption><b>${t.name}</b></figcaption>
-        </figure>`)}</div>
+      <div class="section-head"><div><h2 id="reviews-title">What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
+      <div id="rv-body" aria-live="polite">${(s.testimonials || []).length || !s.google_api_key ? testimonialCards(s.testimonials || []) : html`<p class="muted">Loading reviews from Google…</p>`}</div>
     </div>
   </section>` : ''}
 
@@ -135,6 +131,28 @@ export default function home(root) {
       ${contactBlock(s)}
     </div>
   </section>`);
+
+  // Google reviews load when the section comes near the screen; the lab's own quotes stay if they can't
+  const rv = root.querySelector('#reviews');
+  const fallBack = () => { // no Google reviews: the lab's own quotes, else the "Rate us" invitation, else nothing
+    if (!rv?.isConnected || (s.testimonials || []).length) return;
+    if (reviewButtons(s)) render(rv.querySelector('#rv-body'), testimonialCards([])); else rv.remove();
+  };
+  if (rv && s.google_api_key && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(async ([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      try {
+        const g = await loadGoogleReviews(s);
+        if (g.reviews.length && rv.isConnected) render(rv.querySelector('#rv-body'), googleReviewCards(g));
+        else fallBack();
+      } catch (err) {
+        console.warn('Google reviews:', err.message);
+        fallBack();
+      }
+    }, { rootMargin: '600px 0px' });
+    io.observe(rv);
+  }
 
   root.querySelector('#hero-search').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -167,3 +185,12 @@ function partnerSection(p, s) {
     </div>
   </section>`;
 }
+
+// The lab's own patient quotes (Admin → Settings → Testimonials), shown when Google reviews aren't available;
+// with none, an invitation to leave a review (the section then has only the "Rate us on Google" button).
+const testimonialCards = (list) => (list.length ? html`<div class="grid grid-3">${list.map((t) => html`
+  <figure class="card testimonial" style="margin:0">
+    <div class="stars" role="img" aria-label="${t.rating || 5} out of 5">${[1, 2, 3, 4, 5].map((n) => icon('star', n <= (t.rating || 5) ? 'on' : ''))}</div>
+    <p>“${t.text}”</p>
+    <figcaption><b>${t.name}</b></figcaption>
+  </figure>`)}</div>` : html`<p class="muted" style="margin:0">Been to our lab? Your review on Google helps other families find us.</p>`);

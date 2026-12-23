@@ -22,7 +22,7 @@ Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: custom
 | Free home collection (~~₹100~~ FREE), "Use my location" | **Collector app**: assigned home visits in route order, one-tap Google Maps route |
 | Pick who referred you (doctor, pharmacy, lab or phlebotomist) | **Referrals**: report by doctor, pharmacy, lab or phlebotomist; samples drawn per staff member; incentive payments the admin decides (from profit) |
 | "Rate us on Google" for each lab, after a completed visit | Google review links per lab, "Ask for a review" on WhatsApp, schema.org data for Google |
-| Home page: reference-lab partner (**GD Labs**) with their published figures and accreditations, patient testimonials | Show or hide the partner section; edit testimonials |
+| Home page: reference-lab partner (**GD Labs**) with their published figures and accreditations; live **Google reviews** of the Falakata lab | Show or hide the partner section; Google reviews key; own testimonials as a fallback; **admin lists update live** (Supabase Realtime) |
 
 Design: Apple-inspired and accessible: no WCAG 2.2 AA problems found by axe-core on any page, full keyboard use, 44 px tap targets, reduced motion. Home page shows its content in about 1.5 s on 4G. See [PLAN.md](PLAN.md#design-system).
 

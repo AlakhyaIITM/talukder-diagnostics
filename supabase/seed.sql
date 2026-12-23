@@ -547,23 +547,9 @@ insert into public.settings (id, data) values
       "35+ labs in India and 5 abroad on one lab system"
     ]
   },
-  "testimonials": [
-    {
-      "name": "Sumita Chakraborty",
-      "text": "The collection person came at 7 AM sharp. Painless, and the report was on WhatsApp the same evening.",
-      "rating": 5
-    },
-    {
-      "name": "Rajib Hossain",
-      "text": "Much cheaper than the big chains for the full body checkup. Staff explained everything politely.",
-      "rating": 5
-    },
-    {
-      "name": "Pooja Agarwal",
-      "text": "Booked for my parents online — very easy. Reports were in my account next day.",
-      "rating": 4
-    }
-  ]
+  "google_api_key": "",
+  "google_place_id": "",
+  "testimonials": []
 }'::jsonb)
 on conflict (id) do nothing;
 

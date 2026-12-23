@@ -81,10 +81,16 @@ export default async function settingsPage(root) {
 
     ${s.partner ? html`<section class="card card-pad"><h2 class="side-title">Partner lab</h2>
       <label class="check"><input type="checkbox" name="partner_show" ${s.partner.show !== false ? 'checked' : ''}> Show the ${s.partner.name} section on the home page</label>
-      <span class="hint">Specialised tests sent to ${s.partner.name}: their published figures and accreditations, linked to their website. Get ${s.partner.name}’s written OK before using their name publicly.</span>
+      <span class="hint">Specialised tests sent to ${s.partner.name} (you are their franchise): their published figures and accreditations, linked to their website.</span>
     </section>` : ''}
 
-    <section class="card card-pad"><h2 class="side-title">Testimonials</h2><p class="hint">Real patient quotes only (ask first). The section is hidden when the list is empty.</p><div id="st-testi" class="stack"></div></section>
+    <section class="card card-pad"><h2 class="side-title">Google reviews</h2>
+      <p class="hint" style="margin-top:0">Shows the ${labsOf(s)[0]?.name || 'main'} lab’s Google rating and latest reviews on the home page, straight from Google. Needs a free Google Maps Platform key (see the setup guide).</p>
+      ${field('google_api_key', 'Google Maps API key', { hint: 'Restrict it to your website’s address and to the Places API (New). Leave empty to turn Google reviews off.' })}
+      ${field('google_place_id', 'Google Place ID (optional)', { hint: 'Only if the wrong place shows: found by the lab’s map search text otherwise.' })}
+    </section>
+
+    <section class="card card-pad"><h2 class="side-title">Testimonials</h2><p class="hint">Your own patient quotes, with their permission. Shown when Google reviews aren’t set up or can’t load; the section is hidden when there are none.</p><div id="st-testi" class="stack"></div></section>
 
     <div class="save-bar"><span class="muted small" id="st-dirty" aria-live="polite"></span><button class="btn btn-primary" type="submit">Save settings</button></div>
   </form>`));
@@ -152,6 +158,7 @@ export default async function settingsPage(root) {
       slots, slot_capacity: Math.max(0, Math.round(d.slot_capacity || 0)), booking_days_ahead: Math.round(d.booking_days_ahead),
       pathologist: d.pathologist, reg_no: d.reg_no, accreditation: d.accreditation, invoice_note: d.invoice_note,
       years: d.years, happy_patients: d.happy_patients,
+      google_api_key: String(d.google_api_key || '').trim(), google_place_id: String(d.google_place_id || '').trim(),
       ...(store.settings.partner ? { partner: { ...store.settings.partner, show: !!d.partner_show } } : {}),
       testimonials: testimonials.filter((t) => (t.name || '').trim() && (t.text || '').trim()).map((t) => ({ name: t.name.trim(), text: t.text.trim(), rating: Number(t.rating) || 5 })),
     };

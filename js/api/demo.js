@@ -256,6 +256,27 @@ export const demoApi = {
     Object.assign(u, safe); save(); emit(); return profileOf(u);
   },
 
+  // ---------- live updates ----------
+  /**
+   * Calls cb({ table, type, row }) when another tab changes the demo data (the demo's stand-in for
+   * Supabase Realtime). Returns a function that stops watching.
+   */
+  watch(tables, cb) {
+    const on = (e) => {
+      if (e.key !== KEY || !e.newValue) return;
+      const before = db; db = null; const after = load();
+      for (const t of tables) {
+        const old = new Map(((before && before[t]) || []).map((r) => [r.id, JSON.stringify(r)]));
+        for (const r of after[t] || []) {
+          if (!old.has(r.id)) cb({ table: t, type: 'INSERT', row: clone(r) });
+          else if (old.get(r.id) !== JSON.stringify(r)) cb({ table: t, type: 'UPDATE', row: clone(r) });
+        }
+      }
+    };
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  },
+
   // ---------- settings ----------
   async getSettings() { return clone(load().settings); },
   async saveSettings(patch) { requireAdmin(); Object.assign(load().settings, patch); save(); return clone(load().settings); },

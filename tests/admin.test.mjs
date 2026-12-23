@@ -20,7 +20,7 @@ async function page(viewport = { width: 1280, height: 900 }, extra = {}) {
   const ctx = await browser.newContext({ viewport, ...extra });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  p.on('console', (m) => { if (m.type() === 'error' && !/maps|favicon|ERR_|net::/i.test(m.text())) errors.push(`console: ${m.text()}`); });
+  p.on('console', (m) => { if (m.type() === 'error' && !/maps|favicon|ERR_|net::/i.test(m.text()) && !/googleapis\.com/.test(m.location()?.url || '')) errors.push(`console: ${m.text()}`); });
   await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));
   return p;
 }
@@ -534,6 +534,88 @@ await test('settings: labs editor adds a lab that customers can then pick; conta
   await A.waitForFunction(() => !document.querySelector('[data-lab-row="birpara"]'));
   await A.click('#settings-form [type=submit]'); await toastHas(A, /Settings saved/);
   assert.equal((await db(A)).settings.labs.length, 2);
+});
+
+await test('Google reviews: key in settings → live reviews with author and Google Maps credit; own quotes when Google fails', async () => {
+  const calls = [];
+  let fail = false;
+  await A.route('https://places.googleapis.com/**', async (r) => {
+    const req = r.request();
+    calls.push({ url: req.url(), key: req.headers()['x-goog-api-key'], mask: req.headers()['x-goog-fieldmask'], body: req.postData() });
+    if (fail) return r.fulfill({ status: 429, body: '{}' });
+    if (req.url().endsWith('places:searchText')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ places: [{ id: 'ChIJtest123' }] }) });
+    return r.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      id: 'ChIJtest123', rating: 4.8, userRatingCount: 132, googleMapsUri: 'https://maps.google.com/?cid=1',
+      reviews: [
+        { rating: 5, relativePublishTimeDescription: 'a week ago', text: { text: 'Quick home collection <b>and</b> report on time.' }, authorAttribution: { displayName: 'Real Patient', uri: 'https://www.google.com/maps/contrib/1', photoUri: 'https://lh3.googleusercontent.com/a/x' }, googleMapsUri: 'https://www.google.com/maps/reviews/1' },
+        { rating: 4, relativePublishTimeDescription: '2 months ago', text: { text: 'Polite staff.' }, authorAttribution: { displayName: 'Second Patient', uri: 'javascript:alert(1)' } },
+        { rating: 5, text: { text: '' }, authorAttribution: { displayName: 'Stars only' } },
+      ] }) });
+  });
+  await A.route('https://lh3.googleusercontent.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: '' }));
+  await nav(A, '#/admin/settings');
+  await A.fill('#st-google_api_key', 'AIza-test-key');
+  await A.click('#settings-form [type=submit]'); await toastHas(A, /Settings saved/);
+  assert.equal((await db(A)).settings.google_api_key, 'AIza-test-key');
+  await A.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('td_place_id:')).forEach((k) => localStorage.removeItem(k)));
+  await nav(A, '#/');
+  await A.locator('#reviews').scrollIntoViewIfNeeded();
+  await A.waitForSelector('#reviews .g-review');
+  assert.equal(await A.$$eval('#reviews .g-review', (x) => x.length), 2, 'reviews without text are left out');
+  const txt = await A.textContent('#reviews');
+  assert.match(txt, /Quick home collection <b>and<\/b> report on time\./, 'review text is shown as text, never as HTML');
+  assert.match(txt, /Real Patient/); assert.match(txt, /a week ago/); assert.match(txt, /4\.8.*132 reviews/); assert.match(txt, /Reviews from Google Maps/);
+  assert.equal(await A.getAttribute('#reviews .g-review a[href*="contrib"]', 'rel'), 'noopener nofollow');
+  assert.equal(await A.$('#reviews a[href^="javascript"]'), null, 'unsafe author links are dropped');
+  const [search, details] = calls;
+  assert.match(search.url, /places:searchText$/); assert.equal(search.mask, 'places.id', 'the lookup asks for the ID only (free)');
+  assert.match(JSON.parse(search.body).textQuery, /TALUKDER'S DIAGNOSTICS.*Falakata/);
+  assert.match(details.url, /\/places\/ChIJtest123\?/); assert.equal(details.key, 'AIza-test-key'); assert.match(details.mask, /reviews/);
+  // the place ID is kept, so the next visit makes one call only
+  calls.length = 0;
+  await nav(A, '#/'); await A.locator('#reviews').scrollIntoViewIfNeeded(); await A.waitForSelector('#reviews .g-review');
+  assert.equal(calls.length, 1); assert.match(calls[0].url, /\/places\/ChIJtest123/);
+  // Google fails (e.g. the day's quota is used up): the lab's own quotes stay, or the section goes
+  fail = true;
+  await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.settings.testimonials = [{ name: 'Own Quote', text: 'Asked and agreed.', rating: 5 }]; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await A.reload(); await A.waitForSelector('#reviews');
+  await A.locator('#reviews').scrollIntoViewIfNeeded(); await A.waitForTimeout(600);
+  assert.match(await A.textContent('#reviews'), /Own Quote/); assert.equal(await A.$('#reviews .g-review'), null);
+  await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.settings.testimonials = []; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await A.reload(); await A.waitForSelector('.hero h1');
+  await A.locator('#contact').scrollIntoViewIfNeeded();
+  await A.waitForFunction(() => !document.querySelector('#reviews'));
+  // switch it off again
+  await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.settings.google_api_key = ''; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await A.reload(); await A.waitForSelector('.hero h1');
+  await A.unroute('https://places.googleapis.com/**'); await A.unroute('https://lh3.googleusercontent.com/**');
+});
+
+await test('live admin lists: a change in another tab shows up without reloading; a new booking is announced', async () => {
+  await nav(A, '#/admin/bookings?status=all');
+  await A.waitForSelector('.admin-table tbody tr');
+  const other = await A.context().newPage();
+  await other.goto(BASE + '#/admin'); await other.waitForSelector('.admin-head');
+  // the other tab adds a booking (a copy of the first, with a new id and name) and changes one
+  const before = await A.$$eval('.admin-table tbody tr', (r) => r.length);
+  await other.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('td_demo_v5'));
+    const b = { ...d.bookings[0], id: 'live-test-1', booking_no: 'TD-LIVE1', patient_name: 'Live Update Patient', status: 'pending', created_at: new Date().toISOString(), slot_date: new Date().toISOString().slice(0, 10) };
+    d.bookings.push(b);
+    localStorage.setItem('td_demo_v5', JSON.stringify(d));
+  });
+  await toastHas(A, /New booking: Live Update Patient/);
+  await A.waitForFunction((n) => document.querySelectorAll('.admin-table tbody tr').length === n + 1, before);
+  assert.match(A.url(), /status=all/, 'filters kept');
+  // while typing in the search box, nothing jumps: a "Refresh" pill appears instead
+  await A.click('#bk-q'); await A.keyboard.type('Live Upd');
+  await other.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.bookings.find((x) => x.id === 'live-test-1').patient_name = 'Live Update Renamed'; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await A.waitForSelector('.live-pill');
+  assert.equal(await A.inputValue('#bk-q'), 'Live Upd', 'what was typed is kept');
+  await A.click('.live-pill button');
+  await A.waitForFunction(() => !document.querySelector('.live-pill') && /Live Update Renamed/.test(document.querySelector('.admin-table')?.textContent || ''));
+  await other.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.bookings = d.bookings.filter((x) => x.id !== 'live-test-1'); localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await other.close();
 });
 
 await test('settings: the partner-lab section on the home page can be hidden and shown again', async () => {

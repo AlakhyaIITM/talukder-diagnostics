@@ -605,6 +605,24 @@ await test('staff incentive: collector draws are recorded, staff can’t change 
   await admin.setRole(st.id, 'customer');
 });
 
+console.log('\nLive updates (Realtime)');
+await test('realtime: the admin hears about a new booking and its changes; a customer hears only about their own', async () => {
+  const heard = { admin: [], other: [] };
+  const offA = admin.watch(['bookings', 'invoices'], (e) => heard.admin.push(e));
+  const C = newApi(); const cp = rnd();
+  await C.signUp({ name: 'Realtime Other', phone: cp, password: 'rtother1' });
+  const offC = C.watch(['bookings'], (e) => heard.other.push(e));
+  await new Promise((r) => setTimeout(r, 2500)); // let both channels join
+  const b = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
+  await admin.updateBooking(b.id, { status: 'confirmed' });
+  const until = async (fn, ms = 10000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 100)); } return true; };
+  assert.ok(await until(() => heard.admin.some((e) => e.type === 'INSERT' && e.row.id === b.id)), 'admin got the new booking');
+  assert.ok(await until(() => heard.admin.some((e) => e.type === 'UPDATE' && e.row.id === b.id && e.row.status === 'confirmed')), 'admin got the change');
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.ok(!heard.other.some((e) => e.row?.id === b.id), 'another customer never sees it');
+  offA(); offC();
+});
+
 console.log('\nCustomer ghosted & blacklist');
 await test('ghosted: closed unpaid, balance written off, number blacklisted (online booking refused); reopen undoes it', async () => {
   const bk = await A.createBooking(homeBooking({ lab_id: 'falakata' }));

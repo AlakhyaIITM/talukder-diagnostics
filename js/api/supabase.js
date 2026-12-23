@@ -78,6 +78,20 @@ export function makeSupabaseApi(sb, CONFIG) {
       return profileCache;
     },
 
+    // ---------- live updates ----------
+    /**
+     * Supabase Realtime: cb({ table, type, row }) for every insert, update or delete the signed-in
+     * user may see (row-level security applies). Returns a function that stops watching.
+     */
+    watch(tables, cb) {
+      const ch = sb.channel(`live-${Math.random().toString(36).slice(2)}`);
+      for (const table of tables) {
+        ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => cb({ table, type: p.eventType, row: p.eventType === 'DELETE' ? p.old : p.new }));
+      }
+      ch.subscribe();
+      return () => { sb.removeChannel(ch); };
+    },
+
     // ---------- settings ----------
     async getSettings() { const d = chk(await sb.from('settings').select('data').eq('id', 1).maybeSingle()); return d?.data || {}; },
     async saveSettings(patch) {

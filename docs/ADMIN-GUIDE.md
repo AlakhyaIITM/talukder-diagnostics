@@ -187,14 +187,17 @@ Customers choose a referrer at checkout from a list grouped into Doctors, Pharma
 - **Reports & invoices:** pathologist name, registration number, quality line for the footer, invoice footer note.
 - **Home page:** years of service and happy patients (shown under the headline).
 - **Partner lab:** tick or untick **Show the GD Labs section on the home page**. The section says that specialised tests go to GD Labs (General Diagnostics International Pvt. Ltd.), with their published figures and accreditations (NABL, CAP, CDC, ERNDIM, PMF) and a link to gd-lab.com. It uses no GD logo.
-  - **Before going live, get GD Labs' written OK** to use their name on your site. Their terms of use (sections 9.2 and 9.4) don't allow using their name, logo or content without permission. If they send a logo or approved wording, ask your developer to add it.
+  - You're a GD Labs franchise, which covers using their name. If GD sends a logo or approved wording, ask your developer to add it.
   - Their figures are from gd-lab.com in December 2026. Check them once in a while.
-- **Testimonials:** real quotes from your own patients, with their permission. The demo quotes are made up, so replace or delete them before going live. The section disappears when the list is empty. GD Labs' own testimonials are from their franchise owners, not patients, so they aren't on the site.
+- **Google reviews:** paste a Google Maps API key (see [SETUP.md](SETUP.md#google-reviews-on-the-home-page-free)) and the home page shows the Falakata lab's Google rating and up to 5 recent reviews, live from Google, credited to Google Maps. They update by themselves when new reviews come in. Leave the key empty to turn them off.
+- **Testimonials:** your own patient quotes, with their permission. They show when Google reviews aren't set up or can't load. The section disappears when there are none.
+- **Google review link:** only the Falakata lab needs one. Leave Jateswar's empty.
 
 ---
 
 ## Good to know
 
+- **Lists update by themselves.** The dashboard, Bookings, Reports, Invoices and Routes pages, and an open booking, redraw when a booking or invoice changes, for example when a customer books online or another staff member records a payment. A new online booking pops up as **New booking: name**. If you're typing or have a dialog open, a **New changes · Refresh** button appears at the top instead, so nothing moves under your fingers.
 - Customers never pay online. They pay at the visit or at the lab.
 - Prices are checked by the database when a customer books, so nobody can change a price in their browser.
 - Only admins can see other people's bookings, reports and prescriptions.

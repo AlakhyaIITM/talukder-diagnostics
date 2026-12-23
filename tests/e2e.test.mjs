@@ -57,7 +57,7 @@ await test('home renders hero, offers, packages, tests, categories, contact', as
   assert.equal((await desktop.$$('#partner .partner-accr li')).length, 5);
   assert.match(await desktop.textContent('#partner .partner-note'), /as published by General Diagnostics International/);
   assert.equal(await desktop.getAttribute('.hero-trust', 'href'), '#partner');
-  assert.ok((await desktop.$$('.testimonial')).length >= 1);
+  assert.equal(await desktop.$('#reviews'), null, 'no made-up testimonials: the section waits for Google reviews or real quotes');
   assert.match(await desktop.title(), /Talukder/);
   await shot(desktop, 'home-desktop');
 });

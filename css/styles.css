@@ -441,6 +441,15 @@ small, .small { font-size: .86rem; }
 .cat-tile span span { font-size: .8rem; color: var(--muted); }
 .testimonial { padding: 22px; }
 .testimonial p { color: var(--ink-2); font-size: .98rem; }
+.g-review { display: flex; flex-direction: column; gap: 10px; }
+.g-review p { margin: 0; }
+.g-author { display: flex; gap: 10px; align-items: center; }
+.g-author img, .g-initial { width: 36px; height: 36px; border-radius: 50%; flex: none; outline: 1px solid rgba(0, 0, 0, .08); outline-offset: -1px; }
+.g-initial { display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-ink); font-weight: var(--w-semibold); }
+.g-author .sub { display: block; font-size: .8rem; color: var(--muted); }
+.g-author a { color: var(--ink); }
+.g-text { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+.g-attr { margin: 14px 0 0; }
 /* Home sections below the first screen: the browser lays them out only when they come near the screen. */
 .defer { content-visibility: auto; contain-intrinsic-size: auto 640px; }
 .stars { display: flex; gap: 2px; color: #ff9f0a; } /* drawn as icons: star characters need a slow font fallback */
@@ -883,6 +892,7 @@ body.has-cart-bar main { padding-bottom: 84px; }
 #toasts { position: fixed; z-index: var(--z-toast); left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: max-content; max-width: 92vw; }
 .toast { background: rgba(29, 29, 31, .94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: #fff; padding: 11px 18px; border-radius: 14px; font-size: .92rem; font-weight: var(--w-medium); box-shadow: 0 8px 24px rgba(0, 0, 0, .2); transition: opacity 300ms var(--ease), transform 300ms var(--ease); animation: toast-in var(--med) var(--ease-out); }
 .toast-err { background: #c5221f; }
+.live-pill { position: fixed; z-index: var(--z-toast); left: 0; right: 0; margin: 0 auto; width: max-content; top: calc(76px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 10px 30px rgba(0, 0, 0, .16); font-weight: var(--w-medium); animation: toast-in var(--med) var(--ease-out); }
 .toast.out { opacity: 0; transform: translateY(6px); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 

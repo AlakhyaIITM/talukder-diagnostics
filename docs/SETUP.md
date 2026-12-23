@@ -20,7 +20,8 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    7. `supabase/migrations/20261228000000_ghosted.sql`: "Customer ghosted" and the blacklist
    8. `supabase/migrations/20261229000000_partner_lab.sql`: the GD Labs section on the home page (only fills in a database seeded before it existed)
    9. `supabase/migrations/20261230000000_phlebotomist_referrers.sql`: phlebotomists as referrers
-   10. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+   10. `supabase/migrations/20261231000000_realtime.sql`: admin lists update by themselves when a booking or invoice changes
+   11. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)
@@ -57,7 +58,7 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
 
 ## 4. Google Business Profile (free)
 
-Do this once **for each lab** (Falakata and Jateswar). A profile puts the lab on Google Maps and Search with its hours, phone, photos and reviews.
+Do this for the **Falakata** lab; Jateswar doesn't need one. A profile puts the lab on Google Maps and Search with its hours, phone, photos and reviews.
 
 ### Create and verify
 1. Go to [business.google.com](https://business.google.com) → **Manage now**, signed in with the lab's Google account.
@@ -74,6 +75,22 @@ Do this once **for each lab** (Falakata and Jateswar). A profile puts the lab on
 3. On the website: **Admin → Settings → Our labs** → paste both links into that lab's **Google review link** and **Google Maps page link** boxes → **Save**.
 
 Once saved, the site shows **Rate us on Google** on the home page, footer, contact page and a customer's completed booking; the WhatsApp **Report ready** message ends with the link, and **Ask for a Google review** appears on completed bookings. A lab without links simply doesn't show the buttons.
+
+### Google reviews on the home page (free)
+The home page can show Falakata's Google rating and its latest reviews (up to 5, chosen by Google), loaded live from Google's official **Places API**. Google's terms don't allow copying reviews onto a website by hand or by scraping, so this is the permitted way.
+
+1. Open [console.cloud.google.com](https://console.cloud.google.com) with the lab's Google account and create a project (e.g. *Talukder Diagnostics website*).
+2. **Billing:** Google asks for a card even for free use. Places gives a free monthly allowance (about 1,000 review lookups a month at the time of writing; check Google's [pricing page](https://developers.google.com/maps/billing-and-pricing/pricing)).
+3. **APIs & Services → Library →** search **Places API (New)** → **Enable**.
+4. **Keep it free:** **APIs & Services → Places API (New) → Quotas** → set the requests-per-day limit to **30**. 30 a day stays under the free allowance, so the bill can't pass ₹0. When the day's limit is used up, the home page shows your own testimonials instead.
+5. **APIs & Services → Credentials → Create credentials → API key**, then **Edit** the key:
+   - **Application restrictions → Websites:** add your site, e.g. `https://talukder-diagnostics.pages.dev/*` (and your own domain, if you have one).
+   - **API restrictions → Restrict key → Places API (New)**.
+6. Paste the key into **Admin → Settings → Google reviews → Google Maps API key → Save**.
+
+The site finds the listing from Falakata's **Map search text**. If the wrong place's reviews appear, paste the right **Place ID** (from Google's [Place ID finder](https://developers.google.com/maps/documentation/javascript/examples/places-placeid-finder)) into **Google Place ID**.
+
+The key is visible to anyone who opens the website's code, as with every Google Maps key on a website. The two restrictions in step 5 stop anyone else from using it.
 
 ### Check the search data
 The site describes each lab to Google (name, address, phone, email, map) as schema.org `MedicalBusiness` data. After go-live, paste the site's address into Google's [Rich Results Test](https://search.google.com/test/rich-results): it should detect the `MedicalBusiness` data for each lab with no errors.
