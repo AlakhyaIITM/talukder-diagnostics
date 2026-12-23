@@ -1,8 +1,10 @@
-// Referrals (doctors, pharmacies, labs) and staff incentives: the "Referred by" picker
-// used at checkout and walk-in, and the report maths.
+// Referrals (doctors, pharmacies, labs, phlebotomists) and staff incentives: the "Referred by"
+// picker used at checkout and walk-in, and the reports. Incentives depend on the lab's profit, so
+// nothing is worked out here: the reports count bookings, samples and money billed, and the admin
+// records whatever amount they decide to pay.
 import { html } from './ui.js';
 
-export const KINDS = { doctor: ['Doctor', 'Doctors'], pharmacy: ['Pharmacy', 'Pharmacies'], lab: ['Lab', 'Labs'] };
+export const KINDS = { doctor: ['Doctor', 'Doctors'], pharmacy: ['Pharmacy', 'Pharmacies'], lab: ['Lab', 'Labs'], phlebotomist: ['Phlebotomist', 'Phlebotomists'] };
 const OTHER = 'other';
 
 /**
@@ -20,7 +22,7 @@ export function referrerField(referrers, { id = 'ref', label = 'Referred by' } =
         ${groups.map(([plural, list]) => html`<optgroup label="${plural}">${list.map((r) => html`<option value="${r.id}">${r.name}${r.place ? ` · ${r.place}` : ''}</option>`)}</optgroup>`)}
         <option value="${OTHER}">Someone else (type the name)</option>
       </select></div>
-    <div class="field" data-referrer-other hidden><label for="${id}-name">Doctor or pharmacy name</label>
+    <div class="field" data-referrer-other hidden><label for="${id}-name">Who referred you?</label>
       <input id="${id}-name" name="referred_by" autocomplete="off" placeholder="Name…"></div>`;
 }
 
@@ -51,7 +53,7 @@ const paidFor = (payouts, key, id, from, to) => round2(payouts.filter((p) => p[k
 /**
  * Referral report for bookings with slot_date in [from, to] (inclusive), optionally one kind only.
  * billed = paid invoices of those bookings, without the home collection charge.
- * due = billed × incentive %; paid = payouts whose period is inside [from, to].
+ * paid = payouts whose period is inside [from, to] (amounts the admin decided).
  * unmatched = typed names (nobody on the list), grouped, for the admin to link.
  */
 export function referralReport({ referrers, bookings, invoices, payouts = [], from, to, kind = '' }) {
@@ -65,11 +67,9 @@ export function referralReport({ referrers, bookings, invoices, payouts = [], fr
     const bs = live.filter((b) => b.referrer_id === ref.id);
     const paidInv = bs.map((b) => invOf.get(b.id)).filter((i) => i && i.payment_status === 'paid');
     const billed = round2(paidInv.reduce((s, i) => s + Math.max(0, Number(i.total || 0) - Number(i.home_charge || 0)), 0));
-    const pct = Number(ref.incentive_pct) || 0;
-    const due = Math.round((billed * pct) / 100);
     const paid = paidFor(payouts, 'referrer_id', ref.id, from, to);
     const patients = new Set(bs.map((b) => `${b.phone}|${String(b.patient_name || '').trim().toLowerCase()}`)).size;
-    return { referrer: ref, bookings: bs.length, patients, billed, unbilled: bs.length - paidInv.length, pct, due, paid, balance: Math.max(0, due - paid) };
+    return { referrer: ref, bookings: bs.length, patients, billed, unbilled: bs.length - paidInv.length, paid };
   }).filter((r) => r.bookings || r.paid || r.referrer.active)
     .sort((a, b) => b.bookings - a.bookings || a.referrer.name.localeCompare(b.referrer.name));
 
@@ -87,25 +87,22 @@ export function referralReport({ referrers, bookings, invoices, payouts = [], fr
   const referred = live.filter((b) => b.referrer_id && (!kind || kindOf.get(b.referrer_id) === kind)).length;
   return {
     rows, unmatched, referred, total: live.length,
-    totals: { bookings: sum('bookings'), patients: sum('patients'), billed: sum('billed'), due: sum('due'), paid: sum('paid'), balance: sum('balance') },
-    usesIncentive: rows.some((r) => r.pct > 0 || r.paid > 0),
+    totals: { bookings: sum('bookings'), patients: sum('patients'), billed: sum('billed'), paid: sum('paid') },
   };
 }
 
 /**
- * Staff incentives: samples each staff member drew (bookings collected or completed,
- * slot_date in [from, to]) × their ₹ per sample, minus payouts inside the period.
+ * Staff incentives: samples each staff member drew (bookings collected, completed or ghosted,
+ * slot_date in [from, to]) and the payouts inside the period.
  * byOwner = samples with nobody recorded (the owner drew them: no incentive).
  */
 export function staffReport({ staff, bookings, payouts = [], from, to }) {
   const drawn = bookings.filter((b) => DRAWN.includes(b.status) && b.slot_date >= from && b.slot_date <= to);
   const rows = staff.map((p) => {
     const samples = drawn.filter((b) => b.drawn_by === p.id).length;
-    const rate = Number(p.incentive_per_sample) || 0;
-    const earned = round2(samples * rate);
     const paid = paidFor(payouts, 'staff_id', p.id, from, to);
-    return { staff: p, samples, rate, earned, paid, balance: Math.max(0, round2(earned - paid)) };
+    return { staff: p, samples, paid };
   }).sort((a, b) => b.samples - a.samples || a.staff.name.localeCompare(b.staff.name));
   const sum = (k) => round2(rows.reduce((s, r) => s + r[k], 0));
-  return { rows, byOwner: drawn.filter((b) => !b.drawn_by).length, totals: { samples: sum('samples'), earned: sum('earned'), paid: sum('paid'), balance: sum('balance') } };
+  return { rows, byOwner: drawn.filter((b) => !b.drawn_by).length, totals: { samples: sum('samples'), paid: sum('paid') } };
 }

@@ -1,6 +1,7 @@
 // Admin: referrals and staff incentives, in three tabs.
-//   #/admin/referrals              referral report (doctors, pharmacies, labs)
-//   #/admin/referrals?tab=staff    staff incentives (samples drawn × ₹ per sample)
+//   #/admin/referrals              referral report (doctors, pharmacies, labs, phlebotomists)
+//   #/admin/referrals?tab=staff    staff incentives (samples each staff member drew)
+// Incentives depend on profit, so nothing is calculated: the admin decides and records each payment.
 //   #/admin/referrals?tab=list     the referrers list
 import { html, render, $, money, fmtDate, toast, busy, formData, modal, confirmBox, todayISO, downloadCsv, validPhone, normalizePhone } from '../../ui.js';
 import { icon } from '../../icons.js';
@@ -11,7 +12,8 @@ import { PERIODS, periodRange, PAYMENT_MODES } from '../../invoice.js';
 import { referralReport, staffReport, KINDS } from '../../referrals.js';
 
 const TABS = [['report', 'Referral report'], ['staff', 'Staff incentives'], ['list', 'Referrers']];
-const NMC_NOTE = 'India’s NMC rules don’t allow doctors to take a fee for referring patients. Keep a doctor’s % at 0 unless you have checked otherwise; at 0 the report simply counts who sends you patients.';
+const NMC_NOTE = 'India’s NMC rules don’t allow doctors to take a fee for referring patients, so for doctors the report just counts who sends you patients.';
+const PROFIT_NOTE = 'Incentives depend on your profit, so the site doesn’t work them out. Decide the amount, then press “Record payment” to keep a record.';
 const kindName = (k) => (KINDS[k] || KINDS.doctor)[0];
 
 // ---------------------------------------------------------------------
@@ -26,12 +28,9 @@ export function referrerForm(ref = {}) {
         <div class="form-error" role="alert" hidden></div>
         <fieldset class="field"><legend class="label">Type</legend>
           <div class="chips" role="radiogroup" aria-label="Type">${Object.entries(KINDS).map(([k, [one]]) => html`<label class="chip pay-chip ${k === kind ? 'active' : ''}"><input type="radio" class="sr-only" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${one}</label>`)}</div></fieldset>
-        <div class="field"><label for="rr-name">Name</label><input id="rr-name" name="name" required autocomplete="off" value="${ref.name || ''}" placeholder="e.g. Dr. S. Mukherjee or Maa Tara Medical Hall…"></div>
+        <div class="field"><label for="rr-name">Name</label><input id="rr-name" name="name" required autocomplete="off" value="${ref.name || ''}" placeholder="e.g. Dr. S. Mukherjee, Radha Rani Medical or Sourav Shil…"></div>
         <div class="field"><label for="rr-place">Clinic, shop or area <span class="muted small">(optional)</span></label><input id="rr-place" name="place" autocomplete="off" value="${ref.place || ''}" placeholder="Shown to customers next to the name…"></div>
-        <div class="field-row">
-          <div class="field"><label for="rr-phone">Phone <span class="muted small">(optional)</span></label><input id="rr-phone" name="phone" type="tel" inputmode="numeric" autocomplete="off" value="${ref.phone || ''}"></div>
-          <div class="field"><label for="rr-pct">Incentive % of the bill</label><input id="rr-pct" name="incentive_pct" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${Number(ref.incentive_pct || 0)}"></div>
-        </div>
+        <div class="field"><label for="rr-phone">Phone <span class="muted small">(optional)</span></label><input id="rr-phone" name="phone" type="tel" inputmode="numeric" autocomplete="off" value="${ref.phone || ''}"></div>
         <p class="hint" id="rr-nmc" style="margin-top:-6px" ${kind === 'doctor' ? '' : 'hidden'}>${NMC_NOTE}</p>
         <label class="check"><input type="checkbox" name="active" ${ref.active === false ? '' : 'checked'}> Customers can pick them in “Referred by” when booking</label>
         <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
@@ -49,12 +48,9 @@ export function referrerForm(ref = {}) {
       const bad = (msg, n) => { err.textContent = msg; err.hidden = false; const el = n && form.elements[n]; if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } };
       if ((d.name || '').length < 2) return bad('Please enter the name.', 'name');
       if (d.phone && !validPhone(d.phone)) return bad('Please enter a valid 10-digit number, or leave it empty.', 'phone');
-      if (!(d.incentive_pct >= 0 && d.incentive_pct <= 100)) return bad('Incentive % must be between 0 and 100.', 'incentive_pct');
-      if (d.kind === 'doctor' && d.incentive_pct > 0 && !(Number(ref.incentive_pct || 0) > 0 && ref.kind === 'doctor')
-        && !(await confirmBox(`Give ${d.name} ${d.incentive_pct}%? ${NMC_NOTE}`, { okText: 'Yes, I have checked' }))) return;
       const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
       try {
-        saved = await api.saveReferrer({ ...(ref.id ? { id: ref.id } : {}), kind: d.kind, name: d.name, place: d.place, phone: d.phone ? normalizePhone(d.phone) : '', incentive_pct: d.incentive_pct || 0, active: d.active });
+        saved = await api.saveReferrer({ ...(ref.id ? { id: ref.id } : {}), kind: d.kind, name: d.name, place: d.place, phone: d.phone ? normalizePhone(d.phone) : '', active: d.active });
         toast(ref.id ? `${saved.name} updated` : `${saved.name} added`); m.close();
       } catch (ex) { busy(btn, false); bad(ex.message); }
     });
@@ -109,32 +105,28 @@ export default async function referralsPage(root, { query }) {
   const drawReport = () => {
     const [from, to] = range();
     rep = referralReport({ referrers, bookings, invoices, payouts, from, to, kind: f.kind });
-    const inc = rep.usesIncentive;
     const label = f.kind ? KINDS[f.kind][1].toLowerCase() : 'referrers';
     render($('#rf-stats', root), html`
       ${statTile(`Referred · of ${rep.total} bookings`, rep.referred)}
       ${statTile('Patients', rep.totals.patients)}
       ${statTile('Billed (paid invoices)', money(rep.totals.billed))}
-      ${inc ? statTile('Incentive still due', money(rep.totals.balance), '', rep.totals.balance ? 'warn' : 'ok') : ''}`);
+      ${statTile('Incentives paid', money(rep.totals.paid))}`);
     const active = referrers.filter((r) => r.active);
     render($('#rf-body', root), html`
+      <p class="muted small" style="margin:0">${PROFIT_NOTE}</p>
       ${rep.rows.length ? html`<div class="table-wrap"><table class="table admin-table report-table" id="rf-table">
-        <thead><tr><th>Referred by</th><th class="num">Bookings</th><th class="num">Patients</th><th class="num">Billed</th>
-          ${inc ? html`<th class="num">Incentive</th><th class="num">Paid</th><th class="num">Balance</th><th class="no-print"><span class="sr-only">Actions</span></th>` : ''}</tr></thead>
+        <thead><tr><th>Referred by</th><th class="num">Bookings</th><th class="num">Patients</th><th class="num">Billed</th><th class="num">Paid to them</th><th class="no-print"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${rep.rows.map((r) => html`<tr data-row="${r.referrer.id}">
           <td data-label="Referred by"><b>${r.referrer.name}</b> <span class="mini-tag">${kindName(r.referrer.kind)}</span>${!r.referrer.active ? html`<span class="mini-tag">Hidden</span>` : ''}${r.referrer.place ? html`<span class="sub">${r.referrer.place}</span>` : ''}</td>
           <td data-label="Bookings" class="num">${r.bookings}</td>
           <td data-label="Patients" class="num">${r.patients}</td>
           <td data-label="Billed" class="num">${money(r.billed)}${r.unbilled ? html`<span class="sub">${r.unbilled} not paid yet</span>` : ''}</td>
-          ${inc ? html`<td data-label="Incentive" class="num">${r.pct ? html`${money(r.due)}<span class="sub">${r.pct}%</span>` : html`<span class="muted">—</span>`}</td>
-            <td data-label="Paid" class="num">${money(r.paid)}</td>
-            <td data-label="Balance" class="num"><b>${money(r.balance)}</b></td>
-            <td class="row-actions no-print">${r.pct ? html`<button class="btn btn-sm btn-outline" data-pay-ref="${r.referrer.id}">Record payment</button>` : ''}</td>` : ''}
+          <td data-label="Paid to them" class="num">${r.paid ? money(r.paid) : html`<span class="muted">—</span>`}</td>
+          <td class="row-actions no-print">${(r.referrer.kind || 'doctor') !== 'doctor' ? html`<button class="btn btn-sm btn-outline" data-pay-ref="${r.referrer.id}">Record payment</button>` : ''}</td>
         </tr>`)}</tbody>
-        <tfoot><tr><th scope="row">Total</th><td class="num">${rep.totals.bookings}</td><td class="num">${rep.totals.patients}</td><td class="num">${money(rep.totals.billed)}</td>
-          ${inc ? html`<td class="num">${money(rep.totals.due)}</td><td class="num">${money(rep.totals.paid)}</td><td class="num"><b>${money(rep.totals.balance)}</b></td><td class="no-print"></td>` : ''}</tr></tfoot>
+        <tfoot><tr><th scope="row">Total</th><td class="num">${rep.totals.bookings}</td><td class="num">${rep.totals.patients}</td><td class="num">${money(rep.totals.billed)}</td><td class="num">${money(rep.totals.paid)}</td><td class="no-print"></td></tr></tfoot>
       </table></div>`
-      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>No ${label} yet</h2><p>Add the doctors, pharmacies and labs who send you patients, and they will appear here.</p><button class="btn btn-primary" data-add-ref>Add referrer</button></div>`}
+      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>No ${label} yet</h2><p>Add the doctors, pharmacies, labs and phlebotomists who send you patients, and they will appear here.</p><button class="btn btn-primary" data-add-ref>Add referrer</button></div>`}
       ${rep.rows.some((r) => (r.referrer.kind || 'doctor') === 'doctor') ? html`<p class="small muted" style="margin:0">${NMC_NOTE}</p>` : ''}
 
       ${rep.unmatched.length ? html`<section class="card card-pad no-print" id="rf-unmatched">
@@ -157,24 +149,20 @@ export default async function referralsPage(root, { query }) {
     render($('#rf-stats', root), html`
       ${statTile('Samples drawn by staff', srep.totals.samples)}
       ${statTile('Drawn by the owner', srep.byOwner)}
-      ${statTile('Incentive earned', money(srep.totals.earned))}
-      ${statTile('Still to pay', money(srep.totals.balance), '', srep.totals.balance ? 'warn' : 'ok')}`);
+      ${statTile('Incentives paid', money(srep.totals.paid))}`);
     render($('#rf-body', root), html`
-      <p class="muted small" style="margin:0">Staff earn a fixed amount for each sample they draw. Home visits count for the collector who marks them collected. For samples drawn at the lab, choose “Sample drawn by” on the booking (leave it empty when you drew it yourself).</p>
+      <p class="muted small" style="margin:0">How many samples each staff member drew. Home visits count for the collector who marks them collected. For samples drawn at the lab, choose “Sample drawn by” on the booking (leave it empty when you drew it yourself). ${PROFIT_NOTE}</p>
       ${srep.rows.length ? html`<div class="table-wrap"><table class="table admin-table report-table" id="rf-staff">
-        <thead><tr><th>Staff</th><th class="num">Samples</th><th class="num">Per sample</th><th class="num">Earned</th><th class="num">Paid</th><th class="num">Balance</th><th class="no-print"><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Staff</th><th class="num">Samples</th><th class="num">Paid to them</th><th class="no-print"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${srep.rows.map((r) => html`<tr data-staff="${r.staff.id}">
           <td data-label="Staff"><b>${r.staff.name}</b>${r.staff.role !== 'collector' ? html`<span class="mini-tag">No longer staff</span>` : ''}${r.staff.phone ? html`<span class="sub">+91 ${r.staff.phone}</span>` : ''}</td>
           <td data-label="Samples" class="num">${r.samples}</td>
-          <td data-label="Per sample" class="num"><button class="link-btn" data-rate="${r.staff.id}" aria-label="${money(r.rate)} – change ${r.staff.name}’s amount per sample">${money(r.rate)}</button></td>
-          <td data-label="Earned" class="num">${money(r.earned)}</td>
-          <td data-label="Paid" class="num">${money(r.paid)}</td>
-          <td data-label="Balance" class="num"><b>${money(r.balance)}</b></td>
-          <td class="row-actions no-print">${r.balance > 0 ? html`<button class="btn btn-sm btn-outline" data-pay-staff="${r.staff.id}">Record payment</button>` : ''}</td>
+          <td data-label="Paid to them" class="num">${r.paid ? money(r.paid) : html`<span class="muted">—</span>`}</td>
+          <td class="row-actions no-print"><button class="btn btn-sm btn-outline" data-pay-staff="${r.staff.id}">Record payment</button></td>
         </tr>`)}</tbody>
-        <tfoot><tr><th scope="row">Total</th><td class="num">${srep.totals.samples}</td><td></td><td class="num">${money(srep.totals.earned)}</td><td class="num">${money(srep.totals.paid)}</td><td class="num"><b>${money(srep.totals.balance)}</b></td><td class="no-print"></td></tr></tfoot>
+        <tfoot><tr><th scope="row">Total</th><td class="num">${srep.totals.samples}</td><td class="num">${money(srep.totals.paid)}</td><td class="no-print"></td></tr></tfoot>
       </table></div>`
-      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>No staff yet</h2><p>Staff are collector accounts: open <a href="#/admin/customers">Customers</a> and choose “Make collector” for a technician’s account.</p></div>`}
+      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>No staff yet</h2><p>Staff are collector accounts: open <a href="#/admin/customers">Customers</a> and choose “Make collector” for a technician’s account. A freelance phlebotomist without a login can go on the <b>Referrers</b> list instead.</p></div>`}
       ${payList('staff_id')}`);
   };
 
@@ -184,16 +172,15 @@ export default async function referralsPage(root, { query }) {
     render($('#rf-body', root), html`
       <p class="muted small" style="margin:0">Everyone on this list appears in the “Referred by” box at checkout and on walk-in bookings. Customers see only the name and place.</p>
       ${list.length ? html`<div class="table-wrap"><table class="table admin-table report-table" id="rf-list">
-        <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th class="num">Incentive</th><th>On booking form</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>On booking form</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${list.map((r) => html`<tr data-referrer="${r.id}">
           <td data-label="Name"><b>${r.name}</b>${r.place ? html`<span class="sub">${r.place}</span>` : ''}</td>
           <td data-label="Type">${kindName(r.kind)}</td>
           <td data-label="Phone">${r.phone ? html`<a href="tel:+91${r.phone}">+91 ${r.phone}</a>` : html`<span class="muted">—</span>`}</td>
-          <td data-label="Incentive" class="num">${Number(r.incentive_pct) ? `${Number(r.incentive_pct)}%` : html`<span class="muted">0</span>`}</td>
           <td data-label="On booking form"><label class="switch"><input type="checkbox" data-active="${r.id}" ${r.active ? 'checked' : ''} aria-label="${r.name} on the booking form"><span></span></label></td>
           <td class="row-actions"><button class="icon-btn" data-edit="${r.id}" aria-label="Edit ${r.name}">${icon('edit')}</button></td>
         </tr>`)}</tbody></table></div>`
-      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>Nobody here yet</h2><p>Add the doctors, pharmacies and labs who send you patients.</p></div>`}`);
+      : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>Nobody here yet</h2><p>Add the doctors, pharmacies, labs and phlebotomists who send you patients.</p></div>`}`);
   };
 
   const draw = () => {
@@ -219,14 +206,14 @@ export default async function referralsPage(root, { query }) {
     for (const id of ids) { const b = await api.updateBooking(id, { referrer_id: referrerId }); bookings = bookings.map((x) => (x.id === id ? b : x)); }
   };
 
-  const payDialog = ({ key, id, name, earned, paid, balance }) => {
+  const payDialog = ({ key, id, name, summary }) => {
     if (f.period === 'all') { toast('Choose a month or dates first, so the payment covers a period', 'error'); return; }
     const [from, to] = range();
     const m = modal(html`<h2>Payment to ${name}</h2>
-      <p class="muted small">For ${fmtDate(from)} to ${fmtDate(to)} · earned ${money(earned)}, already paid ${money(paid)}.</p>
+      <p class="muted small">For ${fmtDate(from)} to ${fmtDate(to)} · ${summary}. Enter the amount you decided on.</p>
       <form id="payout-form" novalidate>
         <div class="field-row">
-          <div class="field"><label for="po-amount">Amount (₹)</label><input id="po-amount" name="amount" type="number" inputmode="numeric" min="0" step="1" value="${Math.round(balance)}" required></div>
+          <div class="field"><label for="po-amount">Amount (₹)</label><input id="po-amount" name="amount" type="number" inputmode="numeric" min="1" step="1" required></div>
           <div class="field"><label for="po-date">Paid on</label><input id="po-date" name="paid_on" type="date" value="${todayISO()}" required></div>
         </div>
         <div class="field"><label for="po-mode">Paid by</label><select id="po-mode" name="mode">${PAYMENT_MODES.map((x) => html`<option>${x}</option>`)}<option>Cheque</option></select></div>
@@ -243,25 +230,6 @@ export default async function referralsPage(root, { query }) {
       try {
         await api.savePayout({ [key]: id, period_from: from, period_to: to, amount: Math.round(d.amount), paid_on: d.paid_on, mode: d.mode, note: d.note });
         payouts = await api.listPayouts(); m.close(); toast('Payment saved'); draw();
-      } catch (ex) { busy(btn, false); toast(ex.message, 'error'); }
-    });
-  };
-
-  const rateDialog = (person) => {
-    const m = modal(html`<h2>${person.name}: amount per sample</h2>
-      <form id="rate-form" novalidate>
-        <div class="field"><label for="rt-rate">₹ for each sample they draw</label><input id="rt-rate" name="rate" type="number" inputmode="numeric" min="0" step="1" value="${Number(person.incentive_per_sample || 0)}"></div>
-        <p class="hint">Applies to every sample in the report, past and future. Use 0 for staff on a fixed salary.</p>
-        <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
-      </form>`);
-    m.el.querySelector('#rate-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const rate = formData(e.target).rate;
-      if (!(rate >= 0)) { toast('Enter ₹0 or more', 'error'); return; }
-      const btn = e.target.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
-      try {
-        const saved = await api.setStaffRate(person.id, Math.round(rate));
-        people = people.map((x) => (x.id === person.id ? { ...x, ...saved } : x)); m.close(); toast('Amount saved'); draw();
       } catch (ex) { busy(btn, false); toast(ex.message, 'error'); }
     });
   };
@@ -293,14 +261,13 @@ export default async function referralsPage(root, { query }) {
     if (e.target.closest('[data-add-ref]')) { if (await referrerForm()) { referrers = await api.listReferrers(); draw(); } return; }
     const ed = e.target.closest('[data-edit]'); if (ed) { if (await referrerForm(referrers.find((r) => r.id === ed.dataset.edit))) { referrers = await api.listReferrers(); draw(); } return; }
     const pr = e.target.closest('[data-pay-ref]');
-    if (pr) { const r = rep.rows.find((x) => x.referrer.id === pr.dataset.payRef); payDialog({ key: 'referrer_id', id: r.referrer.id, name: r.referrer.name, earned: r.due, paid: r.paid, balance: r.balance }); return; }
+    if (pr) { const r = rep.rows.find((x) => x.referrer.id === pr.dataset.payRef); payDialog({ key: 'referrer_id', id: r.referrer.id, name: r.referrer.name, summary: `${r.bookings} booking${r.bookings === 1 ? '' : 's'}, ${money(r.billed)} billed, ${money(r.paid)} already paid` }); return; }
     const ps = e.target.closest('[data-pay-staff]');
-    if (ps) { const r = srep.rows.find((x) => x.staff.id === ps.dataset.payStaff); payDialog({ key: 'staff_id', id: r.staff.id, name: r.staff.name, earned: r.earned, paid: r.paid, balance: r.balance }); return; }
-    const rt = e.target.closest('[data-rate]'); if (rt) { rateDialog(people.find((x) => x.id === rt.dataset.rate)); return; }
+    if (ps) { const r = srep.rows.find((x) => x.staff.id === ps.dataset.payStaff); payDialog({ key: 'staff_id', id: r.staff.id, name: r.staff.name, summary: `${r.samples} sample${r.samples === 1 ? '' : 's'} drawn, ${money(r.paid)} already paid` }); return; }
     const add = e.target.closest('[data-add-unmatched]');
     if (add) {
       const u = rep.unmatched[add.dataset.addUnmatched];
-      const saved = await referrerForm({ name: u.name, kind: /^dr\b/i.test(u.name) ? 'doctor' : 'pharmacy' });
+      const saved = await referrerForm({ name: u.name, kind: /^dr\b/i.test(u.name) ? 'doctor' : /medic|pharma/i.test(u.name) ? 'pharmacy' : 'doctor' });
       if (!saved) return;
       referrers = await api.listReferrers();
       try { await linkBookings(u.ids, saved.id); } catch (ex) { toast(ex.message, 'error'); }
@@ -317,12 +284,11 @@ export default async function referralsPage(root, { query }) {
       const [from, to] = range();
       const span = f.period === 'all' ? 'all-time' : `${from}-to-${to}`;
       if (f.tab === 'staff') {
-        downloadCsv(`staff-incentives-${span}.csv`, [['Staff', 'Phone', 'Samples', 'Per sample', 'Earned', 'Paid', 'Balance'],
-          ...srep.rows.map((r) => [r.staff.name, r.staff.phone, r.samples, r.rate, r.earned, r.paid, r.balance])]);
+        downloadCsv(`staff-incentives-${span}.csv`, [['Staff', 'Phone', 'Samples', 'Paid'],
+          ...srep.rows.map((r) => [r.staff.name, r.staff.phone, r.samples, r.paid])]);
       } else {
-        const inc = rep.usesIncentive;
-        downloadCsv(`referrals-${span}.csv`, [['Referred by', 'Type', 'Place', 'Bookings', 'Patients', 'Billed (paid invoices)', 'Not paid yet', ...(inc ? ['Incentive %', 'Incentive', 'Paid', 'Balance'] : [])],
-          ...rep.rows.map((r) => [r.referrer.name, kindName(r.referrer.kind), r.referrer.place, r.bookings, r.patients, r.billed, r.unbilled, ...(inc ? [r.pct, r.due, r.paid, r.balance] : [])])]);
+        downloadCsv(`referrals-${span}.csv`, [['Referred by', 'Type', 'Place', 'Bookings', 'Patients', 'Billed (paid invoices)', 'Not paid yet', 'Paid to them'],
+          ...rep.rows.map((r) => [r.referrer.name, kindName(r.referrer.kind), r.referrer.place, r.bookings, r.patients, r.billed, r.unbilled, r.paid])]);
       }
     }
   });

@@ -486,7 +486,11 @@ await test('only admins manage referrers; guests and customers get names only th
   await rejects(A.saveReferrer({ name: `Sneaky ${tag}`, kind: 'pharmacy', incentive_pct: 50 }));
   ctx.ph = await admin.saveReferrer({ kind: 'pharmacy', name: `Live Pharmacy ${tag}`, place: 'Station Road, Falakata', phone: '9800044444', incentive_pct: 10 });
   ctx.docOff = await admin.saveReferrer({ kind: 'doctor', name: `Dr. Hidden ${tag}`, active: false });
-  assert.equal(Number(ctx.ph.incentive_pct), 10); assert.equal(ctx.ph.kind, 'pharmacy');
+  assert.equal(ctx.ph.kind, 'pharmacy');
+  const refs = await admin.listReferrers();
+  assert.ok(refs.some((r) => r.name === 'Sourav Shil' && r.kind === 'phlebotomist'), 'seed: Sourav Shil');
+  assert.ok(refs.some((r) => r.name === 'Radha Rani Medical' && r.kind === 'pharmacy'), 'seed: Radha Rani Medical');
+  assert.equal((await admin.saveReferrer({ kind: 'phlebotomist', name: `Live Phlebo ${tag}` })).kind, 'phlebotomist');
   await rejects(admin.saveReferrer({ name: 'Pct', incentive_pct: 150 }), /check/i);
   await rejects(admin.saveReferrer({ name: 'Phone', phone: '123' }), /check/i);
   await rejects(admin.saveReferrer({ name: 'Kind', kind: 'shop' }), /check/i);
@@ -564,17 +568,17 @@ await test('referral report from live data: paid invoices without home charge, 1
   const run = async () => referralReport({ referrers: await admin.listReferrers(), bookings: await admin.listBookings(), invoices: await admin.listInvoices(), payouts: await admin.listPayouts(), from: month[0], to: month[1] });
   let r = (await run()).rows.find((x) => x.referrer.id === ctx.ph.id);
   const billed = Number(inv.total) - Number(inv.home_charge);
-  assert.equal(r.bookings, 1); assert.equal(r.billed, billed); assert.equal(r.due, Math.round(billed / 10));
+  assert.equal(r.bookings, 1); assert.equal(r.billed, billed); assert.ok(!('due' in r), 'no incentive maths: the admin decides');
   await rejects(A.savePayout({ referrer_id: ctx.ph.id, period_from: month[0], period_to: month[1], amount: 1 }));
   await rejects(admin.savePayout({ referrer_id: ctx.ph.id, period_from: month[1], period_to: month[0], amount: 1 }), /check/i);
   await rejects(admin.savePayout({ referrer_id: ctx.ph.id, staff_id: ctx.admin.id, period_from: month[0], period_to: month[1], amount: 1 }), /check/i);
-  const p = await admin.savePayout({ referrer_id: ctx.ph.id, period_from: month[0], period_to: month[1], amount: r.due, mode: 'UPI' });
+  const p = await admin.savePayout({ referrer_id: ctx.ph.id, period_from: month[0], period_to: month[1], amount: 250, mode: 'UPI' });
   r = (await run()).rows.find((x) => x.referrer.id === ctx.ph.id);
-  assert.equal(r.paid, Number(p.amount)); assert.equal(r.balance, 0);
+  assert.equal(r.paid, 250);
   await admin.deletePayout(p.id);
   assert.ok(!(await admin.listPayouts()).some((x) => x.id === p.id));
 });
-await test('staff incentive: collector draws are recorded, only admins set the rate, report counts samples × rate', async () => {
+await test('staff incentive: collector draws are recorded, staff can’t change their own profile fields, report counts samples', async () => {
   const S = newApi(); const sp = rnd();
   const st = await S.signUp({ name: 'Tech S', phone: sp, password: 'techS1' });
   await admin.setRole(st.id, 'collector', 'falakata');
@@ -594,7 +598,7 @@ await test('staff incentive: collector draws are recorded, only admins set the r
   assert.equal(walk.drawn_by, st.id, 'admins record who drew a lab sample');
   const people = await admin.listCustomers();
   const rep = staffReport({ staff: people.filter((p) => p.id === st.id), bookings: await admin.listBookings(), payouts: await admin.listPayouts(), from: T, to: T });
-  assert.equal(rep.rows[0].samples, 2); assert.equal(rep.rows[0].earned, 80);
+  assert.equal(rep.rows[0].samples, 2);
   const pay = await admin.savePayout({ staff_id: st.id, period_from: T, period_to: T, amount: 80, mode: 'Cash' });
   assert.equal(pay.referrer_id, null);
   await admin.deletePayout(pay.id);

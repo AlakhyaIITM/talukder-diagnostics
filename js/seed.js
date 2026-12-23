@@ -102,14 +102,19 @@ export const DEMO_PEOPLE = [
   ['Kunal Sen', '9839000011', 'M', 45, 'Netaji Para, Falakata'],
 ];
 
-/** Demo referrers (the live site starts with none: the lab adds its own). Doctors' incentive stays 0 (NMC rules). */
+/** The lab's real referrers: in the demo and in supabase/seed.sql. Add more from Admin → Referrals → Referrers. */
+export const REFERRERS = [
+  { kind: 'pharmacy', name: 'Radha Rani Medical', place: 'Jateswar', phone: '' },
+  { kind: 'phlebotomist', name: 'Sourav Shil', place: '', phone: '' },
+];
+/** Made-up referrers for the demo only. */
 export const DEMO_REFERRERS = [
-  { kind: 'doctor', name: 'Dr. S. Mukherjee', place: 'Mukherjee Clinic, Falakata', phone: '9800011111', incentive_pct: 0 },
-  { kind: 'doctor', name: 'Dr. R. Basu', place: 'Basu Nursing Home, Jateswar', phone: '9800022222', incentive_pct: 0 },
-  { kind: 'doctor', name: 'Dr. P. Sarkar', place: 'Sarkar Polyclinic, Falakata', phone: '', incentive_pct: 0 },
-  { kind: 'pharmacy', name: 'Maa Tara Medical Hall', place: 'Station Road, Falakata', phone: '9800055555', incentive_pct: 10 },
-  { kind: 'pharmacy', name: 'Sen Pharmacy', place: 'Jateswar Bazar', phone: '', incentive_pct: 10 },
-  { kind: 'lab', name: 'Dooars Path Lab', place: 'Birpara', phone: '9800066666', incentive_pct: 15 },
+  { kind: 'doctor', name: 'Dr. S. Mukherjee', place: 'Mukherjee Clinic, Falakata', phone: '9800011111' },
+  { kind: 'doctor', name: 'Dr. R. Basu', place: 'Basu Nursing Home, Jateswar', phone: '9800022222' },
+  { kind: 'doctor', name: 'Dr. P. Sarkar', place: 'Sarkar Polyclinic, Falakata', phone: '' },
+  { kind: 'pharmacy', name: 'Maa Tara Medical Hall', place: 'Station Road, Falakata', phone: '9800055555' },
+  { kind: 'pharmacy', name: 'Sen Pharmacy', place: 'Jateswar Bazar', phone: '' },
+  { kind: 'lab', name: 'Dooars Path Lab', place: 'Birpara', phone: '9800066666' },
 ];
 /** Names typed at checkout that aren't on the list yet (the admin links them in the report). */
 export const DEMO_TYPED_REFERRERS = ['Dr. K. Ghosh', 'Dr K Ghosh'];

@@ -1,7 +1,7 @@
 // Generates supabase/seed.sql from js/seed.js (catalogue, offers, settings).
 // Run: node tools/gen-seed-sql.mjs
 import { writeFileSync } from 'node:fs';
-import { CATALOG, OFFERS_REL, SETTINGS } from '../js/seed.js';
+import { CATALOG, OFFERS_REL, SETTINGS, REFERRERS } from '../js/seed.js';
 
 const q = (v) => {
   if (v === null || v === undefined) return 'null';
@@ -41,7 +41,14 @@ on conflict (id) do nothing;
 insert into public.settings (id, data) values
   (1, ${q(JSON.stringify(SETTINGS, null, 2))}::jsonb)
 on conflict (id) do nothing;
+
+-- The lab's own referrers (added once, by name)
+insert into public.referrers (kind, name, place, phone)
+select v.kind, v.name, v.place, v.phone from (values
+${REFERRERS.map((r) => `  (${q(r.kind)}, ${q(r.name)}, ${q(r.place)}, ${q(r.phone)})`).join(',\n')}
+) as v (kind, name, place, phone)
+where not exists (select 1 from public.referrers r where lower(r.name) = lower(v.name));
 `;
 
 writeFileSync(new URL('../supabase/seed.sql', import.meta.url), sql);
-console.log(`supabase/seed.sql written: ${CATALOG.length} items, ${OFFERS_REL.length} offers, settings.`);
+console.log(`supabase/seed.sql written: ${CATALOG.length} items, ${OFFERS_REL.length} offers, settings, ${REFERRERS.length} referrers.`);

@@ -20,7 +20,7 @@ Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: custom
 | Prescription upload, at checkout or later | Invoices with extra discount; **advance + balance payments**; print/PDF; WhatsApp share |
 | **My tests**: every past test with its report, invoice and prescription; book again | Customers list, password reset, lab settings |
 | Free home collection (~~₹100~~ FREE), "Use my location" | **Collector app**: assigned home visits in route order, one-tap Google Maps route |
-| Pick who referred you (doctor, pharmacy or lab) | **Referrals**: report by doctor, pharmacy or lab, optional incentive %, payments; **staff incentive** per sample drawn |
+| Pick who referred you (doctor, pharmacy, lab or phlebotomist) | **Referrals**: report by doctor, pharmacy, lab or phlebotomist; samples drawn per staff member; incentive payments the admin decides (from profit) |
 | "Rate us on Google" for each lab, after a completed visit | Google review links per lab, "Ask for a review" on WhatsApp, schema.org data for Google |
 | Home page: reference-lab partner (**GD Labs**) with their published figures and accreditations, patient testimonials | Show or hide the partner section; edit testimonials |
 

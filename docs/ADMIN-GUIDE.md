@@ -151,23 +151,26 @@ Collectors only see visits assigned to them, and the only thing they can change 
 
 **Admin → Referrals** has three tabs.
 
-**Referrers:** the doctors, pharmacies and other labs that send you patients.
-- **Add referrer:** type (doctor, pharmacy or lab), name, place, phone and **incentive %** of the paid bill. Leave it at 0 if you don't pay them.
-- ⚠️ **Doctors:** India's NMC rules don't allow doctors to take a fee for referring patients. Keep a doctor's % at 0 unless you have checked otherwise; the site asks you to confirm before setting one.
+**Incentives are your decision.** They depend on your profit, so the site doesn't work out any amount. It shows who sent how many patients, how much was billed and how many samples each person drew. You decide what to pay and press **Record payment** to keep a record.
+
+**Referrers:** the doctors, pharmacies, other labs and phlebotomists who send you patients. The list starts with **Radha Rani Medical** (pharmacy, Jateswar) and **Sourav Shil** (phlebotomist).
+- **Add referrer:** type (doctor, pharmacy, lab or phlebotomist), name, place and phone.
+- A **phlebotomist** who brings you patients or samples but has no login goes here. A technician who logs in to the collector app is under **Staff incentives** instead.
+- ⚠️ **Doctors:** India's NMC rules don't allow doctors to take a fee for referring patients, so doctors have no **Record payment** button. For them, the report just counts referrals.
 - The switch hides a referrer from the checkout list without losing their history.
 
-Customers choose a referrer at checkout from a list grouped into Doctors, Pharmacies and Labs, or type a name. They never see the % or phone numbers.
+Customers choose a referrer at checkout from a list grouped into Doctors, Pharmacies, Labs and Phlebotomists, or they type a name. They never see phone numbers or payments.
 
 **Referral report:** pick a period (this month, last month, last 30 days or your own dates) and a type.
-- Each referrer's bookings, patients, **billed** (paid invoices, without the home charge), what's **not paid yet**, the **incentive** due, what you've **paid** and the **balance**.
-- **Record payment** saves what you paid them for this period (amount, date, cash/UPI/cheque, a note). Payments are listed under the table; the bin icon removes a mistake.
+- Each referrer's bookings, patients, **billed** (paid invoices, without the home charge), what's **not paid yet**, and what you've **paid to them**.
+- **Record payment** saves the amount you decided for this period (amount, date, cash/UPI/cheque, a note). Payments are listed under the table; the bin icon removes a mistake.
 - **Names typed by customers:** bookings that name someone who isn't on your list. **Link to…** an existing referrer, or **Add to list**. Until then they aren't counted in the table.
 - **Print** or **CSV** for your records.
 
-**Staff incentives:** a fixed amount for every sample a technician or collector draws, when you didn't draw it yourself.
-- **Set rate** (e.g. ₹30 per sample) for each staff member. Staff accounts are made the same way as collectors (**Customers → Make collector**).
+**Staff incentives:** how many samples each technician or collector drew when you didn't draw them yourself, and what you've paid them.
+- Staff accounts are made the same way as collectors (**Customers → Make collector**).
 - A sample counts when the booking has **Sample drawn by** set to them and is collected or completed. Home visits fill this in by themselves when the collector marks them collected; for lab visits, choose it on the walk-in form or inside the booking.
-- The tab shows samples × rate, paid and balance for the period; **Record payment** works as for referrers.
+- The tab shows samples and paid for the period; **Record payment** works as for referrers.
 
 ## Settings
 

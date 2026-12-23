@@ -194,10 +194,10 @@ try {
   await p.goto(B + '#/admin/referrals?tab=list'); await p.waitForSelector('.admin-actions [data-add-ref]');
   const refName = `Smoke Pharmacy ${colPhone.slice(-4)}`;
   await p.click('.admin-actions [data-add-ref]'); await p.click('#referrer-form label.pay-chip:has(input[value="pharmacy"])');
-  await p.fill('#rr-name', refName); await p.fill('#rr-pct', '10'); await p.click('#referrer-form [type=submit]');
+  await p.fill('#rr-name', refName); await p.click('#referrer-form [type=submit]');
   await text(refName);
   const rr = await service.from('referrers').select('id, kind, incentive_pct, active').eq('name', refName).single();
-  if (rr.error || rr.data.kind !== 'pharmacy' || Number(rr.data.incentive_pct) !== 10) throw new Error('referrer not saved: ' + JSON.stringify(rr.data || rr.error));
+  if (rr.error || rr.data.kind !== 'pharmacy') throw new Error('referrer not saved: ' + JSON.stringify(rr.data || rr.error));
   await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
   await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
   await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');

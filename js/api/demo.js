@@ -1,6 +1,6 @@
 // DEMO backend — everything stored in this browser's localStorage.
 // Same interface as supabase.js so pages don't care which one runs.
-import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS } from '../seed.js';
+import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS, REFERRERS } from '../seed.js';
 import { labsOf } from '../labs.js';
 import { reportBlock, completeBlock } from '../invoice.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive, syncPayments } from '../pricing.js';
@@ -23,6 +23,8 @@ function load() {
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
   if (!db || !db.items) { db = buildSeed(); save(); }
   if (db.settings && !db.settings.partner) { db.settings.partner = clone(SETTINGS.partner); save(); } // added after v5
+  const missing = REFERRERS.filter((x) => db.referrers && !db.referrers.some((r) => r.name === x.name)); // added after v5
+  if (missing.length) { db.referrers.push(...missing.map((x) => ({ incentive_pct: 0, ...x, id: uid(), active: true, created_at: nowISO() }))); save(); }
   return db;
 }
 
@@ -51,7 +53,7 @@ function buildSeed() {
   d.family.push({ id: uid(), user_id: amit.id, name: 'Rakesh Kumar', relation: 'Father', gender: 'M', age: 66, created_at: nowISO() });
   const customers = [amit, ...DEMO_PEOPLE.map(([n, p, g, a, addr]) => mkUser(n, p, 'demo123', 'customer', g, a, addr))];
 
-  d.referrers = DEMO_REFERRERS.map((x) => ({ ...x, id: uid(), active: true, created_at: nowISO() }));
+  d.referrers = [...DEMO_REFERRERS, ...REFERRERS].map((x) => ({ incentive_pct: 0, ...x, id: uid(), active: true, created_at: nowISO() }));
   // about half the bookings name a referrer; a few typed names aren't on the list yet
   const rd = rng(7); // own sequence, so the rest of the demo data stays the same
   const rp = rng(11); // payments: own sequence too
@@ -218,7 +220,7 @@ function linkReferrer(d, b, isAdmin) {
 function checkReferrer(x) {
   const name = String(x.name || '').trim();
   if (name.length < 2 || name.length > 80) throw new Error('Please enter the name');
-  if (!['doctor', 'pharmacy', 'lab'].includes(x.kind || 'doctor')) throw new Error('Choose doctor, pharmacy or lab');
+  if (!['doctor', 'pharmacy', 'lab', 'phlebotomist'].includes(x.kind || 'doctor')) throw new Error('Choose doctor, pharmacy, lab or phlebotomist');
   if (x.phone && !/^\d{10}$/.test(x.phone)) throw new Error('Phone must be 10 digits, or leave it empty');
   const pct = Number(x.incentive_pct || 0);
   if (!(pct >= 0 && pct <= 100)) throw new Error('Incentive % must be between 0 and 100');

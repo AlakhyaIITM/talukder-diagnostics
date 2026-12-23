@@ -656,21 +656,22 @@ await test('referrers: add a pharmacy, pick it on a walk-in, type another name, 
   assert.ok(await A.isVisible('#rr-nmc'), 'NMC note for doctors');
   await A.click('#referrer-form label.pay-chip:has(input[value="pharmacy"])');
   assert.ok(await A.isHidden('#rr-nmc'), 'no NMC note for pharmacies');
-  await A.fill('#rr-name', 'Roy Medicos'); await A.fill('#rr-place', 'College Para, Falakata'); await A.fill('#rr-phone', '12345'); await A.fill('#rr-pct', '8');
+  await A.fill('#rr-name', 'Roy Medicos'); await A.fill('#rr-place', 'College Para, Falakata'); await A.fill('#rr-phone', '12345');
+  assert.equal(await A.$('#rr-pct'), null, 'no incentive % (incentives are decided from profit)');
   await A.click('#referrer-form [type=submit]');
   assert.match(await A.textContent('#referrer-form .form-error'), /10-digit/);
   await A.fill('#rr-phone', '9800033333');
   await A.click('#referrer-form [type=submit]'); await toastHas(A, /Roy Medicos added/);
   await A.waitForFunction(() => [...document.querySelectorAll('[data-referrer]')].some((r) => r.textContent.includes('Roy Medicos')));
   const roy = (await db(A)).referrers.find((d) => d.name === 'Roy Medicos');
-  assert.deepEqual([roy.kind, roy.incentive_pct, roy.phone], ['pharmacy', 8, '9800033333']);
-  // a doctor with a % asks first (NMC)
-  await A.click('.admin-actions [data-add-ref]'); await A.fill('#rr-name', 'Dr. Pct Test'); await A.fill('#rr-pct', '5');
-  await A.click('#referrer-form [type=submit]');
-  await A.waitForSelector('.modal [data-ok]'); assert.match(await A.textContent('.confirm-msg'), /NMC/);
-  await A.click('.modal:has(.confirm-msg) [data-close]');
-  await A.click('#referrer-form [data-close]');
-  assert.ok(!(await db(A)).referrers.some((d) => d.name === 'Dr. Pct Test'));
+  assert.deepEqual([roy.kind, roy.phone], ['pharmacy', '9800033333']);
+  // a phlebotomist can be a referrer; the lab's real ones are on the list
+  const d0 = await db(A);
+  assert.ok(d0.referrers.some((r) => r.name === 'Sourav Shil' && r.kind === 'phlebotomist'));
+  assert.ok(d0.referrers.some((r) => r.name === 'Radha Rani Medical' && r.kind === 'pharmacy'));
+  await A.click('.admin-actions [data-add-ref]'); await A.click('#referrer-form label.pay-chip:has(input[value="phlebotomist"])');
+  await A.fill('#rr-name', 'Test Phlebo'); await A.click('#referrer-form [type=submit]'); await toastHas(A, /Test Phlebo added/);
+  assert.equal((await db(A)).referrers.find((r) => r.name === 'Test Phlebo').kind, 'phlebotomist');
   // walk-in with a listed referrer, then a typed name; "drawn by" only for collected samples
   const walk = async (pick) => {
     await nav(A, '#/admin/new');
@@ -703,14 +704,14 @@ await test('referrers: add a pharmacy, pick it on a walk-in, type another name, 
   await A.click(`[data-active="${roy.id}"]`); await toastHas(A, /on the booking form/);
 });
 
-await test('referral report: counts match, kinds filter, link typed names, incentive payment, CSV, print', async () => {
+await test('referral report: counts match, kinds filter, link typed names, payment of a chosen amount, CSV, print', async () => {
   await nav(A, '#/admin/referrals?period=all');
   await A.waitForSelector('#rf-table');
   assert.match(await A.textContent('#rf-title'), /Referral report · All time/);
   const d0 = await db(A);
   const billedOf = (id) => d0.bookings.filter((b) => b.referrer_id === id && b.status !== 'cancelled').map((b) => d0.invoices.find((i) => i.booking_id === b.id))
     .filter((i) => i?.payment_status === 'paid').reduce((s, i) => s + i.total - i.home_charge, 0);
-  // the pharmacy (10%) with the most paid business
+  // the pharmacy with the most paid business
   const tara = d0.referrers.filter((d) => d.kind === 'pharmacy').sort((a, b) => billedOf(b.id) - billedOf(a.id))[0];
   const mine = d0.bookings.filter((b) => b.referrer_id === tara.id && b.status !== 'cancelled');
   const billed = billedOf(tara.id);
@@ -718,12 +719,13 @@ await test('referral report: counts match, kinds filter, link typed names, incen
   const cells = await A.$$eval(`[data-row="${tara.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
   assert.equal(Number(cells[1]), mine.length, `bookings: ${cells.join(' | ')}`);
   assert.match(cells[3], new RegExp(`^₹${Math.round(billed).toLocaleString('en-IN')}`));
-  assert.match(cells[4], new RegExp(`₹${Math.round(billed * 0.1).toLocaleString('en-IN')}`), 'pharmacy gets 10%');
+  assert.equal(cells.length, 6, 'no incentive % or balance columns: the admin decides the amount');
+  assert.match(await A.textContent('#rf-body'), /depend on your profit/);
   // kind filter
   await A.click('[data-kind="doctor"]');
   const kinds = await A.$$eval('#rf-table tbody .mini-tag', (t) => [...new Set(t.map((x) => x.textContent))]);
   assert.deepEqual(kinds, ['Doctor']);
-  assert.ok(!(await A.$('[data-pay-ref]')), 'doctors at 0%: no incentive columns');
+  assert.ok(!(await A.$('[data-pay-ref]')), 'no payments to doctors (NMC)');
   assert.match(await A.textContent('#rf-body'), /NMC/);
   await A.click('[data-kind=""]');
   // typed names (“Dr. K. Ghosh”, “Dr K Ghosh”) are grouped; add them to the list and link
@@ -747,18 +749,19 @@ await test('referral report: counts match, kinds filter, link typed names, incen
   await A.fill('#rf-to', '2099-12-31'); await A.dispatchEvent('#rf-to', 'change');
   await A.click(`[data-pay-ref="${tara.id}"]`);
   await A.waitForSelector('#payout-form');
-  const due = Number(await A.inputValue('#po-amount'));
-  assert.equal(due, Math.round(billed * 0.1));
+  assert.equal(await A.inputValue('#po-amount'), '', 'no amount worked out for the admin');
+  assert.match(await A.textContent('.modal'), /already paid/);
+  const due = 750; await A.fill('#po-amount', String(due));
   await A.selectOption('#po-mode', 'UPI'); await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
   const pcells = await A.$$eval(`[data-row="${tara.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
-  assert.match(pcells[6], /₹0/, `balance after paying: ${pcells.join(' | ')}`);
+  assert.match(pcells[4], /₹750/, `paid after paying: ${pcells.join(' | ')}`);
   assert.equal((await db(A)).payouts.at(-1).amount, due); assert.equal((await db(A)).payouts.at(-1).referrer_id, tara.id);
   assert.ok(await A.$('#rf-payouts'));
   // CSV
   const [dl] = await Promise.all([A.waitForEvent('download'), A.click('[data-csv]')]);
   const fs = await import('node:fs/promises');
   const csv = await fs.readFile(await dl.path(), 'utf8');
-  assert.match(csv, /^\ufeffReferred by,Type,Place,Bookings/); assert.match(csv, new RegExp(`${tara.name},Pharmacy`)); assert.match(csv, /Incentive %/);
+  assert.match(csv, /^\ufeffReferred by,Type,Place,Bookings/); assert.match(csv, new RegExp(`${tara.name},Pharmacy`)); assert.match(csv, /Paid to them/); assert.doesNotMatch(csv, /Incentive %/);
   // print layout hides the admin menu and the tabs
   await A.emulateMedia({ media: 'print' });
   assert.equal(await A.$eval('.admin-nav', (e) => getComputedStyle(e).display), 'none');
@@ -767,7 +770,7 @@ await test('referral report: counts match, kinds filter, link typed names, incen
   await A.emulateMedia({ media: 'screen' });
 });
 
-await test('staff incentives: samples drawn × ₹ per sample, change the rate, pay the balance', async () => {
+await test('staff incentives: samples drawn per staff member, record a chosen payment', async () => {
   await nav(A, '#/admin/referrals?tab=staff&period=all');
   await A.waitForSelector('#rf-staff');
   assert.ok(await A.isHidden('#rf-kinds'));
@@ -777,23 +780,19 @@ await test('staff incentives: samples drawn × ₹ per sample, change the rate, 
   assert.ok(drawn > 0, 'demo has samples drawn by staff');
   const cells = () => A.$$eval(`[data-staff="${ratan.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
   assert.equal(Number((await cells())[1]), drawn);
-  assert.match((await cells())[2], /₹30/);
-  await A.click(`[data-rate="${ratan.id}"]`); await A.fill('#rt-rate', '50'); await A.click('#rate-form [type=submit]'); await toastHas(A, /Amount saved/);
-  await A.waitForFunction((id) => /₹50/.test(document.querySelector(`[data-staff="${id}"] td:nth-child(3)`)?.textContent || ''), ratan.id);
-  assert.match((await cells())[3], new RegExp(`₹${(drawn * 50).toLocaleString('en-IN')}`));
-  assert.equal((await db(A)).users.find((u) => u.id === ratan.id).incentive_per_sample, 50);
+  assert.equal((await cells()).length, 4, 'samples and paid only, no rate');
+  assert.equal(await A.$(`[data-rate="${ratan.id}"]`), null);
   await A.click('[data-period="last"]');
-  if (await A.$(`[data-pay-staff="${ratan.id}"]`)) {
-    await A.click(`[data-pay-staff="${ratan.id}"]`); await A.waitForSelector('#payout-form');
-    const amt = Number(await A.inputValue('#po-amount'));
-    await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
-    const p = (await db(A)).payouts.at(-1);
-    assert.equal(p.staff_id, ratan.id); assert.equal(p.amount, amt); assert.equal(p.referrer_id, null);
-    assert.ok(!(await A.$(`[data-pay-staff="${ratan.id}"]`)), 'nothing left to pay');
-  }
+  await A.click(`[data-pay-staff="${ratan.id}"]`); await A.waitForSelector('#payout-form');
+  assert.equal(await A.inputValue('#po-amount'), '');
+  await A.click('#payout-form [type=submit]'); await toastHas(A, /Enter the amount/);
+  await A.fill('#po-amount', '400'); await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
+  const p = (await db(A)).payouts.at(-1);
+  assert.equal(p.staff_id, ratan.id); assert.equal(p.amount, 400); assert.equal(p.referrer_id, null);
+  assert.match((await cells())[2], /₹400/);
   const [dl] = await Promise.all([A.waitForEvent('download'), A.click('[data-csv]')]);
   const fs = await import('node:fs/promises');
-  assert.match(await fs.readFile(await dl.path(), 'utf8'), /^\ufeffStaff,Phone,Samples,Per sample/);
+  assert.match(await fs.readFile(await dl.path(), 'utf8'), /^\ufeffStaff,Phone,Samples,Paid/);
 });
 
 await test('Google reviews: https link per lab in settings, buttons on site, completed booking, WhatsApp ask, structured data', async () => {

@@ -521,7 +521,7 @@ await test('collector: role, route order, sees only own stops, marks collected o
 console.log('referrals, staff incentives & reviews');
 const { referralReport, staffReport, readReferrer } = await import('../js/referrals.js');
 const { httpsUrl, reviewUrlFor, reviewButtons, businessJsonLd } = await import('../js/reviews.js');
-await test('referral report: paid invoices only, no home charge, %, payouts inside the period, kinds, typed names grouped', () => {
+await test('referral report: paid invoices only, no home charge, payouts inside the period, kinds, typed names grouped, no incentive maths', () => {
   const referrers = [{ id: 'd1', kind: 'pharmacy', name: 'Maa Tara', incentive_pct: 10, active: true }, { id: 'd2', kind: 'doctor', name: 'Dr. B', incentive_pct: 0, active: true }, { id: 'd3', kind: 'doctor', name: 'Dr. Old', incentive_pct: 0, active: false }];
   const bk = (id, referrer_id, slot_date, extra = {}) => ({ id, referrer_id, slot_date, status: 'completed', phone: '9000000001', patient_name: 'P ' + id, referred_by: '', ...extra });
   const bookings = [
@@ -538,23 +538,24 @@ await test('referral report: paid invoices only, no home charge, %, payouts insi
   const payouts = [{ referrer_id: 'd1', period_from: '2026-11-01', period_to: '2026-11-30', amount: 40 }, { referrer_id: 'd1', period_from: '2026-10-01', period_to: '2026-10-31', amount: 999 }, { staff_id: 'd1', period_from: '2026-11-01', period_to: '2026-11-30', amount: 5 }];
   const r = referralReport({ referrers, bookings, invoices, payouts, from: '2026-11-01', to: '2026-11-30' });
   const a = r.rows.find((x) => x.referrer.id === 'd1');
-  assert.deepEqual([a.bookings, a.patients, a.billed, a.unbilled, a.due, a.paid, a.balance], [2, 1, 1000, 1, 100, 40, 60]);
+  assert.deepEqual([a.bookings, a.patients, a.billed, a.unbilled, a.paid], [2, 1, 1000, 1, 40]);
+  assert.ok(!('due' in a) && !('balance' in a), 'incentives are decided by the admin');
   assert.equal(r.rows.find((x) => x.referrer.id === 'd2').billed, 700);
   assert.ok(!r.rows.some((x) => x.referrer.id === 'd3'), 'hidden referrer with no bookings is left out');
   assert.equal(r.unmatched.length, 1); assert.equal(r.unmatched[0].ids.length, 2);
-  assert.deepEqual([r.referred, r.total, r.totals.billed, r.usesIncentive], [3, 6, 1700, true]);
+  assert.deepEqual([r.referred, r.total, r.totals.billed, r.totals.paid], [3, 6, 1700, 40]);
   const docs = referralReport({ referrers, bookings, invoices, from: '2026-11-01', to: '2026-11-30', kind: 'doctor' });
-  assert.deepEqual(docs.rows.map((x) => x.referrer.id), ['d2']); assert.equal(docs.referred, 1); assert.equal(docs.usesIncentive, false);
+  assert.deepEqual(docs.rows.map((x) => x.referrer.id), ['d2']); assert.equal(docs.referred, 1);
 });
-await test('staff incentives: samples drawn in the period × ₹ per sample, owner samples counted apart', () => {
+await test('staff incentives: samples drawn in the period and payouts, owner samples counted apart', () => {
   const staff = [{ id: 's1', name: 'Ratan', incentive_per_sample: 30 }, { id: 's2', name: 'Bijoy', incentive_per_sample: 0 }];
   const b = (id, drawn_by, status, slot_date = '2026-11-10') => ({ id, drawn_by, status, slot_date });
   const bookings = [b(1, 's1', 'completed'), b(2, 's1', 'sample_collected'), b(3, 's1', 'confirmed'), b(4, 's1', 'cancelled'), b(5, 's1', 'completed', '2026-12-02'), b(6, 's2', 'completed'), b(7, null, 'completed'), b(8, null, 'pending')];
   const r = staffReport({ staff, bookings, payouts: [{ staff_id: 's1', period_from: '2026-11-01', period_to: '2026-11-30', amount: 20 }], from: '2026-11-01', to: '2026-11-30' });
   const ratan = r.rows.find((x) => x.staff.id === 's1');
-  assert.deepEqual([ratan.samples, ratan.earned, ratan.paid, ratan.balance], [2, 60, 20, 40]);
-  assert.equal(r.rows.find((x) => x.staff.id === 's2').earned, 0);
-  assert.equal(r.byOwner, 1); assert.deepEqual(r.totals, { samples: 3, earned: 60, paid: 20, balance: 40 });
+  assert.deepEqual([ratan.samples, ratan.paid], [2, 20]);
+  assert.equal(r.rows.find((x) => x.staff.id === 's2').samples, 1);
+  assert.equal(r.byOwner, 1); assert.deepEqual(r.totals, { samples: 3, paid: 20 });
 });
 await test('referrer picker reads list choice, typed name or none', () => {
   const refs = [{ id: 'd1', name: 'Dr. A' }];
@@ -586,9 +587,10 @@ await test('demo referrers: customers get names only; bookings use a listed, act
   assert.equal(typed.referrer_id, null); assert.equal(typed.referred_by, 'Dr. New');
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   const full = (await api.listReferrers()).find((d) => d.id === pharmacy.id);
-  assert.equal(full.incentive_pct, 10);
+  assert.equal(full.phone, pharmacy.phone ?? full.phone);
+  assert.equal((await api.saveReferrer({ name: 'Sourav Test', kind: 'phlebotomist' })).kind, 'phlebotomist');
   await assert.rejects(api.saveReferrer({ name: 'X' }), /enter the name/);
-  await assert.rejects(api.saveReferrer({ name: 'Bad Kind', kind: 'shop' }), /doctor, pharmacy or lab/);
+  await assert.rejects(api.saveReferrer({ name: 'Bad Kind', kind: 'shop' }), /doctor, pharmacy, lab or phlebotomist/);
   await assert.rejects(api.saveReferrer({ name: 'Dr. Pct', incentive_pct: 101 }), /between 0 and 100/);
   await assert.rejects(api.saveReferrer({ name: 'Dr. Ph', phone: '123' }), /10 digits/);
   await api.saveReferrer({ ...full, active: false });

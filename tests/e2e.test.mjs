@@ -299,7 +299,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   await p.click('label.option-card:has(input[name="lab"][value="jateswar"])');
   // referred by: picked from the lab's list of doctors, pharmacies and labs (customers see names, not incentive %)
   const groups = await p.$$eval('#c-ref optgroup', (g) => g.map((x) => x.label));
-  assert.deepEqual(groups, ['Doctors', 'Pharmacies', 'Labs']);
+  assert.deepEqual(groups, ['Doctors', 'Pharmacies', 'Labs', 'Phlebotomists']);
   const refOpts = await p.$$eval('#c-ref option', (o) => o.map((x) => x.textContent));
   assert.ok(refOpts.some((t) => /Dr\. R\. Basu/.test(t)) && refOpts.some((t) => /Someone else/.test(t)), refOpts.join(' | '));
   assert.ok(!refOpts.some((t) => /%/.test(t)));

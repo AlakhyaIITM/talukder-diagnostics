@@ -75,11 +75,12 @@ Market research (Tata 1mg, PharmEasy, Lal PathLabs, Apollo 24|7, Practo, Agilus)
 
 ### Referrals & staff incentives
 One **Referrals** page in the admin panel with three tabs:
-- **Referrers**: doctors, pharmacies and other labs that send patients: name, place, phone and an optional **incentive %** of the paid bill (default 0)
-- **Referral report**: by referrer, type and period: bookings, patients, billed amount (paid invoices, excluding the home charge), not paid yet, incentive due, paid and balance. Record payments; print and export to CSV. Names that customers typed (not on the list) are grouped so the admin can link them to a referrer or add them to the list
-- **Staff incentives**: a fixed ₹ per sample for each collector or technician account. Bookings record **who drew the blood** (`drawn_by`): a collector's home visit fills it in when they mark it collected; for lab visits the admin picks it on the walk-in form or in the booking. Empty means the owner drew it, so there's no incentive. The tab shows samples × rate, paid and balance, and payments are recorded like referrers'
-- Checkout and walk-in forms pick the referrer from a list grouped into Doctors, Pharmacies and Labs, with "Someone else" for a typed name
-- ⚠️ India's NMC ethics rules bar doctors from taking commission for referrals, so a doctor's % stays at **0** unless the owner has checked otherwise (the screen warns first). At 0 the report is plain referral tracking
+- **Referrers**: doctors, pharmacies, other labs and **phlebotomists** who send patients: name, place, phone. Starts with Radha Rani Medical (pharmacy) and Sourav Shil (phlebotomist)
+- **No incentive maths** (lab's decision, Dec 2026): incentives depend on profit, so the reports show counts and money billed, and the admin records whatever amount they decide. `referrers.incentive_pct` and `profiles.incentive_per_sample` remain in the database, unused
+- **Referral report**: by referrer, type and period: bookings, patients, billed amount (paid invoices, excluding the home charge), not paid yet and paid to them. Record payments of a chosen amount (not for doctors); print and export to CSV. Names that customers typed (not on the list) are grouped so the admin can link them to a referrer or add them to the list
+- **Staff incentives**: samples drawn by each collector or technician account. Bookings record **who drew the blood** (`drawn_by`): a collector's home visit fills it in when they mark it collected; for lab visits the admin picks it on the walk-in form or in the booking. Empty means the owner drew it. The tab shows samples and paid, and payments are recorded like referrers'
+- Checkout and walk-in forms pick the referrer from a list grouped into Doctors, Pharmacies, Labs and Phlebotomists, with "Someone else" for a typed name
+- ⚠️ India's NMC ethics rules bar doctors from taking commission for referrals, so doctors have no Record payment button; for them the report is plain referral tracking
 
 ### Google Business profile & reviews
 - Settings for the **Google review link** and the Google Maps place link, **per lab** (each lab has its own Business Profile)
@@ -149,6 +150,7 @@ supabase/migrations/…_my_tests.sql  attach_prescription(): customers add a pre
 supabase/migrations/…_report_after_payment.sql  a report only once the invoice is fully paid; completed only by uploading it
 supabase/migrations/…_ghosted.sql  customer ghosted: close unpaid, write off, blacklist, reopen
 supabase/migrations/…_partner_lab.sql  GD Labs partner details in settings, for databases seeded before them
+supabase/migrations/…_phlebotomist_referrers.sql  referrers can be phlebotomists
 supabase/seed.sql        starting catalogue, offers, settings (generated from js/seed.js)
 supabase/config.jsonc    local Supabase (Docker) config used for testing
 tools/gen-seed-sql.mjs   generates seed.sql   (npm run seed:sql)
@@ -173,7 +175,7 @@ docs/ADMIN-GUIDE.md      how to use the admin panel (written)
 | `items` | type (test/package), code, name, category, price, mrp, sample_type, preparation, report_time, includes[], popular, active |
 | `offers` | title, discount_type (percent/flat), value, applies_to, item_ids[], **coupon_code** (empty = automatic), min_order, max_discount, start/end date, active, show_banner |
 | `bookings` | booking_no (TD1001…), user_id, patient details, collection_type, address, slot_date, slot_time, lat/lng, **collector_id, route_order, collected_at, amount_collected**, **referrer_id, drawn_by**, items (snapshot), subtotal, offer_discount, coupon_code, coupon_discount, home_charge, total, **status**, referred_by, report_path, prescription_path, invoice_id |
-| `referrers` | **kind** (doctor/pharmacy/lab), name, place, phone, incentive_pct (default 0), active |
+| `referrers` | **kind** (doctor/pharmacy/lab/phlebotomist), name, place, phone, incentive_pct (unused), active |
 | `payouts` | referrer_id **or** staff_id, period from/to, amount, paid_on, mode, note |
 | `invoices` | invoice_no (INV-YYMM-0001), booking_id, patient snapshot, items, discounts, **extra_discount (₹/%) + note**, home_charge, total, payment_status, payment_mode |
 | `settings` | single row of JSON: lab info, fees, slots, testimonials |
@@ -368,7 +370,7 @@ Bugs found and fixed during this phase:
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:
   1. Create a free Supabase account and project (region: Mumbai)
-  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `20261225000000_part_payments.sql`, then `20261226000000_my_tests.sql`, then `20261227000000_report_after_payment.sql`, then `20261228000000_ghosted.sql`, then `20261229000000_partner_lab.sql`, then `supabase/seed.sql`
+  2. SQL editor → run `supabase/migrations/20261222000000_init.sql`, then `supabase/migrations/20261223000000_labs_collectors.sql`, then `supabase/migrations/20261224000000_referrals.sql`, then `20261225000000_part_payments.sql`, then `20261226000000_my_tests.sql`, then `20261227000000_report_after_payment.sql`, then `20261228000000_ghosted.sql`, then `20261229000000_partner_lab.sql`, then `20261230000000_phlebotomist_referrers.sql`, then `supabase/seed.sql`
   3. Authentication → Email provider → turn **off** "Confirm email" (leave "Secure password change" off too; the site checks the current password itself)
   4. Copy the Project URL and anon key into `js/config.js` and push
   5. Register on the site with the owner's phone, then run one SQL line to make it **admin**

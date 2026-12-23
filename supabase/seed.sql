@@ -566,3 +566,11 @@ insert into public.settings (id, data) values
   ]
 }'::jsonb)
 on conflict (id) do nothing;
+
+-- The lab's own referrers (added once, by name)
+insert into public.referrers (kind, name, place, phone)
+select v.kind, v.name, v.place, v.phone from (values
+  ('pharmacy', 'Radha Rani Medical', 'Jateswar', ''),
+  ('phlebotomist', 'Sourav Shil', '', '')
+) as v (kind, name, place, phone)
+where not exists (select 1 from public.referrers r where lower(r.name) = lower(v.name));
