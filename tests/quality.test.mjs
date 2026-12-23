@@ -119,7 +119,9 @@ async function asWho(who, viewport, extra) {
   if (who === 'customer') { await nav(p, '#/test/cbc'); await p.locator('[data-cart-id="cbc"]:visible').first().click(); } // so checkout has something
   return p;
 }
-// reduced motion: no fade-ins, so colours are measured as they finally look
+// reduced motion (no movement), and every running fade or transition is finished before measuring,
+// so colours and focus rings are checked as they finally look
+const SETTLE = () => document.getAnimations().forEach((a) => { if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish(); });
 const SIZES = { phone: [{ width: 360, height: 780 }, { isMobile: true, hasTouch: true, reducedMotion: 'reduce' }], desktop: [{ width: 1280, height: 900 }, { reducedMotion: 'reduce' }] };
 
 console.log('\naccessibility (axe-core, WCAG 2.2 A and AA)');
@@ -132,6 +134,7 @@ for (const [size, [vp, extra]] of Object.entries(SIZES)) {
         await nav(p, h);
         await p.evaluate(() => { document.querySelectorAll('.defer').forEach((s) => { s.style.contentVisibility = 'visible'; }); }); // check what's below the fold too
         await p.evaluate(AXE);
+        await p.evaluate(SETTLE);
         const res = await p.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] }));
         for (const v of res.violations) found.push(`${h} [${v.impact}] ${v.id}: ${v.help}\n        ${v.nodes.slice(0, 3).map((n) => n.target.join(' ') + (n.any[0]?.message ? ` (${n.any[0].message.slice(0, 110)})` : '')).join('\n        ')}`);
       }
@@ -179,7 +182,8 @@ await test('keyboard only: skip link first, every focused thing shows a ring, lo
   const noRing = [];
   for (let i = 0; i < 40; i++) {
     await p.keyboard.press('Tab');
-    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // let a ring's 1 ms transition finish
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await p.evaluate(SETTLE); // a ring that fades in is judged once it's fully there
     const r = await p.evaluate(() => {
       const e = document.activeElement; const s = getComputedStyle(e); const b = e.getBoundingClientRect();
       // a ring on the element, or (for search fields) a 2px ring on the box around it

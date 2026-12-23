@@ -213,14 +213,21 @@ await test('accessibility basics: skip link, live region, labels, no tiny tap ta
   }).map((el) => `${el.textContent.trim().slice(0, 20)} ${Math.round(el.getBoundingClientRect().height)}px`));
   assert.deepEqual(small, [], 'tap targets under 36px');
 });
-await test('reduced-motion users get no movement', async () => {
+await test('reduced-motion users get fades but no movement; the spinner still turns', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   const p = await ctx.newPage();
   await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));
   await p.goto(BASE + '#/');
   await p.waitForSelector('.hero h1');
-  const dur = await p.$eval('.hero h1', (el) => getComputedStyle(el).animationDuration);
-  assert.ok(parseFloat(dur) <= 0.001, `animation still ${dur}`);
+  // freeze each entrance at its first frame: it may fade, but must not move
+  const moved = await p.evaluate(() => [...document.querySelectorAll('.hero h1, .hv-report, .hv-booked')].map((el) => {
+    const a = el.getAnimations()[0]; if (!a) return null;
+    a.pause(); a.currentTime = 0; const t = getComputedStyle(el).transform; a.finish(); return t === 'none' ? null : `${el.className || el.tagName}: ${t}`;
+  }).filter(Boolean));
+  assert.deepEqual(moved, [], 'entrances move under reduced motion');
+  assert.equal(await p.$eval('.hv-float', (el) => getComputedStyle(el).animationName), 'none', 'no floating cards');
+  const spin = await p.evaluate(() => { const s = document.createElement('div'); s.className = 'spinner'; document.body.append(s); const d = getComputedStyle(s).animationDuration; s.remove(); return d; });
+  assert.equal(spin, '0.8s', 'the loading spinner keeps its normal speed');
   await ctx.close();
 });
 const hashIs = (page, re) => page.waitForFunction((src) => new RegExp(src).test(location.hash), re.source, { timeout: 10000, polling: 100 });

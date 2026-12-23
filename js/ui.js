@@ -85,8 +85,9 @@ export function toast(msg, type = 'ok') {
   const t = document.createElement('div');
   t.className = `toast toast-${type}`;
   t.textContent = msg;
-  // keep at most two on screen: the newest replaces the oldest
-  while (box.children.length >= 2) box.firstElementChild.remove();
+  // keep at most two on screen: the oldest fades out (instead of vanishing) as the newest arrives
+  const live = [...box.children].filter((x) => !x.classList.contains('out'));
+  for (const old of live.slice(0, Math.max(0, live.length - 1))) { old.classList.add('out'); setTimeout(() => old.remove(), 400); }
   box.appendChild(t);
   setTimeout(() => t.classList.add('out'), 3200);
   setTimeout(() => t.remove(), 3700);

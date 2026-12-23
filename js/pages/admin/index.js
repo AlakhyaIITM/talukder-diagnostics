@@ -26,6 +26,7 @@ export default async function adminPage(app, ctx) {
   const [section = '', id] = (ctx.params.rest || '').split('/');
   const load = SECTIONS[section];
   let root = document.createElement('div'); // own element so listeners leave with the page
+  root.className = 'no-enter'; // staff tool used all day: no page entrance animation
   app.append(root);
   if (!load) { root.innerHTML = '<div class="container empty"><h2>Page not found</h2><a class="btn btn-primary" href="#/admin">Admin home</a></div>'; return; }
   const mod = await load();
@@ -56,6 +57,7 @@ export default async function adminPage(app, ctx) {
     const query = new URLSearchParams(location.hash.split('?')[1] || '');
     query.delete('report'); // don't jump to the upload box again
     const next = document.createElement('div');
+    next.className = 'no-enter';
     next.hidden = true; app.append(next);
     try {
       const c = await mod.default(next, { ...ctx, id, query });
