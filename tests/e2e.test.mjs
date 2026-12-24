@@ -121,8 +121,7 @@ await test('hero search suggests tests as you type; arrow keys and Enter open on
   const name = (await desktop.textContent('#hs-o0 b')).trim();
   await desktop.press(box, 'Enter');
   await desktop.waitForURL(/#\/test\//);
-  await desktop.waitForSelector('h1');
-  assert.equal((await desktop.textContent('h1')).trim(), name);
+  await desktop.waitForFunction((n) => document.querySelector('h1')?.textContent.trim() === n, name, { timeout: 8000 }); // the test page replaces the home page
 });
 await test('"What would you like to check?": tabs switch the list, arrow keys move, Add puts a test in the cart', async () => {
   await go(desktop, '#/');
@@ -219,6 +218,20 @@ await test('home: until the owner adds photos, the lab gallery shows sample pict
   await desktop.click('.gal-open'); await desktop.waitForSelector('.gal-big img');
   assert.match(await desktop.textContent('.gal-big'), /not a photo of our lab/);
   await desktop.keyboard.press('Escape');
+});
+await test('home: one bestseller label; the labs card beside the FAQ switches labs with tabs and arrow keys', async () => {
+  await go(desktop, '#/');
+  assert.ok((await desktop.locator('.tag-accent', { hasText: 'Bestseller' }).count()) <= 1);
+  await desktop.waitForSelector('#contact .lab-tabs');
+  assert.ok(await desktop.isVisible('#contact .lab-panel[data-lab="falakata"]'));
+  assert.ok(!(await desktop.isVisible('#contact .lab-panel[data-lab="jateswar"]')));
+  await desktop.click('#contact [role=tab] >> text=Jateswar');
+  assert.ok(await desktop.isVisible('#contact .lab-panel[data-lab="jateswar"]'));
+  assert.match(await desktop.textContent('#contact .lab-panel[data-lab="jateswar"]'), /Radha Rani Medical/);
+  await desktop.press('#contact [role=tab][aria-selected=true]', 'ArrowRight');
+  assert.equal(await desktop.evaluate(() => document.activeElement.textContent.trim()), 'Falakata');
+  assert.ok(await desktop.isVisible('#contact .lab-panel[data-lab="falakata"]'));
+  assert.ok(await desktop.$('#contact .lab-panel[data-lab="falakata"] a[href*="destination=26.5210756%2C89.2009618"]'), 'directions to the exact pin');
 });
 await test('phone: the booking card heading and first checkup fit on the first screen', async () => {
   await go(mobile, '#/');

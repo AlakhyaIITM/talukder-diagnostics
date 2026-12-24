@@ -113,6 +113,7 @@ Customers see their invoice, with each payment and any balance, in **My bookings
 - **Change a price:** type in the price box and press Enter (or click away). It is saved at once and the site updates.
 - **MRP** is the crossed-out price. Leave it empty if you don't want a strike-through.
 - **Visible** switch: hide a test from the site without deleting it. **Popular** puts it on the home page.
+- **Bestseller** (the star): only one test or package on the whole site carries the Bestseller label. Tap the star on another item and the site asks before moving the label; tap the lit star to remove it.
 - **Add test / Add package:** name, price, category, sample type, preparation (e.g. "Fasting 10–12 hours"), report time and a short description. A package lists the tests inside it and shows what they would cost separately.
 - **Packages with no tests listed** look empty on the website. The dashboard says how many there are under **Needs attention**; tap it to see just those packages, then open each one and tick the tests it includes. Tests already in a package appear at the top of its list.
 - **Delete:** blocked while a test is inside a package. Remove it from the package first, or just hide it.

@@ -1,8 +1,8 @@
 import { html, render, waLink, money, modal } from '../ui.js';
 import { icon } from '../icons.js';
-import { labsOf } from '../labs.js';
+import { labsOf, labMapQuery, labPlace, mapsEmbed, mapsDirections } from '../labs.js';
 import { store, itemById, addToCart, isAdmin } from '../store.js';
-import { packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories, itemUrl, priceBlock, cartButton } from '../components.js';
+import { packageCard, offerCard, liveOffers, openChip, CATEGORY_ICON, sortCategories, itemUrl, priceBlock, cartButton } from '../components.js';
 import { priceOf } from '../pricing.js';
 import { searchItems } from '../search.js';
 import { needsFasting } from '../items.js';
@@ -14,15 +14,15 @@ import { labPhotos } from '../photos.js';
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
 // "What do you want to check?": [key, label, icon, categories (null = health packages)]
 const CONCERNS = [
-  ['popular', 'Most booked', 'star', 'popular'],
+  ['popular', 'Popular', 'star', 'popular'],
   ['full', 'Full body', 'gift', null],
   ['diabetes', 'Diabetes', 'bolt', ['Diabetes']],
   ['thyroid', 'Thyroid', 'thyroid', ['Thyroid']],
   ['heart', 'Heart', 'heart', ['Heart & Lipid']],
   ['vitamins', 'Vitamins', 'sun', ['Vitamins & Minerals']],
   ['fever', 'Fever', 'virus', ['Infections & Fever']],
-  ['organs', 'Liver & kidney', 'kidney', ['Liver', 'Kidney']],
-  ['women', 'Women’s health', 'baby', ['Hormones & Fertility', 'Pregnancy']],
+  ['organs', 'Liver, kidney', 'kidney', ['Liver', 'Kidney']],
+  ['women', 'Women', 'baby', ['Hormones & Fertility', 'Pregnancy']],
 ];
 const EASE = 'cubic-bezier(.23, 1, .32, 1)';
 const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -113,9 +113,9 @@ export default function home(root) {
 
   <section class="proof" aria-label="Why people choose us">
     <div class="container proof-row">
-      <div class="proof-item"><b class="count">${s.years || 10}+</b><span>years serving ${labs.map((l) => l.name).join(' & ')}</span></div>
+      <div class="proof-item"><b class="count">${s.years || 10}+</b><span>years of service</span></div>
       <div class="proof-item"><b class="count">${s.happy_patients || '25,000+'}</b><span>happy patients</span></div>
-      <div class="proof-item"><b>24<small>h</small></b><span>for most reports, on your phone</span></div>
+      <div class="proof-item"><b>24<small>h</small></b><span>most reports</span></div>
       ${partner ? html`<a class="proof-item hero-trust" href="${httpsUrl(partner.url) || '#partner'}" ${httpsUrl(partner.url) ? html`target="_blank" rel="noopener"` : ''}><span class="proof-ic">${icon('shield')}</span><span>Advanced tests by <b>${partner.name}</b>${(partner.accreditations || []).length ? html`<small>${partner.accreditations.slice(0, 2).map((a) => a.name).join(' & ')} accredited</small>` : ''}</span></a>`
         : html`<div class="proof-item"><span class="proof-ic">${icon('rupee')}</span><span>Pay at visit<small>Cash, UPI or card</small></span></div>`}
     </div>
@@ -193,13 +193,7 @@ export default function home(root) {
       <div class="faq-list">${faqs(s, { fee, alwaysFree, firstSlot, partner }).map(([q, a]) => html`
         <details class="faq-item"><summary><span>${q}</span>${icon('plus')}</summary><div class="faq-a"><p>${a}</p></div></details>`)}
       </div>
-    </div>
-  </section>
-
-  <section class="section defer" style="padding-top:0" id="contact">
-    <div class="container">
-      <div class="section-head"><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labs.map((l) => l.name).join(' and ')}</p></div></div>
-      ${contactBlock(s, { bar: false })/* the footer right below has the call and WhatsApp buttons */}
+      ${labsCard(labs)/* the footer right below has the call and WhatsApp buttons */}
     </div>
   </section>`);
 
@@ -209,6 +203,7 @@ export default function home(root) {
   quickBook(root.querySelector('#quick-book'));
   root.querySelectorAll('.rail').forEach(rail);
   finder(root.querySelector('.finder'), concerns);
+  labTabs(root.querySelector('#contact'));
   root.querySelector('.gal-grid')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-photo]'); if (!b) return;
     const p = photos[Number(b.dataset.photo)];
@@ -334,6 +329,7 @@ function countUp(els) {
 // The reference lab we send specialised tests to. Their own published figures, in our words, linked back.
 function partnerSection(p, s) {
   const host = (() => { try { const u = new URL(p.url); return u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } })();
+  // the two figures and the accreditation names say enough; the full list lives on their website
   return html`<section class="section defer partner" id="partner" aria-labelledby="partner-title">
     <div class="container">
       <div class="partner-panel">
@@ -341,18 +337,52 @@ function partnerSection(p, s) {
           <span class="partner-eyebrow">Our reference lab partner</span>
           <h2 id="partner-title">Specialised tests, processed by ${p.name}</h2>
           <p>${p.blurb}</p>
-          ${(p.highlights || []).length ? html`<ul class="partner-points">${p.highlights.map((h) => html`<li>${icon('check')}<span>${h}</span></li>`)}</ul>` : ''}
           ${host ? html`<a class="btn btn-light btn-sm" href="${p.url}" target="_blank" rel="noopener">About ${p.name} on ${host}${icon('chevron')}</a>` : ''}
         </div>
-        ${(p.stats || []).length ? html`<dl class="partner-stats">${p.stats.map((x) => html`<div><dt>${x.label}</dt><dd>${x.value}</dd></div>`)}</dl>` : ''}
-        ${(p.accreditations || []).length ? html`<div class="partner-accr">
-          <h3>Accreditations & quality programmes</h3>
-          <ul>${p.accreditations.map((a) => html`<li><b>${a.name}</b><span>${a.body}</span></li>`)}</ul>
-        </div>` : ''}
+        <div class="partner-facts">
+          ${(p.stats || []).length ? html`<dl class="partner-stats">${p.stats.slice(0, 2).map((x) => html`<div><dt>${x.label}</dt><dd>${x.value}</dd></div>`)}</dl>` : ''}
+          ${(p.accreditations || []).length ? html`<div class="partner-accr"><h3>Accredited by</h3>
+            <ul>${p.accreditations.map((a) => html`<li title="${a.body}"><b>${a.name}</b><span class="sr-only">: ${a.body}</span></li>`)}</ul></div>` : ''}
+        </div>
         <p class="partner-note">Figures and accreditations as published by ${p.legal || p.name}${host ? ` on ${host}` : ''}. ${s.lab_name} collects your sample and gives you your report.</p>
       </div>
     </div>
   </section>`;
+}
+
+// "Visit our labs", beside the FAQ: one card, a tab per lab (map, open now, address, directions)
+function labsCard(labs) {
+  const many = labs.length > 1;
+  return html`<div class="faq-labs" id="contact" aria-labelledby="labs-title">
+    <h2 id="labs-title">Visit our labs</h2>
+    <p>Walk-ins welcome${many ? '' : ` at ${labs[0]?.name || 'the lab'}`}</p>
+    <div class="card lab-tabs-card">
+      ${many ? html`<div class="lab-tabs" role="tablist" aria-label="Our labs">${labs.map((l, i) => html`<button type="button" role="tab" id="lt-${l.id}" aria-controls="lp-${l.id}" aria-selected="${i === 0}" tabindex="${i ? -1 : 0}">${l.name}</button>`)}</div>` : ''}
+      ${labs.map((l, i) => html`<div class="lab-panel" data-lab="${l.id}" id="lp-${l.id}" ${many ? html`role="tabpanel" aria-labelledby="lt-${l.id}"` : ''} ${i ? 'hidden' : ''}>
+        <iframe class="map-frame" title="Map of our ${l.name} lab" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${mapsEmbed(labMapQuery(l))}"></iframe>
+        <div class="lab-panel-body">
+          <div class="lab-card-head"><h3>${l.name}${many ? ' lab' : ''}</h3>${openChip(l)}</div>
+          <p class="lab-addr">${icon('pin')}<span>${l.address}${l.timings ? html`<small>${l.timings}</small>` : ''}</span></p>
+          <div class="lab-card-actions"><a class="btn btn-outline btn-sm" href="${mapsDirections(labPlace(l))}" target="_blank" rel="noopener">${icon('pin')} Directions</a>
+            ${httpsUrl(l.place_url) ? html`<a class="btn btn-ghost btn-sm" href="${httpsUrl(l.place_url)}" target="_blank" rel="noopener">Photos & reviews</a>` : ''}</div>
+        </div></div>`)}
+    </div></div>`;
+}
+function labTabs(box) {
+  const tabs = [...(box?.querySelectorAll('[role=tab]') || [])];
+  if (!tabs.length) return;
+  const pick = (t, focus) => {
+    tabs.forEach((x) => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; box.querySelector(`#${x.getAttribute('aria-controls')}`).hidden = !on; });
+    if (focus) t.focus();
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => pick(t));
+    t.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d && e.key !== 'Home' && e.key !== 'End') return;
+      e.preventDefault();
+      pick(tabs[e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + d + tabs.length) % tabs.length], true);
+    });
+  });
 }
 
 // The lab's own patient quotes (Admin → Settings → Testimonials), shown when Google reviews aren't available;

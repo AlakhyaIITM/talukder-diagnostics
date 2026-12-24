@@ -2,7 +2,7 @@
 import { html, render, $, money, toast, busy, formData, modal, confirmBox, debounce } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
-import { refreshCatalog } from '../../store.js';
+import { refreshCatalog, store, notify } from '../../store.js';
 import { searchItems } from '../../search.js';
 import { setTitle } from '../../nav.js';
 import { shell } from './shared.js';
@@ -52,12 +52,13 @@ export default async function catalogPage(root, { query }) {
     $('#ct-count', root).textContent = `${list.length} item${list.length === 1 ? '' : 's'} · ${list.filter((i) => !i.active).length} hidden`;
     root.querySelectorAll('[data-type]').forEach((b) => b.setAttribute('aria-selected', b.dataset.type === f.type));
     render($('#ct-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table catalog-table">
-      <thead><tr><th>Name</th><th class="num">Price (₹)</th><th class="num">MRP (₹)</th><th>Popular</th><th>Visible</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th>Name</th><th class="num">Price (₹)</th><th class="num">MRP (₹)</th><th>Popular</th><th>Bestseller</th><th>Visible</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${list.map((it) => html`<tr class="${it.active ? '' : 'is-hidden'}" data-row="${it.id}">
         <td data-label="Name"><b>${it.name}</b><span class="sub">${it.type === 'package' ? `Package${(it.includes || []).length ? ` · ${it.includes.length} tests` : ' · No tests listed'}` : [it.code, it.category].filter(Boolean).join(' · ')}${it.active ? '' : ' · Hidden'}</span>${it.description ? html`<span class="sub desc">${it.description}</span>` : ''}</td>
         <td data-label="Price" class="num"><input class="input price-input" type="number" inputmode="numeric" min="0" step="1" value="${Number(it.price)}" data-field="price" data-id="${it.id}" aria-label="Price of ${it.name}"></td>
         <td data-label="MRP" class="num"><input class="input price-input" type="number" inputmode="numeric" min="0" step="1" value="${it.mrp ?? ''}" data-field="mrp" data-id="${it.id}" aria-label="MRP of ${it.name}"></td>
         <td data-label="Popular"><label class="switch"><input type="checkbox" data-field="popular" data-id="${it.id}" ${it.popular ? 'checked' : ''} aria-label="Popular: ${it.name}"><span></span></label></td>
+        <td data-label="Bestseller"><button type="button" class="best-btn" data-best="${it.id}" aria-pressed="${store.settings.bestseller_id === it.id}" aria-label="Bestseller: ${it.name}">${icon('star')}</button></td>
         <td data-label="Visible"><label class="switch"><input type="checkbox" data-field="active" data-id="${it.id}" ${it.active ? 'checked' : ''} aria-label="Visible on site: ${it.name}"><span></span></label></td>
         <td class="row-actions"><button class="icon-btn" data-edit="${it.id}" aria-label="Edit ${it.name}">${icon('edit')}</button><button class="icon-btn" data-del="${it.id}" aria-label="Delete ${it.name}">${icon('trash')}</button></td>
       </tr>`)}</tbody></table></div>`
@@ -101,6 +102,22 @@ export default async function catalogPage(root, { query }) {
     const nw = t.closest('[data-new]'); if (nw) return itemForm({ type: nw.dataset.new, active: true });
     const ed = t.closest('[data-edit]'); if (ed) return itemForm(byId(ed.dataset.edit));
     if (t.closest('[data-bulk]')) return bulkForm();
+    const best = t.closest('[data-best]');
+    if (best) {
+      // one bestseller on the whole site, so the label keeps its meaning
+      const it = byId(best.dataset.best); const cur = byId(store.settings.bestseller_id);
+      const off = cur?.id === it.id;
+      const msg = off ? `Remove the Bestseller label from ${it.name}?`
+        : cur ? `Only one item can be the bestseller. ${cur.name} has the label now. Move it to ${it.name}?`
+          : `Show ${it.name} as the bestseller? Only one item on the site can have this label.`;
+      if (!(await confirmBox(msg, { okText: off ? 'Remove label' : 'Make bestseller' }))) return;
+      try {
+        store.settings = await api.saveSettings({ bestseller_id: off ? null : it.id }); notify();
+        toast(off ? `${it.name} is no longer the bestseller` : `${it.name} is now the bestseller`); draw();
+        root.querySelector(`[data-best="${it.id}"]`)?.focus();
+      } catch (ex) { toast(ex.message, 'error'); }
+      return;
+    }
     const del = t.closest('[data-del]');
     if (del) {
       const it = byId(del.dataset.del);

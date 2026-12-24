@@ -984,6 +984,31 @@ await test('settings: lab photos upload, caption and order reach the home page; 
   assert.equal(await A.locator('.gal-tag').count(), 4);
 });
 
+await test('bestseller: only one item has the label; moving it asks first, and the site follows', async () => {
+  await nav(A, '#/admin/tests?type=package');
+  const pk = (await db(A)).items.filter((i) => i.type === 'package' && i.active);
+  const cur = (await db(A)).settings.bestseller_id;
+  const next = pk.find((p) => p.id !== cur);
+  assert.equal(await A.locator('.best-btn[aria-pressed=true]').count(), cur ? 1 : 0);
+  await A.click(`[data-best="${next.id}"]`);
+  assert.match(await A.textContent('.modal'), cur ? /Only one item can be the bestseller/ : /Only one item/);
+  await A.click('.modal [data-close], .modal .btn-ghost'); // cancel keeps it as it was
+  assert.equal((await db(A)).settings.bestseller_id, cur);
+  await A.click(`[data-best="${next.id}"]`); await A.click('.modal [data-ok]'); await toastHas(A, /is now the bestseller/);
+  assert.equal((await db(A)).settings.bestseller_id, next.id);
+  assert.equal(await A.locator('.best-btn[aria-pressed=true]').count(), 1);
+  assert.equal(await A.getAttribute(`[data-best="${next.id}"]`, 'aria-pressed'), 'true');
+  await nav(A, '#/packages'); await A.waitForSelector('.pkg-card');
+  assert.equal(await A.locator('.pkg-card .tag-accent', { hasText: 'Bestseller' }).count(), 1);
+  assert.match(await A.locator('.pkg-card', { has: A.locator('.tag-accent', { hasText: 'Bestseller' }) }).textContent(), new RegExp(next.name.slice(0, 12)));
+  // and off again
+  await nav(A, '#/admin/tests?type=package');
+  await A.click(`[data-best="${next.id}"]`); assert.match(await A.textContent('.modal'), /Remove the Bestseller label/);
+  await A.click('.modal [data-ok]'); await toastHas(A, /no longer the bestseller/);
+  assert.equal((await db(A)).settings.bestseller_id, null);
+  if (cur) { await A.click(`[data-best="${cur}"]`); await A.click('.modal [data-ok]'); await toastHas(A, /is now the bestseller/); }
+});
+
 await test('admin pages fit a phone screen', async () => {
   const p = await page({ width: 375, height: 760 }, { isMobile: true, hasTouch: true });
   await login(p, '9999999999', 'admin123');

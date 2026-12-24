@@ -15,6 +15,7 @@ export const OFFERS_REL = [
 ];
 
 export const SETTINGS = {
+  bestseller_id: 'pkg-basic-health-checkup',
   lab_name: "Talukder's Diagnostics",
   tagline: 'Accurate blood tests at honest prices. Free home sample collection. Reports in 24 hours.',
   phone: '7602796041',

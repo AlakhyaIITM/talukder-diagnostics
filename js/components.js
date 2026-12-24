@@ -51,6 +51,9 @@ export function priceBlock(it) {
   </div>`;
 }
 
+/** The one item the owner marked as the bestseller (Admin → Tests & packages). */
+export const isBestseller = (it) => !!it && store.settings?.bestseller_id === it.id;
+
 const iconFor = (it) => (it.type === 'package' ? 'gift' : CATEGORY_ICON[it.category] || 'flask');
 
 /** A test (or package) in a grid: what it is, what to expect, the price, Add. The whole card opens it. */
@@ -66,7 +69,7 @@ export function itemCard(it) {
     <div class="ic-top">
       <span class="ic-icon" aria-hidden="true">${icon(iconFor(it))}</span>
       <span class="ic-cat">${it.type === 'package' ? 'Health package' : it.category}</span>
-      ${it.popular ? html`<span class="tag tag-accent">Popular</span>` : ''}
+      ${isBestseller(it) ? html`<span class="tag tag-accent">Bestseller</span>` : it.popular ? html`<span class="tag tag-accent">Popular</span>` : ''}
     </div>
     <h3><a href="${itemUrl(it)}">${it.name}</a></h3>
     ${it.description ? html`<p class="item-desc">${it.description}</p>` : ''}
@@ -81,20 +84,25 @@ export function packageCard(it, { maxTests = 8 } = {}) {
   const tests = it.includes.map(itemById).filter(Boolean);
   const shown = tests.slice(0, maxTests);
   const p = priceOf(it, store.offers);
-  return html`<article class="card item-card pkg-card ${it.popular ? 'popular' : ''}">
+  return html`<article class="card item-card pkg-card">
     <div class="ic-top">
       <span class="ic-icon" aria-hidden="true">${icon('gift')}</span>
       <span class="ic-cat">${it.tag || 'Health package'}</span>
-      ${it.popular ? html`<span class="tag tag-accent">Bestseller</span>` : ''}
+      ${isBestseller(it) ? html`<span class="tag tag-accent">Bestseller</span>` : ''}
     </div>
     <h3><a href="${itemUrl(it)}">${it.name}</a></h3>
     ${it.description ? html`<p class="item-desc">${it.description}</p>` : ''}
     ${tests.length ? html`<p class="pkg-count"><b>${tests.length}</b> test${tests.length > 1 ? 's' : ''} included${needsFasting(it) ? html` <span class="meta-fast">· ${icon('drop')} Fasting</span>` : ''}</p>` : ''}
     ${shown.length ? html`<ul class="pkg-includes">${shown.map((t) => html`<li>${t.name.replace(/\s*\(.*\)$/, '')}</li>`)}${tests.length > shown.length ? html`<li class="pkg-more"><a href="${itemUrl(it)}">+${tests.length - shown.length} more</a></li>` : ''}</ul>` : ''}
-    ${p.offer ? html`<div class="offer-note">${icon('tag')} Extra ${p.offer.discount_type === 'percent' ? `${p.offer.value}%` : money(p.offer.value)} off applied</div>` : ''}
+    ${p.offer ? html`<div class="offer-note">${icon('tag')} ${p.offer.title.split('—')[0].trim()} price</div>` : ''}
     <div class="item-foot">${priceBlock(it)}${cartButton(it.id)}</div>
   </article>`;
 }
+
+// One short line under the coupon's title: what it applies to, and until when (the badge already says how much)
+const SCOPE = { packages: 'All health packages', tests: 'All tests', items: 'Selected tests' };
+const offerTerms = (o) => [o.min_order ? `Orders from ${money(o.min_order)}` : SCOPE[o.applies_to], o.end_date ? `till ${fmtDate(o.end_date)}` : 'limited period']
+  .filter(Boolean).join(' · ').replace(/^till/, 'Till').replace(/^limited/, 'Limited');
 
 /** An offer as a coupon: the saving, the terms, and the code with a Copy button (or "Applied automatically"). */
 export function offerCard(o, i = 0) {
@@ -102,9 +110,8 @@ export function offerCard(o, i = 0) {
   return html`<div class="offer-card ${i % 2 ? 'alt' : ''}">
     <div class="offer-badge"><b>${pct ? `${Number(o.value)}%` : `₹${Number(o.value)}`}</b><span>OFF</span></div>
     <div class="offer-body">
-      <h3>${o.title}</h3>
-      <p>${o.description}</p>
-      <p class="offer-terms">${o.end_date ? `Valid till ${fmtDate(o.end_date)}` : 'Limited period'}</p>
+      <h3>${o.title.split('—')[0].trim()}</h3>
+      <p class="offer-terms">${offerTerms(o)}</p>
     </div>
     <div class="offer-action">${o.coupon_code
       ? html`<button class="offer-code" type="button" data-copy-code="${o.coupon_code}"><span class="code">${o.coupon_code}</span><span class="offer-copy">Copy</span></button>`
