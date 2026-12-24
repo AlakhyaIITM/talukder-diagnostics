@@ -1,5 +1,5 @@
 // Cart: review tests, apply a coupon, then continue to checkout.
-import { html, render, $, money, toast, busy } from '../ui.js';
+import { html, render, $, money, toast, busy, flipList, swapFx } from '../ui.js';
 import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
@@ -15,7 +15,7 @@ export default async function cartPage(app) {
   await restoreCoupon();
   let couponMsg = '';
 
-  const draw = () => {
+  const paint = () => {
     const items = cartItems();
     if (!items.length) {
       render(root, html`<div class="container">
@@ -82,6 +82,14 @@ export default async function cartPage(app) {
         </aside>
       </div>
     </div>`);
+  };
+
+  // a removed test's neighbours close the gap; a new total (coupon, removal) crossfades instead of flipping
+  const draw = () => {
+    const was = $('.summary .total .num', root)?.textContent;
+    flipList(root, '.cart-line', (el) => el.querySelector('[data-remove]')?.dataset.remove, paint);
+    const now = $('.summary .total .num', root);
+    if (was && now && now.textContent !== was) swapFx(now);
   };
 
   const apply = async (code, btn) => {

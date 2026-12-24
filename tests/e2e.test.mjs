@@ -691,6 +691,8 @@ await test('book with a prescription: hero link → login → no tests chosen �
   await p.waitForSelector('#co-error:not([hidden])');
   assert.match(await p.textContent('#co-error'), /prescription/);
   await p.setInputFiles('#c-rx', { name: 'rx.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
+  await p.waitForSelector('#c-rx-preview:not([hidden]) img');
+  assert.match(await p.textContent('#c-rx-preview'), /rx\.png.*ready to send/s, 'the chosen prescription is shown back');
   await p.click('#checkout [type=submit]');
   await hashIs(p, /#\/booked\//);
   const id = p.url().split('/booked/')[1];

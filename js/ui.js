@@ -241,6 +241,29 @@ export function swapFx(el, { blur = true, duration = 200 } = {}) {
     { duration, easing: 'cubic-bezier(.23, 1, .32, 1)' });
 }
 
+/**
+ * Re-render a list without the rows teleporting: rows that stay slide from where they were to
+ * where they are now (FLIP, 240ms ease-out), so a removed row's neighbours close the gap.
+ * Under reduced motion they simply move.
+ */
+export function flipList(container, sel, key, change) {
+  const before = new Map([...container.querySelectorAll(sel)].map((el) => [key(el), el.getBoundingClientRect().top]));
+  change();
+  if (!before.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  container.querySelectorAll(sel).forEach((el) => {
+    const was = before.get(key(el)); if (was == null || !el.animate) return;
+    const dy = was - el.getBoundingClientRect().top;
+    if (Math.abs(dy) > 1) el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+  });
+}
+
+/** Something that just appeared because of a choice (more fields, a preview): 180ms fade with a 4px drop; fade only under reduced motion. */
+export function enterFx(el) {
+  if (!el?.animate) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, translate: '0 -4px' }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+}
+
 export function busy(btn, on = true, text = 'Please wait…') {
   if (!btn) return;
   if (on) { btn.dataset.txt = btn.innerHTML; btn.disabled = true; btn.textContent = text; }

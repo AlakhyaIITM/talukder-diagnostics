@@ -1,7 +1,7 @@
 // Checkout: who is the patient, home or lab, address, date + slot, extras, confirm.
 // With ?rx=1 it books from a doctor's prescription alone: no tests are chosen, the lab reads the
 // prescription, calls the patient and sets the tests (the cart is left as it is).
-import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone } from '../ui.js';
+import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone, enterFx, swapFx } from '../ui.js';
 import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
 import { labsOf, labMapLink } from '../labs.js';
@@ -112,7 +112,8 @@ export default async function checkoutPage(app, { query } = {}) {
           <h2 class="step-title" id="h-rx"><span class="step-no">${no()}</span>Your prescription</h2>
           <div class="field" style="margin-bottom:0"><label for="c-rx">Photo or PDF of the doctor’s prescription</label>
             <input id="c-rx" name="prescription" type="file" accept="image/*,application/pdf" required aria-describedby="c-rx-hint">
-            <span class="hint" id="c-rx-hint">Up to 3 MB. Make sure the test names can be read. On a phone you can take the photo now.</span></div>
+            <span class="hint" id="c-rx-hint">Up to 3 MB. Make sure the test names can be read. On a phone you can take the photo now.</span>
+            <div class="rx-preview" id="c-rx-preview" aria-live="polite" hidden></div></div>
         </section>` : ''}
 
         <section class="card card-pad" aria-labelledby="h-patient">
@@ -163,7 +164,8 @@ export default async function checkoutPage(app, { query } = {}) {
           <h2 class="step-title" id="h-extra"><span class="step-no">${no()}</span>Anything else? <span class="muted small">(optional)</span></h2>
           ${rxMode ? '' : html`<div class="field"><label for="c-rx">Doctor’s prescription</label>
             <input id="c-rx" name="prescription" type="file" accept="image/*,application/pdf">
-            <span class="hint">Photo or PDF, up to 3 MB. Helps us check the right tests.</span></div>`}
+            <span class="hint">Photo or PDF, up to 3 MB. Helps us check the right tests.</span>
+            <div class="rx-preview" id="c-rx-preview" aria-live="polite" hidden></div></div>`}
           ${referrerField(referrers, { id: 'c-ref', label: 'Referred by (doctor or pharmacy)' })}
           <div class="field" style="margin-bottom:0"><label for="c-notes">Notes for the lab</label><textarea id="c-notes" name="notes" rows="2" placeholder="e.g. ring the bell twice, elderly patient…"></textarea></div>
         </section>
@@ -191,20 +193,36 @@ export default async function checkoutPage(app, { query } = {}) {
   const drawSummary = () => {
     if (rxMode) return;
     const t = totals();
+    const was = $('#co-summary .total .num', root)?.textContent;
     render($('#co-summary', root), html`${store.coupon && !t.couponMessage ? html`<p class="small" style="margin:0 0 6px">${icon('tag')} Coupon <b>${store.coupon.coupon_code}</b></p>` : ''}
       ${t.couponMessage ? html`<p class="field-error">${t.couponMessage} <button type="button" class="link-btn" data-drop-coupon>Remove coupon</button></p>` : ''}
       ${orderSummary(t, s, { collection: st.collection })}`);
+    const now = $('#co-summary .total .num', root);
+    if (was && now && now.textContent !== was) swapFx(now); // home ↔ lab changes the total
+  };
+  // the chosen prescription, shown back so the patient can see it is the right, readable file
+  let rxUrl = null;
+  const drawRx = (file) => {
+    const box = $('#c-rx-preview', root); if (!box) return;
+    if (rxUrl) { URL.revokeObjectURL(rxUrl); rxUrl = null; }
+    if (!file) { box.hidden = true; render(box, ''); return; }
+    const isImg = file.type.startsWith('image/') && !/heic|heif/i.test(file.type);
+    if (isImg) rxUrl = URL.createObjectURL(file);
+    render(box, html`${isImg ? html`<img src="${rxUrl}" alt="Your prescription" width="64" height="64">` : html`<span class="rx-doc" aria-hidden="true">${icon('file')}</span>`}
+      <span><b>${file.name}</b><small>${file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1048576).toFixed(1)} MB`} · ready to send</small></span>`);
+    box.hidden = false; enterFx(box);
   };
   const drawSlots = () => render($('#slot-box', root), slotGrid());
   drawSummary();
 
   form.addEventListener('change', async (e) => {
     const t = e.target;
-    if (t.name === 'patient') { st.patient = t.value; render($('#patient-fields', root), patientFields()); }
+    if (t.name === 'patient') { st.patient = t.value; render($('#patient-fields', root), patientFields()); enterFx($('#patient-fields', root)); }
     if (t.name === 'collection') {
       st.collection = t.value;
       $('#address-box', root).hidden = st.collection !== 'home';
       $('#lab-address', root).hidden = st.collection !== 'lab';
+      enterFx($(st.collection === 'home' ? '#address-box' : '#lab-address', root));
       const lg = $('#lab-legend', root); if (lg) lg.textContent = st.collection === 'home' ? 'Which lab is nearest to you?' : 'Which lab will you visit?';
       drawSlots(); drawSummary();
     }
@@ -216,10 +234,13 @@ export default async function checkoutPage(app, { query } = {}) {
     if (t.name === 'date') {
       st.date = t.value;
       st.counts = await api.slotCounts(st.date).catch(() => ({}));
-      drawSlots();
+      drawSlots(); swapFx($('#slot-box', root), { blur: false, duration: 150 }); // the new day's slots, not a flash
     }
     if (t.name === 'slot') st.slot = t.value;
-    if (t.name === 'prescription' && t.files[0] && t.files[0].size > 3 * 1024 * 1024) { t.value = ''; toast('Please choose a file under 3 MB', 'error'); }
+    if (t.name === 'prescription') {
+      if (t.files[0] && t.files[0].size > 3 * 1024 * 1024) { t.value = ''; toast('Please choose a file under 3 MB', 'error'); }
+      drawRx(t.files[0]);
+    }
   });
   form.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
   form.addEventListener('click', (e) => {
@@ -309,4 +330,5 @@ export default async function checkoutPage(app, { query } = {}) {
       fail(ex.message, null);
     }
   });
+  return () => { if (rxUrl) URL.revokeObjectURL(rxUrl); };
 }
