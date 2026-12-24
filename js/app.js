@@ -261,7 +261,8 @@ function renderFloating() {
   }
   const staff = isAdmin() || /^\/(admin|invoice|collector)/.test(path);
   const wa = staff ? '' /* staff pages: the chat bubble would cover their buttons */ : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
-  // Phones, on the pages where people browse: one row in thumb reach (call, WhatsApp, and Book or the cart).
+  // Phones, on the pages where people browse: one row in thumb reach (call, WhatsApp, reports, and Book or the cart).
+  // Reports: patients mostly come back for a report, so it is one tap away (log in first if needed).
   // It stands in for the chat bubble and the cart bar there; the CSS shows it only on narrow screens.
   const dockOn = !staff && /^\/($|tests|packages|test\/|offers|contact)/.test(path);
   document.body.classList.toggle('has-dock', dockOn);
@@ -272,8 +273,9 @@ function renderFloating() {
     dock = html`<nav class="dock" aria-label="Quick actions">
       ${phone ? html`<a class="dock-btn" href="tel:+91${phone}">${icon('phone')}<span>Call</span></a>` : ''}
       <a class="dock-btn" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`)}" target="_blank" rel="noopener">${icon('whatsapp')}<span>WhatsApp</span></a>
+      <a class="dock-btn" href="${store.profile ? '#/account/tests' : `#/login?next=${encodeURIComponent('#/account/tests')}`}">${icon('file')}<span>Reports</span></a>
       ${t ? html`<a class="dock-main" href="#/cart"><span><b>${items.length} test${items.length > 1 ? 's' : ''} · ${money(t.total)}</b><small>View cart</small></span>${icon('chevron')}</a>`
-        : html`<a class="dock-main" href="#/tests"><span><b>Book a test</b><small>Home collection${homeIsFree(s, 0) ? ' free' : ''}</small></span>${icon('chevron')}</a>`}
+        : html`<a class="dock-main" href="#/tests"><span><b>Book a test</b><small>${homeIsFree(s, 0) ? 'Free home visit' : 'Home visit'}</small></span>${icon('chevron')}</a>`}
     </nav>`;
   }
   const was = document.querySelector('#floating .dock-main b')?.textContent;

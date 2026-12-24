@@ -198,6 +198,9 @@ await test('phone: the bottom dock calls, chats, books, and turns into the cart 
   assert.match(await mobile.getAttribute('.dock a[href^="tel:"]', 'href'), /^tel:\+91\d{10}$/);
   assert.match(await mobile.getAttribute('.dock a[href*="wa.me"]', 'href'), /wa\.me/);
   assert.match(await mobile.textContent('.dock-main'), /Book a test/);
+  assert.match(await mobile.getAttribute('.dock a:has-text("Reports")', 'href'), /account%2Ftests|account\/tests/, 'reports are one tap away');
+  const mainW = await mobile.evaluate(() => document.querySelector('.dock-main').getBoundingClientRect().width);
+  assert.ok(mainW >= 130, `the Book button keeps room for its label (${mainW}px)`);
   await mobile.locator('.rail [data-cart-id]').first().click();
   await mobile.waitForFunction(() => /1 test/.test(document.querySelector('.dock-main')?.textContent || ''));
   assert.equal(await mobile.getAttribute('.dock-main', 'href'), '#/cart');
