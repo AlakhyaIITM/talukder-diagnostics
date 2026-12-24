@@ -28,9 +28,12 @@ export default async function dashboard(root) {
   const noCollector = (d) => live.filter((b) => b.collection_type === 'home' && b.slot_date === d && ['pending', 'confirmed'].includes(b.status) && !b.collector_id).length;
   // a package with no tests listed shows customers an empty card
   const emptyPkgs = items.filter((i) => i.type === 'package' && i.active && !(i.includes || []).length);
+  // booked with only a prescription: someone has to read it, call the patient and set the tests
+  const rxTodo = live.filter((b) => ACTIVE.includes(b.status) && !(b.items || []).length);
   const recent = [...bookings].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
 
   const attention = [
+    [rxTodo.length, `prescription booking${rxTodo.length === 1 ? '' : 's'} to read: call the patient and set the tests`, '#/admin/bookings?status=remaining&when=all&tests=none', 'file'],
     [unconfirmed.length, 'new bookings to confirm', '#/admin/bookings?status=pending&when=upcoming', 'calendar'],
     [waitingReport.length, 'samples waiting for a report', '#/admin/reports', 'file'],
     [stale.length, 'samples over a week old, not paid: customer ghosted?', '#/admin/reports', 'clock'],

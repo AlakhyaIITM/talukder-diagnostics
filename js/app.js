@@ -78,7 +78,7 @@ async function router() {
   const m = match(path);
   const done = () => { document.body.dataset.nav = `${Date.now()}-${token}`; }; // lets automated tests know the page finished rendering
   if (!m) { render(root, notFound()); setTitle('Page not found'); done(); return; }
-  if (m.route.guard && !store.profile) { go(`#/login?next=${encodeURIComponent('#' + path)}`); return; }
+  if (m.route.guard && !store.profile) { go(`#/login?next=${encodeURIComponent('#' + path + (query.toString() ? `?${query}` : ''))}`); return; }
   if (m.route.guard === 'collector' && !isAdmin() && !isCollector()) { render(root, html`<div class="container empty"><h2>For sample collectors</h2><p>This page shows the home visits assigned to our collectors.</p><a class="btn btn-primary" href="#/account">My bookings</a></div>`); done(); return; }
   // admins don't shop or keep customer bookings: cart/checkout go to the walk-in form, account pages (except Profile) to the panel
   if (isAdmin() && /^\/(cart|checkout)$/.test(path)) { go('#/admin/new'); return; }
@@ -203,6 +203,7 @@ function renderFooter() {
         <div class="footer-cta-actions">
           ${phone ? html`<a class="btn btn-light btn-lg" href="tel:+91${phone}">${icon('phone')} Call ${fmtPhone(phone)}</a>` : ''}
           <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a>
+          <a class="btn btn-glass btn-lg" href="#/checkout?rx=1">${icon('file')} Book with a prescription</a>
         </div>
       </div>`}
       <div class="footer-top">

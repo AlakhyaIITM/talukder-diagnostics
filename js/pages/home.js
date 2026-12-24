@@ -78,7 +78,7 @@ export default function home(root) {
           <button class="btn btn-primary btn-sm" type="submit">Search</button>
           <div class="suggest" id="hs-list" role="listbox" aria-label="Matching tests" hidden></div>
         </form>
-        <div class="quick-chips" aria-label="Popular searches">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
+        <div class="quick-chips" aria-label="Quick links"><a class="chip chip-rx" href="#/checkout?rx=1">${icon('file')} Have a prescription?</a>${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
         <!-- the heartbeat runs under the search, on the left, where nothing covers it -->
         <svg class="hero-pulse" aria-hidden="true" focusable="false" viewBox="0 0 1200 120" preserveAspectRatio="none"><path class="pulse-base" d="${PULSE}"/><path class="pulse-run" d="${PULSE}" pathLength="1000"/></svg>
       </div>

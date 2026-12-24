@@ -363,7 +363,10 @@ export const demoApi = {
       if ((b.lat == null) !== (b.lng == null) || (b.lat != null && (Math.abs(b.lat) > 90 || Math.abs(b.lng) > 180))) throw new Error('That location doesn’t look right. Please try again or type the address.');
       const today = todayISO(); const s = d.settings;
       const days = Number(s.booking_days_ahead) || 30;
-      if (!b.items?.length) throw new Error('Please add at least one test');
+      // no tests is allowed only with the customer's own prescription: the lab sets the tests after a call
+      const rxOnly = !b.items?.length && typeof b.prescription_path === 'string' && b.prescription_path.startsWith(`${u.id}/`);
+      if (!b.items?.length && !rxOnly) throw new Error('Please add at least one test');
+      if (rxOnly) { b.items = []; b.coupon_code = null; }
       if (b.slot_date < today || b.slot_date > addDays(today, days)) throw new Error(`Please choose a date between today and ${days} days ahead`);
       const cat = b.items.map((l) => {
         const it = d.items.find((i) => i.id === l.id && i.active);

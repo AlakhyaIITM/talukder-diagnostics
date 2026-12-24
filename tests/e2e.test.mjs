@@ -670,6 +670,64 @@ await test('dashboard: family add/edit/remove, profile save, password change', a
   await ctx.close();
 });
 
+await test('book with a prescription: hero link → login → no tests chosen → the admin is prompted, sets the tests, the price follows', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/'); await p.waitForSelector('.hero .chip-rx');
+  const box = await p.locator('.hero .chip-rx').boundingBox();
+  assert.ok(box && box.y + box.height < 844 - 80, 'the prescription link is on the first phone screen, above the dock');
+  await p.evaluate(() => localStorage.setItem('td_cart_v1', JSON.stringify([{ id: 'lipid' }])));
+  await p.click('.hero .chip-rx');
+  await hashIs(p, /#\/login\?next=/);
+  await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await hashIs(p, /#\/checkout\?rx=1$/); await p.waitForSelector('#checkout');
+  assert.match(await p.textContent('h1'), /prescription/i);
+  assert.ok(!(await p.$('#co-summary')), 'no price summary before the tests are known');
+  await p.fill('#c-age', '52'); await p.selectOption('#c-gender', 'F');
+  await p.fill('#c-addr', '4 Station Road, Falakata 735211');
+  await p.click('.slot-chip:not(.disabled) >> nth=0');
+  await p.click('#checkout [type=submit]');
+  await p.waitForSelector('#co-error:not([hidden])');
+  assert.match(await p.textContent('#co-error'), /prescription/);
+  await p.setInputFiles('#c-rx', { name: 'rx.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
+  await p.click('#checkout [type=submit]');
+  await hashIs(p, /#\/booked\//);
+  const id = p.url().split('/booked/')[1];
+  assert.match(await p.textContent('.booked-facts'), /From your prescription/);
+  assert.match(await p.textContent('.booked-facts'), /tell you on the call/);
+  let b = await p.evaluate((x) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((y) => y.id === x), id);
+  assert.equal(b.items.length, 0); assert.equal(b.total, 0); assert.ok(b.prescription_path);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('td_cart_v1')).length), 1, 'the cart is kept for another booking');
+  // without a prescription, no tests is still refused
+  const err = await p.evaluate(async () => { const { demoApi } = await import('/js/api/demo.js'); try { await demoApi.createBooking({ patient_name: 'X', phone: '9876543210', collection_type: 'lab', slot_date: new Date().toISOString().slice(0, 10), slot_time: 'x', items: [], prescription_path: 'someone-else/rx.png' }); return ''; } catch (e) { return e.message; } });
+  assert.match(err, /at least one test/);
+  // the lab: the dashboard asks, the booking explains, Set the tests prices it
+  await p.evaluate(() => document.querySelector('[data-logout]')?.click());
+  await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9999999999'); await p.fill('#f-pass', 'admin123'); await p.click('#auth-form [type=submit]');
+  await hashIs(p, /#\/admin/); await p.waitForSelector('.attention');
+  const ask = p.locator('.attention a', { hasText: 'prescription booking' });
+  assert.match(await ask.textContent(), /1\s*prescription booking to read/);
+  await ask.click();
+  await hashIs(p, /tests=none/); await p.waitForSelector('#bk-rx');
+  await go(p, `#/admin/booking/${id}`);
+  await p.waitForSelector('.rx-todo');
+  await p.click('.rx-todo [data-set-tests]');
+  await p.waitForSelector('#tests-form');
+  await p.click('#tests-form [type=submit]');
+  assert.match(await p.textContent('#tests-form .form-error'), /at least one test/);
+  await p.fill('#tf-q', 'lipid'); await p.click('#tf-results [data-add] >> nth=0');
+  await p.fill('#tf-q', 'thyroid'); await p.click('#tf-results [data-add] >> nth=0');
+  assert.equal(await p.locator('#tf-lines li').count(), 2);
+  await p.click('#tests-form [type=submit]');
+  await p.waitForSelector('#tests-form', { state: 'detached' });
+  await p.waitForFunction(() => !document.querySelector('.rx-todo') && document.querySelectorAll('.price-lines li').length === 2);
+  b = await p.evaluate((x) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((y) => y.id === x), id);
+  assert.equal(b.items.length, 2); assert.ok(b.total > 0, 'priced from the catalogue');
+  assert.equal(b.total, b.subtotal - b.offer_discount - b.coupon_discount + b.home_charge);
+  await ctx.close();
+});
+
 await test('checkout retry after "slot is full" does not duplicate the family member', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p = await ctx.newPage();

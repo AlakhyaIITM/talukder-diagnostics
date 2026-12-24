@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, isAdmin, itemById } from '../store.js';
 import { setTitle } from '../nav.js';
-import { needsFasting } from '../items.js';
+import { needsFasting, testNames } from '../items.js';
 import { GENDER } from '../people.js';
 import { labById, labsOf, placeOf, mapsDirections, routeLinks, labPlace } from '../labs.js';
 import { PAYMENT_MODES } from '../invoice.js';
@@ -52,7 +52,7 @@ export default async function collectorPage(root) {
         <span class="visit-time">${b.slot_time || ''}</span>
       </div>
       <p class="visit-addr">${icon('pin')} <span>${b.address}${b.lat != null ? html` <span class="mini-tag">exact location</span>` : ''}</span></p>
-      <ul class="visit-tests">${b.items.map((l) => html`<li>${l.name}</li>`)}</ul>
+      <ul class="visit-tests">${testNames(b, { staff: true }).map((n) => html`<li>${n}</li>`)}</ul>
       ${fasting ? html`<p class="notice notice-warn small visit-note">${icon('drop')} Fasting test: check the patient hasn’t eaten for 8–12 hours.</p>` : ''}
       ${b.notes ? html`<p class="small visit-note"><b>Note:</b> ${b.notes}</p>` : ''}
       ${open ? html`

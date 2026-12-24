@@ -38,6 +38,15 @@ The public site works as usual, without shopping: there's no cart, and each test
 - The button at the end of a row moves a booking to its next step without opening it.
 - Filters are kept in the address bar, so you can bookmark "today's home visits".
 
+### Bookings made with a prescription
+Customers who don't know which tests they need can tap **Have a prescription?** on the home page, attach a photo of the doctor's prescription and pick a time, without choosing any tests. These bookings have **no tests and ₹0** until you set them.
+1. The dashboard shows **"N prescription bookings to read"**. Tap it to see only those bookings.
+2. Open one. A yellow box says *Booked with a prescription*. Tap **Open prescription** and read the tests.
+3. Call the patient with the tests and the price.
+4. Tap **Set the tests**, search and add each test or package, and **Save tests**. The prices, offers and home charge are worked out like an online booking. The confirmation message and the collector's list now show the tests.
+
+**Change tests** (next to *Tests & amount*) works the same way on any booking until its invoice is made. After that, change the tests on the invoice.
+
 ### Inside a booking
 - **Status buttons:** next step (**Upload report** after the sample is collected), cancel (asks first), restore a cancelled booking, undo a completed one.
 - **Price changed?** If you changed a test's price after the customer booked, a yellow note shows the old and new price. The booking keeps the price the customer saw.

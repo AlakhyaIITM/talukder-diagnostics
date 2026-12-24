@@ -353,6 +353,13 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
 .hero .search-box .btn { min-height: 44px; padding-left: 20px; padding-right: 20px; }
 .quick-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .hero .chip { background: rgba(255, 255, 255, .1); color: #fff; box-shadow: none; }
+/* the one action in the row of searches: book from a doctor's prescription */
+.hero .chip.chip-rx { background: #fff; color: var(--brand-ink); font-weight: 600; gap: 6px; }
+.chip-rx svg { width: 16px; height: 16px; flex: none; }
+@media (hover: hover) and (pointer: fine) { .hero .chip.chip-rx:hover { background: var(--brand-soft); color: var(--brand-ink); } }
+.rx-next { margin: 0 0 14px; padding-left: 1.2em; display: grid; gap: 6px; }
+.rx-todo { display: flex; gap: 10px; align-items: flex-start; }
+.rx-todo > svg { flex: none; margin-top: 2px; }
 @media (hover: hover) and (pointer: fine) { .hero .chip:hover { background: rgba(255, 255, 255, .18); color: #fff; box-shadow: none; } }
 .hero :focus-visible, .cta :focus-visible { outline-color: #fff; }
 @media (hover: hover) and (pointer: fine) { .btn-light:hover { background: #eef6f5; } }

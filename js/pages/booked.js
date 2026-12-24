@@ -1,7 +1,7 @@
 import { labById, labsOf } from '../labs.js';
 // Booking confirmation, shown right after checkout (#/booked/:id).
 import { html, render, money, fmtDate, waLink } from '../ui.js';
-import { needsFasting } from '../items.js';
+import { needsFasting, rxOnly, testNames } from '../items.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, itemById } from '../store.js';
@@ -21,10 +21,10 @@ export default async function bookedPage(root, { params }) {
     `Hello ${s.lab_name}, I just booked on your website.`,
     `Booking: ${b.booking_no}`,
     `Patient: ${b.patient_name}${b.patient_age != null ? `, ${b.patient_age} yrs` : ''}`,
-    `Tests: ${b.items.map((l) => l.name).join(', ')}`,
+    rxOnly(b) ? 'Tests: please read my prescription (attached to the booking)' : `Tests: ${b.items.map((l) => l.name).join(', ')}`,
     `${home ? 'Home collection' : 'Lab visit'}: ${fmtDate(b.slot_date)}, ${b.slot_time}`,
     home ? `Address: ${b.address}` : '',
-    `Total: ${money(b.total)} (pay at visit)`,
+    rxOnly(b) ? '' : `Total: ${money(b.total)} (pay at visit)`,
   ].filter(Boolean).join('\n');
 
   // a short tap of haptics with the tick (Android; iPhones ignore it), only for a moment that matters
@@ -39,8 +39,8 @@ export default async function bookedPage(root, { params }) {
         <div><dt>Patient</dt><dd>${b.patient_name}${b.patient_age != null ? html` <span class="muted">· ${b.patient_age} yrs</span>` : ''}</dd></div>
         <div><dt>${home ? 'Home collection' : 'Lab visit'}</dt><dd>${fmtDate(b.slot_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.slot_time}</dd></div>
         ${home ? html`<div><dt>Address</dt><dd>${b.address}</dd></div>` : html`<div><dt>Lab address</dt><dd>${labById(s, b.lab_id)?.address || labsOf(s)[0]?.address || ''}</dd></div>`}
-        <div><dt>Tests</dt><dd>${b.items.map((l) => l.name).join(', ')}</dd></div>
-        <div><dt>To pay at visit</dt><dd><b class="num">${money(b.total)}</b>${home && !Number(b.home_charge) ? html` <span class="free-tag small">Home collection FREE</span>` : ''}</dd></div>
+        <div><dt>Tests</dt><dd>${testNames(b).join(', ')}</dd></div>
+        ${rxOnly(b) ? html`<div><dt>To pay at visit</dt><dd>We’ll tell you on the call, from the tests on your prescription</dd></div>` : html`<div><dt>To pay at visit</dt><dd><b class="num">${money(b.total)}</b>${home && !Number(b.home_charge) ? html` <span class="free-tag small">Home collection FREE</span>` : ''}</dd></div>`}
       </dl>
 
       ${fasting ? html`<div class="notice notice-warn">${icon('drop')} <b>Fasting needed:</b> no food for 8–12 hours before your slot. Water is fine.</div>` : ''}

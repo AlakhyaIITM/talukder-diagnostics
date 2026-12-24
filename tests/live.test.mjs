@@ -321,6 +321,21 @@ await test('customer uploads prescription; admin can view; others cannot; custom
   await rejects(B.prescriptionUrl(path));
   await rejects(A.uploadReport({ id: 'x', user_id: ctx.A.id }, pdf()));
 });
+await test('book with only a prescription: priced at zero until the lab sets the tests; needs your own uploaded file', async () => {
+  const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'rx-only.jpg', { type: 'image/jpeg' });
+  const path = await A.uploadPrescription(file);
+  const base = { patient_name: 'A', phone: phones.A, collection_type: 'home', address: '1 Road, Falakata', ...(await freeSlot()), items: [], subtotal: 500, total: 500, home_charge: 0, coupon_code: 'FIRST100' };
+  const b = await A.createBooking({ ...base, prescription_path: path });
+  assert.equal(b.items.length, 0); assert.equal(Number(b.total), 0); assert.equal(Number(b.subtotal), 0);
+  assert.equal(Number(b.home_charge), 0, 'no home charge before the tests are known'); assert.equal(b.coupon_code, null);
+  await rejects(A.createBooking({ ...base, prescription_path: null }), /at least one/);
+  await rejects(A.createBooking({ ...base, prescription_path: `${ctx.A.id}/never-uploaded.jpg` }), /at least one/);
+  await rejects(B.createBooking({ ...base, prescription_path: path }), /at least one|not allowed/);
+  // the lab calls the patient, then sets the tests
+  const t = cartTotals([cbc, thy], offers, null, settings, 'home');
+  const u = await admin.updateBooking(b.id, { items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, coupon_discount: 0, coupon_code: null, home_charge: t.homeCharge, total: t.total });
+  assert.equal(u.items.length, 2); assert.equal(Number(u.total), t.total);
+});
 
 console.log('\nPasswords');
 await test('customer changes own password', async () => {

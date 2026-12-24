@@ -1,4 +1,6 @@
 // Checkout: who is the patient, home or lab, address, date + slot, extras, confirm.
+// With ?rx=1 it books from a doctor's prescription alone: no tests are chosen, the lab reads the
+// prescription, calls the patient and sets the tests (the cart is left as it is).
 import { html, render, $, $$, money, toast, busy, todayISO, addDays, fmtDate, validPhone, normalizePhone } from '../ui.js';
 import { needsFasting } from '../items.js';
 import { icon } from '../icons.js';
@@ -13,9 +15,11 @@ import { go, setTitle } from '../nav.js';
 import { referrerField, wireReferrerField, readReferrer } from '../referrals.js';
 
 
-export default async function checkoutPage(app) {
-  setTitle('Book your visit');
-  if (!cartItems().length) { go('#/cart'); return; }
+export default async function checkoutPage(app, { query } = {}) {
+  const rxMode = query?.get('rx') === '1';
+  setTitle(rxMode ? 'Book with a prescription' : 'Book your visit');
+  if (!rxMode && !cartItems().length) { go('#/cart'); return; }
+  const lineItems = () => (rxMode ? [] : cartItems());
   const root = document.createElement('div');
   app.append(root);
 
@@ -52,7 +56,7 @@ export default async function checkoutPage(app) {
   st.date = await freeDate();
   st.counts = await api.slotCounts(st.date).catch(() => ({}));
 
-  const totals = () => cartTotals(cartItems(), store.offers, store.coupon, s, st.collection);
+  const totals = () => cartTotals(lineItems(), store.offers, rxMode ? null : store.coupon, s, st.collection);
   const cap = Number(s.slot_capacity) || 0;
   const slotFull = (sl) => st.collection === 'home' && cap && (st.counts[sl] || 0) >= cap;
 
@@ -96,16 +100,23 @@ export default async function checkoutPage(app) {
     <option value="" ${!g ? 'selected' : ''} disabled>Select…</option>
     ${Object.entries(GENDER).map(([k, v]) => html`<option value="${k}" ${g === k ? 'selected' : ''}>${v}</option>`)}</select>`;
 
-  const homeFree = () => homeIsFree(s, cartTotals(cartItems(), store.offers, store.coupon, s, 'lab').total);
+  const homeFree = () => homeIsFree(s, cartTotals(lineItems(), store.offers, rxMode ? null : store.coupon, s, 'lab').total);
+  let step = 0; const no = () => ++step;
 
   render(root, html`<div class="container">
-    <header class="page-head"><h1>Book your visit</h1><p>No payment now — pay at your visit by cash, UPI or card.</p></header>
+    <header class="page-head"><h1>${rxMode ? 'Book with your prescription' : 'Book your visit'}</h1><p>${rxMode ? 'Send us the prescription and a time. We’ll call to confirm the tests and the price. Pay at your visit.' : 'No payment now — pay at your visit by cash, UPI or card.'}</p></header>
     <form id="checkout" class="detail-grid" novalidate>
       <div class="stack">
         <div class="form-error" id="co-error" role="alert" hidden></div>
+        ${rxMode ? html`<section class="card card-pad" aria-labelledby="h-rx">
+          <h2 class="step-title" id="h-rx"><span class="step-no">${no()}</span>Your prescription</h2>
+          <div class="field" style="margin-bottom:0"><label for="c-rx">Photo or PDF of the doctor’s prescription</label>
+            <input id="c-rx" name="prescription" type="file" accept="image/*,application/pdf" required aria-describedby="c-rx-hint">
+            <span class="hint" id="c-rx-hint">Up to 3 MB. Make sure the test names can be read. On a phone you can take the photo now.</span></div>
+        </section>` : ''}
 
         <section class="card card-pad" aria-labelledby="h-patient">
-          <h2 class="step-title" id="h-patient"><span class="step-no">1</span>Who is the test for?</h2>
+          <h2 class="step-title" id="h-patient"><span class="step-no">${no()}</span>Who is the test for?</h2>
           <div class="option-cards" id="patient-cards">
             <label class="option-card"><input type="radio" name="patient" value="self" checked><b>Myself</b><span>${me.name}</span></label>
             ${family.map((f) => html`<label class="option-card"><input type="radio" name="patient" value="${f.id}"><b>${f.name}</b><span>${f.relation}${f.age ? ` · ${f.age} yrs` : ''}</span></label>`)}
@@ -118,7 +129,7 @@ export default async function checkoutPage(app) {
         </section>
 
         <section class="card card-pad" aria-labelledby="h-where">
-          <h2 class="step-title" id="h-where"><span class="step-no">2</span>Where should we collect the sample?</h2>
+          <h2 class="step-title" id="h-where"><span class="step-no">${no()}</span>Where should we collect the sample?</h2>
           <div class="option-cards">
             ${s.home_collection_enabled === false ? '' : html`<label class="option-card"><input type="radio" name="collection" value="home" ${st.collection === 'home' ? 'checked' : ''}>
               <b>${icon('home')} At home</b><span id="home-fee">${homeFree() ? html`<span class="strike">${money(fee)}</span> <span class="free-tag">FREE</span>` : money(fee)}</span></label>`}
@@ -140,18 +151,19 @@ export default async function checkoutPage(app) {
         </section>
 
         <section class="card card-pad" aria-labelledby="h-when">
-          <h2 class="step-title" id="h-when"><span class="step-no">3</span>Preferred time</h2>
+          <h2 class="step-title" id="h-when"><span class="step-no">${no()}</span>Preferred time</h2>
           <p class="small muted step-hint">Taking a sample takes about 5 minutes. Pick the time that suits you best.</p>
           <div class="date-strip" role="radiogroup" aria-label="Date">${dateChips()}</div>
           <div id="slot-box">${slotGrid()}</div>
-          ${cartItems().some(needsFasting) ? html`<div class="notice notice-warn" style="margin-top:14px">${icon('drop')} Some tests need <b>8–12 hours of fasting</b> (water is fine). An early-morning slot is easiest.</div>` : ''}
+          ${lineItems().some(needsFasting) ? html`<div class="notice notice-warn" style="margin-top:14px">${icon('drop')} Some tests need <b>8–12 hours of fasting</b> (water is fine). An early-morning slot is easiest.</div>`
+            : rxMode ? html`<p class="small muted" style="margin:14px 0 0">${icon('drop')} If the prescription says fasting (often for sugar or lipid tests), pick an early-morning slot. We’ll tell you on the call.</p>` : ''}
         </section>
 
         <section class="card card-pad" aria-labelledby="h-extra">
-          <h2 class="step-title" id="h-extra"><span class="step-no">4</span>Anything else? <span class="muted small">(optional)</span></h2>
-          <div class="field"><label for="c-rx">Doctor’s prescription</label>
+          <h2 class="step-title" id="h-extra"><span class="step-no">${no()}</span>Anything else? <span class="muted small">(optional)</span></h2>
+          ${rxMode ? '' : html`<div class="field"><label for="c-rx">Doctor’s prescription</label>
             <input id="c-rx" name="prescription" type="file" accept="image/*,application/pdf">
-            <span class="hint">Photo or PDF, up to 3 MB. Helps us check the right tests.</span></div>
+            <span class="hint">Photo or PDF, up to 3 MB. Helps us check the right tests.</span></div>`}
           ${referrerField(referrers, { id: 'c-ref', label: 'Referred by (doctor or pharmacy)' })}
           <div class="field" style="margin-bottom:0"><label for="c-notes">Notes for the lab</label><textarea id="c-notes" name="notes" rows="2" placeholder="e.g. ring the bell twice, elderly patient…"></textarea></div>
         </section>
@@ -159,11 +171,16 @@ export default async function checkoutPage(app) {
 
       <aside class="card card-pad sticky-side">
         <h2 class="side-title">Your order</h2>
-        <ul class="mini-lines">${cartItems().map((it) => html`<li><span>${it.name}</span></li>`)}</ul>
-        <div id="co-summary"></div>
-        <button class="btn btn-primary btn-lg btn-block" type="submit">Confirm booking</button>
+        ${rxMode ? html`<ol class="rx-next small">
+            <li>We read your prescription.</li>
+            <li>We call you on the number above with the tests and the price.</li>
+            <li>We collect the sample at your time. Pay at the visit.</li></ol>
+          ${cartItems().length ? html`<p class="small muted" style="margin:0 0 12px">The tests in your cart stay there for another booking.</p>` : ''}`
+        : html`<ul class="mini-lines">${cartItems().map((it) => html`<li><span>${it.name}</span></li>`)}</ul>
+          <div id="co-summary"></div>`}
+        <button class="btn btn-primary btn-lg btn-block" type="submit">${rxMode ? 'Send prescription and book' : 'Confirm booking'}</button>
         <p class="small muted center" style="margin-top:10px">${icon('shield')} Pay at visit · Free cancellation before collection</p>
-        <a class="btn btn-ghost btn-block" href="#/cart" style="margin-top:8px">Edit cart</a>
+        ${rxMode ? html`<a class="btn btn-ghost btn-block" href="#/tests" style="margin-top:8px">Choose the tests yourself instead</a>` : html`<a class="btn btn-ghost btn-block" href="#/cart" style="margin-top:8px">Edit cart</a>`}
       </aside>
     </form>
   </div>`);
@@ -172,6 +189,7 @@ export default async function checkoutPage(app) {
   wireReferrerField(form);
   const err = $('#co-error', root);
   const drawSummary = () => {
+    if (rxMode) return;
     const t = totals();
     render($('#co-summary', root), html`${store.coupon && !t.couponMessage ? html`<p class="small" style="margin:0 0 6px">${icon('tag')} Coupon <b>${store.coupon.coupon_code}</b></p>` : ''}
       ${t.couponMessage ? html`<p class="field-error">${t.couponMessage} <button type="button" class="link-btn" data-drop-coupon>Remove coupon</button></p>` : ''}
@@ -244,6 +262,7 @@ export default async function checkoutPage(app) {
     }
     if (!validPhone(val('phone'))) return fail('Please enter a valid 10-digit mobile number.', 'phone');
     if (st.collection === 'home' && val('address').length < 10) return fail('Please enter the full address for home collection.', 'address');
+    if (rxMode && !f.prescription?.files?.[0]) return fail('Please add a photo or PDF of the prescription.', 'prescription');
     if (!st.slot) return fail('Please choose a time slot.', null);
     const t = totals();
     if (t.couponMessage) return fail(t.couponMessage, null);
@@ -275,12 +294,12 @@ export default async function checkoutPage(app) {
         ...(st.collection === 'home' && st.loc ? { lat: st.loc.lat, lng: st.loc.lng } : {}),
         slot_date: st.date, slot_time: st.slot,
         items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
-        coupon_code: store.coupon?.coupon_code || null, coupon_discount: t.couponDiscount,
+        coupon_code: rxMode ? null : store.coupon?.coupon_code || null, coupon_discount: t.couponDiscount,
         home_charge: t.homeCharge, total: t.total,
         ...readReferrer(form, referrers), notes: val('notes'), prescription_path,
         ...(store.profile?.role === 'admin' ? { user_id: me.id, source: 'online' } : {}),
       });
-      clearCart();
+      if (!rxMode) clearCart();
       notify();
       go(`#/booked/${booking.id}`);
     } catch (ex) {

@@ -7,8 +7,10 @@ import { GENDER } from '../../people.js';
 import { shell, NEXT, waTemplates, priceChanges, whenText, statusPatch, uploadButton } from './shared.js';
 import { invoiceDialog, recordPaymentDialog } from './invoice-form.js';
 import { payBadge, paymentRows, reportBlock } from '../../invoice.js';
-import { dueOf, paidOf, unpaidOf } from '../../pricing.js';
-import { store } from '../../store.js';
+import { dueOf, paidOf, unpaidOf, cartTotals, priceOf } from '../../pricing.js';
+import { rxOnly } from '../../items.js';
+import { searchItems } from '../../search.js';
+import { store, itemById } from '../../store.js';
 import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
@@ -36,6 +38,9 @@ export default async function bookingAdmin(root, { id, query }) {
   const changes = priceChanges(b);
   const next = NEXT[b.status];
   const idx = FLOW.indexOf(b.status);
+  const noTests = rxOnly(b);
+  // tests can change until the bill is made (after that the invoice is the record)
+  const canSetTests = !inv && ['pending', 'confirmed', 'sample_collected'].includes(b.status);
 
   render(root, shell('bookings', html`Booking <span translate="no">${b.booking_no}</span>`, html`
     <a class="back-link" href="#/admin/bookings">${icon('chevron', 'flip')} Bookings</a>
@@ -58,6 +63,13 @@ export default async function bookingAdmin(root, { id, query }) {
             ${!['completed', 'cancelled', 'ghosted'].includes(b.status) ? html`<button class="btn btn-ghost danger-text" data-status="cancelled">Cancel booking</button>` : ''}
           </div>
         </section>
+
+        ${noTests && b.status !== 'cancelled' ? html`<div class="notice notice-warn rx-todo" role="note">${icon('file')}
+          <div><b>Booked with a prescription. No tests set yet.</b>
+            <p class="small" style="margin:4px 0 10px">Open the prescription, call ${b.patient_name.split(' ')[0]} on +91 ${b.phone} with the tests and the price, then set the tests here. The confirmation message and the collector’s list use them.</p>
+            <div class="row" style="gap:8px">${b.prescription_path ? html`<button class="btn btn-outline btn-sm" data-rx>${icon('file')} Open prescription</button>` : ''}
+              <a class="btn btn-outline btn-sm" href="tel:+91${b.phone}">${icon('phone')} Call</a>
+              ${canSetTests ? html`<button class="btn btn-primary btn-sm" data-set-tests>Set the tests</button>` : ''}</div></div></div>` : ''}
 
         ${changes.length ? html`<div class="notice notice-warn">${icon('tag')} <b>Prices changed since this booking:</b>
           ${changes.map((c) => html`<div class="small">${c.name}: booked ${money(c.final)}, ${c.now === null ? 'no longer in the catalogue' : `now ${money(c.now)}`}</div>`)}
@@ -128,7 +140,8 @@ export default async function bookingAdmin(root, { id, query }) {
           </div>
         </section>
         <section class="card card-pad">
-          <h2 class="side-title">Tests & amount</h2>
+          <div class="row-between"><h2 class="side-title">Tests & amount</h2>${canSetTests && !noTests ? html`<button class="link-btn small" data-set-tests>Change tests</button>` : ''}</div>
+          ${noTests ? html`<p class="small muted" style="margin:0 0 10px">From the prescription: not set yet.</p>` : ''}
           <ul class="price-lines">${b.items.map((l) => html`<li><span>${l.name}</span><span class="num">${Number(l.final) < Number(l.price) ? html`<span class="strike muted small">${money(l.price)}</span> ` : ''}${money(l.final)}</span></li>`)}</ul>
           <div class="summary">
             <div class="summary-line"><span>Tests</span><span class="num">${money(b.subtotal)}</span></div>
@@ -146,6 +159,8 @@ export default async function bookingAdmin(root, { id, query }) {
               ${dueOf(inv) > 0 ? html`<button class="btn btn-primary btn-sm" data-inv-pay>${icon('check')} Record payment</button>` : ''}
             </div>`
             : b.status === 'cancelled' ? html`<p class="small muted" style="margin:0">Cancelled bookings aren’t billed.</p>`
+            : noTests ? html`<p class="small muted" style="margin:0 0 10px">Set the tests from the prescription first. The invoice starts from them.</p>
+              ${canSetTests ? html`<button class="btn btn-primary btn-block" data-set-tests>Set the tests</button>` : ''}`
             : html`<p class="small muted" style="margin:0 0 10px">No invoice yet. Check the prices, add any extra tests or a discount, then print or send it.</p>
               <button class="btn btn-primary btn-block" data-inv-new>${icon('file')} Create invoice</button>`}
           </div>
@@ -175,6 +190,7 @@ export default async function bookingAdmin(root, { id, query }) {
     if (e.target.closest('[data-rx]')) openFile(() => api.prescriptionUrl(b.prescription_path));
     if (e.target.closest('[data-ghost]')) { ghostDialog(b, inv).then((done) => done && go(`#/admin/booking/${b.id}`)); return; }
     if (e.target.closest('[data-reopen]')) { reopenDialog(b, listed).then((done) => done && go(`#/admin/booking/${b.id}`)); return; }
+    if (e.target.closest('[data-set-tests]')) { testsDialog(b).then((saved) => { if (saved) go(`#/admin/booking/${b.id}`); }); return; }
     if (e.target.closest('[data-inv-new]')) {
       invoiceDialog({ booking: b }).then((saved) => { if (saved) go(`#/invoice/${saved.id}`); });
     }
@@ -236,6 +252,81 @@ export default async function bookingAdmin(root, { id, query }) {
     try { b = await api.updateBooking(b.id, { admin_notes: e.target.elements.admin_notes.value.trim() }); toast('Notes saved'); }
     catch (ex) { toast(ex.message, 'error'); }
     busy(btn, false);
+  });
+}
+
+/**
+ * Set or change a booking's tests (mainly for bookings made with a prescription only). Prices come
+ * from the catalogue with today's offers, like checkout; the booking's coupon is kept if it still applies.
+ */
+function testsDialog(b) {
+  return new Promise((resolve) => {
+    let saved = null;
+    const s = store.settings;
+    const st = { ids: b.items.map((l) => l.id).filter((id) => itemById(id)) };
+    const coupon = b.coupon_code ? store.offers.find((o) => o.coupon_code === b.coupon_code) || null : null;
+    const m = modal(html`<h2>${rxOnly(b) ? 'Set the tests' : 'Change tests'}</h2>
+      <p class="muted small" style="margin-top:-6px">${b.patient_name} · Booking <span translate="no">${b.booking_no}</span>${b.prescription_path ? html` · <button type="button" class="link-btn" data-tf-rx>Open the prescription</button>` : ''}</p>
+      <form id="tests-form" novalidate>
+        <div class="form-error" role="alert" hidden></div>
+        <span class="label" id="tf-l">Tests</span>
+        <ul class="inv-lines" id="tf-lines" aria-labelledby="tf-l"></ul>
+        <div class="field inv-add">
+          <label for="tf-q">Add a test or package</label>
+          <input id="tf-q" type="search" placeholder="Search by name or code…" autocomplete="off" spellcheck="false">
+          <ul id="tf-results" class="pick-list" aria-label="Search results"></ul>
+        </div>
+        <div class="summary" id="tf-sum" aria-live="polite"></div>
+        <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button>
+          <button class="btn btn-primary" type="submit">Save tests</button></div>
+      </form>`, { wide: true, onClose: () => resolve(saved) });
+    const $m = (q) => m.el.querySelector(q);
+    const form = $m('#tests-form');
+    const totals = () => cartTotals(st.ids.map(itemById), store.offers, coupon, s, b.collection_type);
+    const draw = () => {
+      render($m('#tf-lines'), st.ids.length ? st.ids.map((id, i) => { const it = itemById(id); const p = priceOf(it, store.offers); return html`<li>
+        <span class="inv-name"><b>${it.name}</b>${p.final < p.base ? html`<span class="sub">List ${money(p.base)}</span>` : ''}</span>
+        <span class="num">${money(p.final)}</span>
+        <button type="button" class="icon-btn" data-drop="${i}" aria-label="Remove ${it.name}">${icon('trash')}</button></li>`; })
+        : html`<li class="muted small">No tests yet. Search below.</li>`);
+      const t = totals();
+      render($m('#tf-sum'), html`<div class="summary-line"><span>Tests</span><span class="num">${money(t.subtotal)}</span></div>
+        ${t.offerDiscount ? html`<div class="summary-line discount"><span>Offers</span><span class="num">−${money(t.offerDiscount)}</span></div>` : ''}
+        ${t.couponDiscount ? html`<div class="summary-line discount"><span>Coupon ${coupon.coupon_code}</span><span class="num">−${money(t.couponDiscount)}</span></div>` : ''}
+        ${b.collection_type === 'home' ? html`<div class="summary-line"><span>Home collection</span><span>${t.homeCharge ? money(t.homeCharge) : html`<span class="free-tag">FREE</span>`}</span></div>` : ''}
+        <div class="summary-line total"><span>Total to pay at the visit</span><span class="num">${money(t.total)}</span></div>`);
+    };
+    const drawResults = (q) => {
+      const res = q ? searchItems(store.items, q, itemById).filter((it) => it.active !== false && !st.ids.includes(it.id)).slice(0, 6) : [];
+      render($m('#tf-results'), res.map((it) => html`<li><button type="button" data-add="${it.id}">
+        <span><b>${it.name}</b><span class="sub">${it.type === 'package' ? 'Package' : it.category}</span></span>
+        <span class="num">${money(priceOf(it, store.offers).final)}</span>${icon('plus')}</button></li>`));
+    };
+    draw();
+    form.addEventListener('input', (e) => { if (e.target.id === 'tf-q') drawResults(e.target.value.trim()); });
+    m.el.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-tf-rx]')) {
+        const w = window.open('', '_blank');
+        try { const url = await api.prescriptionUrl(b.prescription_path); if (w) { w.opener = null; w.location = url; } else location.href = url; }
+        catch (ex) { w?.close(); toast(ex.message, 'error'); }
+        return;
+      }
+      const drop = e.target.closest('[data-drop]');
+      if (drop) { st.ids.splice(Number(drop.dataset.drop), 1); draw(); return; }
+      const add = e.target.closest('[data-add]');
+      if (add) { st.ids.push(add.dataset.add); $m('#tf-q').value = ''; drawResults(''); draw(); $m('#tf-q').focus(); }
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = form.querySelector('.form-error');
+      if (!st.ids.length) { err.textContent = 'Add at least one test.'; err.hidden = false; $m('#tf-q').focus(); return; }
+      const t = totals();
+      const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
+      try {
+        saved = await api.updateBooking(b.id, { items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, coupon_discount: t.couponDiscount, coupon_code: t.couponDiscount ? coupon.coupon_code : null, home_charge: t.homeCharge, total: t.total });
+        toast(`Tests saved · ${money(t.total)}`); m.close();
+      } catch (ex) { busy(btn, false); err.textContent = ex.message; err.hidden = false; }
+    });
   });
 }
 

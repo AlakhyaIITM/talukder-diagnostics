@@ -6,6 +6,7 @@ import { api } from '../api/index.js';
 import { store, notify, addToCart, itemById } from '../store.js';
 import { go, setTitle } from '../nav.js';
 import { RELATIONS, GENDER } from '../people.js';
+import { rxOnly, testNames } from '../items.js';
 import { reviewButtons } from '../reviews.js';
 import { labsOf, labById } from '../labs.js';
 import { payBadge, paymentRows, payLine } from '../invoice.js';
@@ -79,7 +80,7 @@ async function bookingsList(root, shell, query) {
 }
 
 function bookingCard(b) {
-  const names = b.items.map((l) => l.name);
+  const names = testNames(b);
   const when = `${fmtDate(b.slot_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.slot_time}`;
   return html`<li><a class="card booking-card" href="#/account/booking/${b.id}">
     <div class="booking-card-top"><span class="booking-no" translate="no">${b.booking_no}</span>${statusBadge(b.status)}</div>
@@ -121,7 +122,7 @@ async function testsView(root, shell) {
         <div class="order-main">
           <p class="order-state ${b.report_path ? 'ok' : ''}">${b.report_path ? html`${icon('check')} Report ready · ${fmtDate(b.report_uploaded_at)}`
             : b.status === 'ghosted' ? html`${icon('x')} Closed: bill not paid. Please contact the lab.` : html`${icon('flask')} Sample is being tested`}</p>
-          <ul class="order-tests">${b.items.map((l) => html`<li>${l.name}</li>`)}</ul>
+          <ul class="order-tests">${testNames(b).map((n) => html`<li>${n}</li>`)}</ul>
           ${inv ? html`<p class="small muted order-pay">Invoice <span translate="no">${inv.invoice_no}</span> · ${payBadge(inv, true)}${due > 0 ? html` <span class="due-tag">Pay ${money(due)} when you collect the report</span>` : ''}</p>` : ''}
           <p class="small muted order-rx">${b.prescription_path ? html`${icon('file')} Prescription attached` : 'No prescription attached'}</p>
         </div>
@@ -253,6 +254,7 @@ async function bookingDetail(root, id, shell) {
         </section>` : ''}
         <section class="card card-pad">
           <h2 class="side-title">Tests</h2>
+          ${rxOnly(b) ? html`<p class="notice small" style="margin:0 0 12px">${icon('file')} You booked with your prescription. We’ll call you on +91 ${b.phone} to confirm the tests and the price before the visit.</p>` : ''}
           <ul class="price-lines">${b.items.map((l) => html`<li><span>${l.name}</span><span class="num">${Number(l.final) < Number(l.price) ? html`<span class="strike muted small">${money(l.price)}</span> ` : ''}${money(l.final)}</span></li>`)}</ul>
           <div class="summary">
             <div class="summary-line"><span>Tests</span><span class="num">${money(b.subtotal)}</span></div>

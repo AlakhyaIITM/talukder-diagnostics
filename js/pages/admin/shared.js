@@ -1,6 +1,6 @@
 // Shared pieces for the admin panel: layout, booking status flow, WhatsApp templates.
 import { html, raw, money, fmtDate, waLink, statusBadge } from '../../ui.js';
-import { needsFasting } from '../../items.js';
+import { needsFasting, rxOnly, testNames } from '../../items.js';
 import { icon } from '../../icons.js';
 import { store, itemById } from '../../store.js';
 import { priceOf, dueOf } from '../../pricing.js';
@@ -48,7 +48,7 @@ export const statusPatch = (b, to) => ({ status: to, ...(to === 'sample_collecte
 
 export const whenText = (b) => `${fmtDate(b.slot_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.slot_time || 'Walk-in'}`;
 export const testsText = (b, n = 2) => {
-  const names = b.items.map((l) => l.name);
+  const names = testNames(b, { staff: true });
   return names.slice(0, n).join(', ') + (names.length > n ? ` +${names.length - n} more` : '');
 };
 
@@ -71,7 +71,7 @@ export function waTemplates(b, inv = null) {
   const review = reviewUrlFor(s, b.lab_id);
   const due = inv ? dueOf(inv) : 0;
   return [
-    ['confirm', 'Booking confirmed', `Hello ${b.patient_name}, your booking ${b.booking_no} at ${s.lab_name} is confirmed for ${when}${b.collection_type === 'home' ? ' (home collection)' : ' at our lab'}.\nTests: ${b.items.map((l) => l.name).join(', ')}.${fasting ? '\nPlease fast for 8–12 hours before the test (water is fine).' : ''}\nTotal: ${money(b.total)}, pay at the visit.`],
+    ['confirm', 'Booking confirmed', `Hello ${b.patient_name}, your booking ${b.booking_no} at ${s.lab_name} is confirmed for ${when}${b.collection_type === 'home' ? ' (home collection)' : ' at our lab'}.\nTests: ${rxOnly(b) ? 'as on your prescription' : b.items.map((l) => l.name).join(', ')}.${fasting ? '\nPlease fast for 8–12 hours before the test (water is fine).' : ''}${rxOnly(b) ? '' : `\nTotal: ${money(b.total)}, pay at the visit.`}`],
     ['onway', 'Collector on the way', `Hello ${b.patient_name}, our sample collector is on the way for booking ${b.booking_no}. See you shortly!`],
     ['report', 'Report ready', `Hello ${b.patient_name}, the report for booking ${b.booking_no} is ready.${due > 0 ? `\nBalance to pay: ${money(due)} (cash, UPI or card) when you collect it.` : ''}${b.user_id ? `\nDownload it from your account: ${site}#/account/booking/${b.id}` : '\nPlease collect it from the lab or reply here and we will send it.'}\nThank you for choosing ${s.lab_name}.${review ? `\nIf we looked after you well, please rate us on Google: ${review}` : ''}`],
     ...(review && b.status === 'completed' ? [['review', 'Ask for a Google review', reviewMessage(s, b, review)]] : []),
