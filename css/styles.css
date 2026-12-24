@@ -413,6 +413,15 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
 .hs-price { font-weight: var(--w-semibold); font-variant-numeric: tabular-nums; font-size: .92rem; }
 .suggest .hs-all { gap: 10px; color: var(--brand-ink); font-weight: var(--w-medium); font-size: .92rem; box-shadow: 0 -1px 0 var(--line); border-radius: 0 0 14px 14px; margin-top: 4px; }
 .suggest .hs-all .icon { width: 18px; height: 18px; color: var(--brand); flex: none; margin: 0 9px; }
+.suggest [role=group] { display: block; }
+.suggest [role=group] + [role=group] { box-shadow: 0 -1px 0 var(--line); margin-top: 4px; padding-top: 4px; }
+.hs-label { display: block; padding: 8px 10px 4px; font-size: .78rem; font-weight: var(--w-semibold); color: var(--muted); }
+.hs-ic-plain { background: var(--fill); color: var(--muted); }
+.suggest .hs-clear { min-height: 44px; gap: 10px; color: var(--muted); font-size: .88rem; }
+.suggest .hs-clear .icon { width: 16px; height: 16px; flex: none; margin: 0 10px; }
+/* the WhatsApp bubble would sit on top of the list's prices on a phone */
+.wa-float { transition: transform 120ms var(--ease-out), opacity 150ms var(--ease-out); }
+body.suggest-open .wa-float { opacity: 0; pointer-events: none; }
 
 /* "What would you like to check?" */
 .finder-tabs { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -16px 16px; padding: 4px 16px; }
@@ -464,6 +473,16 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
     scrollbar-width: none; margin: 0 -16px; padding: 4px 16px 10px; scroll-padding: 0 16px; }
   .rail::-webkit-scrollbar { display: none; }
   .rail > * { scroll-snap-align: start; }
+}
+.head-actions { display: flex; align-items: center; gap: 8px; }
+.rail-nav { display: none; gap: 4px; }
+.rail-nav .icon-btn { background: var(--fill); color: var(--ink); border-radius: 50%; transition: opacity 150ms var(--ease-out), transform 100ms var(--ease-out); }
+.rail-nav .icon-btn:disabled { opacity: .4; cursor: default; }
+.rail-nav .icon-btn:active:disabled { transform: none; }
+.rail-prev .icon { transform: rotate(180deg); }
+@media (max-width: 759px) {
+  .rail-nav { display: inline-flex; order: 2; } /* arrows on the right, the "All …" link on the left */
+  .head-actions:has(.rail-nav) { flex: 1 1 100%; justify-content: space-between; }
 }
 
 /* the whole card opens the test; the Add button and other links stay on top */
@@ -1107,6 +1126,9 @@ body.has-cart-bar main { padding-bottom: 84px; }
 #toasts { position: fixed; z-index: var(--z-toast); left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: max-content; max-width: 92vw; }
 .toast { background: rgba(29, 29, 31, .94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: #fff; padding: 11px 18px; border-radius: 14px; font-size: .92rem; font-weight: var(--w-medium); box-shadow: 0 8px 24px rgba(0, 0, 0, .2); transition: opacity 400ms ease, transform 400ms ease; }
 .toast-err { background: #c5221f; }
+.toast { text-align: center; text-wrap: balance; }
+/* with the cart bar showing, toasts sit above it instead of on top of it */
+body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .live-pill { position: fixed; z-index: var(--z-toast); left: 0; right: 0; margin: 0 auto; width: max-content; top: calc(76px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 10px 30px rgba(0, 0, 0, .16); font-weight: var(--w-medium); animation: toast-in var(--med) var(--ease-out); }
 .toast.out { opacity: 0; transform: translateY(6px); }
 /* toasts enter with a transition, not keyframes, so a new one arriving mid-animation never restarts the others */

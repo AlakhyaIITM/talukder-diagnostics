@@ -140,6 +140,39 @@ await test('"What would you like to check?": tabs switch the list, arrow keys mo
   await desktop.click('.faq-item summary >> nth=0');
   assert.match(await desktop.textContent('.faq-item[open] .faq-a'), /free/i);
 });
+await test('empty search box shows recent and most-booked tests; recent can be cleared; picked concern is remembered', async () => {
+  await go(desktop, '#/');
+  const box = '#hero-search input';
+  await desktop.click(box);
+  await desktop.waitForSelector('#hs-list:not([hidden]) [role=group]');
+  assert.match(await desktop.textContent('#hs-list'), /Recent/, 'the test opened earlier is listed');
+  assert.match(await desktop.textContent('#hs-list'), /Most booked/);
+  const clear = desktop.locator('#hs-list .hs-clear');
+  await clear.click();
+  assert.doesNotMatch(await desktop.textContent('#hs-list'), /Recent/, 'clearing removes the recent group');
+  assert.equal(await desktop.evaluate(() => localStorage.getItem('td_recent')), null);
+  await desktop.press(box, 'Escape');
+  // the concern picked in the previous test (heart) is selected again
+  assert.equal(await desktop.getAttribute('.finder-tab[data-key=heart]', 'aria-selected'), 'true');
+  // the cart toast names the test
+  await desktop.click('#fp [data-cart-id]');
+  await desktop.waitForSelector('.toast');
+  assert.match(await desktop.textContent('.toast:last-child'), /added · 1 in cart/);
+  await desktop.click('#fp [data-cart-id]');
+  await desktop.waitForFunction(() => !document.querySelector('.cart-count'));
+});
+await test('phone: swipe rows have previous / next buttons that move them', async () => {
+  await go(mobile, '#/');
+  const rail = mobile.locator('.rail').first();
+  const prev = mobile.locator('.rail-prev').first(); const next = mobile.locator('.rail-next').first();
+  assert.equal(await prev.isDisabled(), true, 'at the start there is nothing before');
+  await next.click();
+  await mobile.waitForFunction(() => document.querySelector('.rail').scrollLeft > 50);
+  await mobile.waitForFunction(() => !document.querySelector('.rail-prev').disabled);
+  await prev.click();
+  await mobile.waitForFunction(() => document.querySelector('.rail').scrollLeft < 5);
+  assert.ok(await rail.isVisible());
+});
 await test('tests page: live search, category & type filters, sort, empty state', async () => {
   await go(desktop, '#/tests');
   const total = (await desktop.$$('#results .item-card')).length;

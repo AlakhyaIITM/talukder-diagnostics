@@ -276,7 +276,16 @@ document.addEventListener('click', async (e) => {
     const id = cartBtn.dataset.cartId;
     const adding = !inCart(id);
     toggleCart(id);
-    toast(adding ? 'Added to cart' : 'Removed from cart');
+    // say what changed and where the cart stands; the badge gives a small bump, and Android phones a tick
+    const name = store.items.find((i) => i.id === id)?.name;
+    const n = store.cart.length;
+    toast(adding ? `${name ? `${name} added` : 'Added to cart'} · ${n} in cart` : `${name ? `${name} removed` : 'Removed from cart'}${n ? ` · ${n} left` : ''}`);
+    if (adding) {
+      if (matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(10);
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        $('.cart-count')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+      }
+    }
     return;
   }
   if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.remove('closing'); $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mnav-links a')?.focus({ preventScroll: true }); return; }

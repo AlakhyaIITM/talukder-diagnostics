@@ -54,6 +54,8 @@ export default function home(root) {
       .sort((a, b) => (b.popular - a.popular) || (a.sort - b.sort));
     return { key, label, ic, list, href: cats ? `#/tests?cat=${encodeURIComponent(cats[0])}` : '#/packages' };
   }).filter((c) => c.list.length);
+  let picked = 0; // the concern picked last time on this visit comes back selected
+  try { picked = Math.max(0, concerns.findIndex((c) => c.key === sessionStorage.getItem('td_concern'))); } catch { /* private mode */ }
 
   render(root, html`
   <section class="hero ${seen ? 'intro-seen' : ''}">
@@ -70,7 +72,7 @@ export default function home(root) {
           <input name="q" type="search" placeholder="Search thyroid, CBC, sugar…" aria-label="Search tests" autocomplete="off" spellcheck="false" enterkeyhint="search"
             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hs-list">
           <button class="btn btn-primary btn-sm" type="submit">Search</button>
-          <ul class="suggest" id="hs-list" role="listbox" aria-label="Matching tests" hidden></ul>
+          <div class="suggest" id="hs-list" role="listbox" aria-label="Matching tests" hidden></div>
         </form>
         <div class="quick-chips">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
         <div class="hero-ctas">
@@ -107,9 +109,9 @@ export default function home(root) {
     <div class="container">
       <div class="section-head"><div><h2 id="finder-title">What would you like to check?</h2><p>Pick a concern to see the tests most people book for it</p></div></div>
       <div class="finder-tabs" role="tablist" aria-label="Health concerns">${concerns.map((c, i) => html`
-        <button class="finder-tab" role="tab" id="ft-${c.key}" aria-controls="fp" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-key="${c.key}">${icon(c.ic)}<span>${c.label}</span></button>`)}
+        <button class="finder-tab" role="tab" id="ft-${c.key}" aria-controls="fp" aria-selected="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-key="${c.key}">${icon(c.ic)}<span>${c.label}</span></button>`)}
       </div>
-      <div class="finder-panel" id="fp" role="tabpanel" aria-labelledby="ft-${concerns[0].key}" tabindex="0">${finderPanel(concerns[0])}</div>
+      <div class="finder-panel" id="fp" role="tabpanel" aria-labelledby="ft-${concerns[picked].key}" tabindex="0">${finderPanel(concerns[picked])}</div>
     </div>
   </section>` : ''}
 
@@ -147,7 +149,7 @@ export default function home(root) {
 
   <section class="section">
     <div class="container">
-      <div class="section-head"><div><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div>
+      <div class="section-head"><div><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><div class="head-actions">${railNav('packages')}<a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div></div>
       <div class="grid grid-3 rail">${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
     </div>
   </section>
@@ -156,7 +158,7 @@ export default function home(root) {
 
   <section class="section defer">
     <div class="container">
-      <div class="section-head"><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
+      <div class="section-head"><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><div class="head-actions">${railNav('tests')}<a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div></div>
       <div class="grid grid-4 rail">${popularTests.map(itemCard)}</div>
     </div>
   </section>
@@ -229,7 +231,8 @@ export default function home(root) {
 
   tilt(root.querySelector('.hero'));
   if (!seen) countUp(root.querySelectorAll('.hero .stat b'));
-  suggest(root.querySelector('#hero-search'));
+  const closeSuggest = suggest(root.querySelector('#hero-search'));
+  root.querySelectorAll('.rail').forEach(rail);
   finder(root.querySelector('.finder'), concerns);
   const offHero = heroHeader(root.querySelector('.hero'));
 
@@ -261,7 +264,21 @@ export default function home(root) {
     const q = e.target.q.value.trim();
     go(q ? `#/tests?q=${encodeURIComponent(q)}` : '#/tests');
   });
-  return offHero; // the router calls this when the page is left
+  return () => { offHero(); closeSuggest(); }; // the router calls this when the page is left
+}
+
+// Phones: the swipe rows also get previous / next buttons, so moving through them never needs a swipe
+const railNav = (what) => html`<span class="rail-nav"><button class="icon-btn rail-prev" type="button" aria-label="Previous ${what}" disabled>${icon('chevron')}</button><button class="icon-btn rail-next" type="button" aria-label="Next ${what}">${icon('chevron')}</button></span>`;
+function rail(el) {
+  const nav = el.closest('.container')?.querySelector('.rail-nav'); if (!nav) return;
+  const [prev, next] = nav.querySelectorAll('button');
+  const step = () => { const c = el.firstElementChild; return c ? c.getBoundingClientRect().width + parseFloat(getComputedStyle(el).columnGap || 0) : el.clientWidth; };
+  let raf = 0;
+  const sync = () => { raf = 0; const max = el.scrollWidth - el.clientWidth - 2; prev.disabled = el.scrollLeft <= 2; next.disabled = el.scrollLeft >= max; };
+  el.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(sync); }, { passive: true });
+  prev.addEventListener('click', () => el.scrollBy({ left: -step(), behavior: REDUCED() ? 'auto' : 'smooth' }));
+  next.addEventListener('click', () => el.scrollBy({ left: step(), behavior: REDUCED() ? 'auto' : 'smooth' }));
+  sync();
 }
 
 // While the dark hero is under the header, the header turns to dark glass and joins it; past the hero it
@@ -352,44 +369,83 @@ const testimonialCards = (list) => (list.length ? html`<div class="grid grid-3">
 // ---------------------------------------------------------------------
 // Live suggestions under the hero search (an ARIA combobox): type, use the arrow keys, Enter opens the test
 // ---------------------------------------------------------------------
+// Recent searches stay on this device only (at most 4), and one option clears them: a shared family phone
+// shouldn't keep showing what someone looked up.
+const RECENT = 'td_recent';
+const recentList = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } };
+const saveRecent = (list) => { try { if (list.length) localStorage.setItem(RECENT, JSON.stringify(list.slice(0, 4))); else localStorage.removeItem(RECENT); } catch { /* private mode */ } };
+const remember = (entry) => saveRecent([entry, ...recentList().filter((x) => x !== entry)]);
+
 function suggest(form) {
   const input = form.q; const list = form.querySelector('#hs-list');
-  let results = [], shown = [], active = -1;
-  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
+  let opts = [], active = -1; // each option: { go: () => void } in the order they're shown
+  const setOpen = (on) => { list.hidden = !on; input.setAttribute('aria-expanded', String(on)); document.body.classList.toggle('suggest-open', on); };
+  const close = () => { setOpen(false); input.removeAttribute('aria-activedescendant'); active = -1; };
   const mark = (name, q) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? name : html`${name.slice(0, i)}<mark>${name.slice(i, i + q.length)}</mark>${name.slice(i + q.length)}`; };
   const paint = () => {
     list.querySelectorAll('[role=option]').forEach((o, i) => o.setAttribute('aria-selected', i === active));
     const el = list.querySelector(`#hs-o${active}`);
     if (el) { input.setAttribute('aria-activedescendant', el.id); el.scrollIntoView({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
   };
-  const choose = (i) => {
-    const q = input.value.trim();
-    close();
-    if (i < shown.length) go(itemUrl(shown[i])); else go(q ? `#/tests?q=${encodeURIComponent(q)}` : '#/tests');
+  const choose = (i) => { const o = opts[i]; if (!o) return; if (o.keepOpen) { o.go(); return; } close(); o.go(); };
+  const openItem = (it) => () => { remember(`id:${it.id}`); go(itemUrl(it)); };
+  const searchFor = (q) => () => { if (q) remember(`q:${q}`); go(q ? `#/tests?q=${encodeURIComponent(q)}` : '#/tests'); };
+  const itemOpt = (it, q, i) => html`<div role="option" id="hs-o${i}" aria-selected="false" data-i="${i}">
+    <span class="hs-ic">${icon(it.type === 'package' ? 'gift' : CATEGORY_ICON[it.category] || 'flask')}</span>
+    <span class="hs-name"><b>${q ? mark(it.name, q) : it.name}</b><small>${it.type === 'package' ? 'Health package' : it.category}${needsFasting(it) ? ' · Fasting' : ''}</small></span>
+    <span class="hs-price">${money(priceOf(it, store.offers).final)}</span></div>`;
+  const show = (body) => { render(list, body); active = -1; input.removeAttribute('aria-activedescendant'); setOpen(true); };
+
+  // empty box: what you looked at last, then what most people book
+  const showStart = () => {
+    opts = [];
+    const recent = recentList().map((e) => (e.startsWith('id:') ? { it: itemById(e.slice(3)) } : { q: e.slice(2) })).filter((r) => r.it || r.q);
+    const seenIds = new Set(recent.map((r) => r.it?.id));
+    const popular = store.items.filter((i) => i.popular && !seenIds.has(i.id)).sort((a, b) => a.sort - b.sort).slice(0, recent.length ? 3 : 5);
+    const rows = [];
+    if (recent.length) {
+      rows.push(html`<div role="group" aria-labelledby="hs-gr"><span class="hs-label" id="hs-gr">Recent</span>${recent.map((r) => {
+        const i = opts.length;
+        if (r.it) { opts.push({ go: openItem(r.it) }); return itemOpt(r.it, '', i); }
+        opts.push({ go: searchFor(r.q) });
+        return html`<div role="option" id="hs-o${i}" aria-selected="false" data-i="${i}"><span class="hs-ic hs-ic-plain">${icon('clock')}</span><span class="hs-name"><b>${r.q}</b></span></div>`;
+      })}${(() => { const i = opts.length; opts.push({ keepOpen: true, go: () => { saveRecent([]); showStart(); input.focus(); } });
+        return html`<div role="option" id="hs-o${i}" aria-selected="false" data-i="${i}" class="hs-clear">${icon('x')}<span>Clear recent searches</span></div>`; })()}</div>`);
+    }
+    if (popular.length) {
+      rows.push(html`<div role="group" aria-labelledby="hs-gp"><span class="hs-label" id="hs-gp">Most booked</span>${popular.map((it) => {
+        const i = opts.length; opts.push({ go: openItem(it) });
+        return itemOpt(it, '', i);
+      })}</div>`);
+    }
+    if (rows.length) show(rows); else close();
   };
-  input.addEventListener('input', () => {
+
+  const update = () => {
     const q = input.value.trim();
+    if (!q) { showStart(); return; }
     if (q.length < 2) { close(); return; }
-    results = searchItems(store.items, q, itemById); shown = results.slice(0, 6); active = -1;
-    render(list, html`${shown.map((it, i) => html`<li role="option" id="hs-o${i}" aria-selected="false" data-i="${i}">
-        <span class="hs-ic">${icon(it.type === 'package' ? 'gift' : CATEGORY_ICON[it.category] || 'flask')}</span>
-        <span class="hs-name"><b>${mark(it.name, q)}</b><small>${it.type === 'package' ? 'Health package' : it.category}${needsFasting(it) ? ' · Fasting' : ''}</small></span>
-        <span class="hs-price">${money(priceOf(it, store.offers).final)}</span></li>`)}
-      <li role="option" id="hs-o${shown.length}" aria-selected="false" data-i="${shown.length}" class="hs-all">${icon('search')}<span>${results.length ? `See all ${results.length} results for “${q}”` : `Nothing matches “${q}”. Search all tests`}</span></li>`);
-    list.hidden = false; input.setAttribute('aria-expanded', 'true');
-  });
+    const results = searchItems(store.items, q, itemById); const shown = results.slice(0, 6);
+    opts = [...shown.map(openItem), searchFor(q)].map((fn) => ({ go: fn }));
+    show(html`${shown.map((it, i) => itemOpt(it, q, i))}
+      <div role="option" id="hs-o${shown.length}" aria-selected="false" data-i="${shown.length}" class="hs-all">${icon('search')}<span>${results.length ? `See all ${results.length} results for “${q}”` : `Nothing matches “${q}”. Search all tests`}</span></div>`);
+  };
+  input.addEventListener('input', update);
+  input.addEventListener('focus', () => { if (!input.value.trim()) showStart(); });
   input.addEventListener('keydown', (e) => {
-    if (list.hidden) { if (e.key === 'ArrowDown' && input.value.trim().length > 1) input.dispatchEvent(new Event('input')); return; }
-    const n = shown.length + 1;
+    if (list.hidden) { if (e.key === 'ArrowDown') { e.preventDefault(); update(); } return; }
+    const n = opts.length;
     if (e.key === 'ArrowDown') { e.preventDefault(); active = (active + 1) % n; paint(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); active = active <= 0 ? n - 1 : active - 1; paint(); }
     else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(active); }
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
   });
+  form.addEventListener('submit', () => { const q = input.value.trim(); if (q) remember(`q:${q}`); close(); });
   list.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus in the box while choosing
   list.addEventListener('click', (e) => { const o = e.target.closest('[role=option]'); if (o) choose(Number(o.dataset.i)); });
   list.addEventListener('pointermove', (e) => { const o = e.target.closest('[role=option]'); if (o && Number(o.dataset.i) !== active) { active = Number(o.dataset.i); paint(); } });
   form.addEventListener('focusout', (e) => { if (!form.contains(e.relatedTarget)) close(); });
+  return close;
 }
 
 // ---------------------------------------------------------------------
@@ -415,6 +471,7 @@ function finder(sec, concerns) {
     if (focus) tab.focus();
     tab.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: REDUCED() ? 'auto' : 'smooth' });
     const c = concerns.find((x) => x.key === tab.dataset.key);
+    try { sessionStorage.setItem('td_concern', c.key); } catch { /* private mode */ }
     render(panel, finderPanel(c));
     panel.setAttribute('aria-labelledby', tab.id);
     panel.animate(REDUCED() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
