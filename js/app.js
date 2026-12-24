@@ -3,7 +3,7 @@ import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
 import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone } from './ui.js';
 import { icon } from './icons.js';
-import { labsOf, labPlace, mapsDirections } from './labs.js';
+import { labsOf, labPlace, mapsDirections, labsOpenState } from './labs.js';
 import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
 import { refreshCartButtons } from './components.js';
 import { cartTotals, homeIsFree } from './pricing.js';
@@ -101,6 +101,7 @@ async function router() {
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     highlightNav(path);
     renderFloating();
+    renderFooter(); // the "Not sure which test?" band shows on customer pages only
   }
 }
 
@@ -135,7 +136,7 @@ function renderHeader() {
       </a>
       <nav class="nav" aria-label="Main">${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}</nav>
       <div class="header-actions">
-        ${phone ? html`<a class="header-call" href="tel:+91${phone}">${icon('phone')}<span>${fmtPhone(phone)}</span></a>` : ''}
+        ${phone ? headerCall(s, phone) : ''}
         ${isAdmin() ? '' : html`<a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>`}
         ${userArea}
         ${isAdmin() ? html`<a class="btn btn-primary btn-sm header-cta header-admin" href="#/admin" aria-label="Admin panel">${icon('grid')}<span>Admin panel</span></a>`
@@ -172,6 +173,14 @@ function renderHeader() {
   highlightNav(parseHash().path);
 }
 
+// "● Open now · till 9 PM" over the phone number: whether a call will be answered, at a glance
+function headerCall(s, phone) {
+  const st = labsOpenState(s);
+  return html`<a class="header-call" href="tel:+91${phone}">
+    ${st ? html`<span class="hdr-state ${st.open ? 'is-open' : ''}"><span class="open-dot" aria-hidden="true"></span>${st.label}</span>` : ''}
+    <span class="hdr-phone">${icon('phone')}${fmtPhone(phone)}</span></a>`;
+}
+
 function highlightNav(path) {
   document.querySelectorAll('.nav a, .mnav-links a').forEach((a) => {
     const h = a.getAttribute('href')?.replace(/^#/, '');
@@ -182,17 +191,26 @@ function highlightNav(path) {
 function renderFooter() {
   const s = store.settings; const labs = labsOf(s); const p = store.profile;
   const wa = waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`);
+  const phone = phonesOf(s)[0]; const st = labsOpenState(s);
+  const staff = isAdmin() || /^\/(admin|invoice|collector)/.test(parseHash().path);
   render($('#site-footer'), html`
     <div class="container">
+      ${staff ? '' : html`<div class="footer-cta">
+        <div>
+          <h2>Not sure which test you need?</h2>
+          <p>Call or WhatsApp us. We’ll suggest the right tests and book the home visit for you.${st ? html` <span class="hdr-state ${st.open ? 'is-open' : ''}"><span class="open-dot" aria-hidden="true"></span>${st.label}</span>` : ''}</p>
+        </div>
+        <div class="footer-cta-actions">
+          ${phone ? html`<a class="btn btn-light btn-lg" href="tel:+91${phone}">${icon('phone')} Call ${fmtPhone(phone)}</a>` : ''}
+          <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp us</a>
+        </div>
+      </div>`}
       <div class="footer-top">
         <div class="footer-about">
           <a class="brand" href="#/"><img src="assets/logo.svg" alt="" width="58" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>Pathology & Blood Tests</small></span></a>
           <p>${s.tagline}</p>
           ${s.accreditation ? html`<p class="footer-accr">${icon('shield')}<span>${s.accreditation}</span></p>` : ''}
-          <div class="footer-ctas">
-            ${phonesOf(s)[0] ? html`<a class="btn btn-light btn-sm" href="tel:+91${phonesOf(s)[0]}">${icon('phone')} Call us</a>` : ''}
-            <a class="btn btn-wa btn-sm" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
-          </div>
+          <ul class="footer-perks"><li>${icon('home')} Home collection${homeIsFree(s, 0) ? ' free' : ''}</li><li>${icon('rupee')} Pay at visit</li><li>${icon('file')} Reports on WhatsApp</li></ul>
         </div>
         <div class="footer-col"><h2 class="footer-title">Explore</h2><ul>
           ${NAV.map(([h, t]) => html`<li><a href="${h}">${t}</a></li>`)}
@@ -240,8 +258,24 @@ function renderFloating() {
       <div><b>${items.length} test${items.length > 1 ? 's' : ''} · ${money(t.total)}</b><span>${homeIsFree(s, t.total) ? 'Home collection FREE · ' : ''}Pay at visit</span></div>
       <a class="btn btn-primary btn-sm" href="#/cart">View cart ${icon('chevron')}</a></div>`;
   }
-  const wa = isAdmin() || /^\/(admin|invoice|collector)/.test(path) ? '' /* staff pages: the chat bubble would cover their buttons */ : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
-  render($('#floating'), html`${bar}${wa}`);
+  const staff = isAdmin() || /^\/(admin|invoice|collector)/.test(path);
+  const wa = staff ? '' /* staff pages: the chat bubble would cover their buttons */ : html`<a class="wa-float" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I have a question.`)}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">${icon('whatsapp')}</a>`;
+  // Phones, on the pages where people browse: one row in thumb reach (call, WhatsApp, and Book or the cart).
+  // It stands in for the chat bubble and the cart bar there; the CSS shows it only on narrow screens.
+  const dockOn = !staff && /^\/($|tests|packages|test\/|offers|contact)/.test(path);
+  document.body.classList.toggle('has-dock', dockOn);
+  let dock = '';
+  if (dockOn) {
+    const phone = phonesOf(s)[0] || s.phone;
+    const t = items.length ? cartTotals(items, store.offers, null, s, 'lab') : null;
+    dock = html`<nav class="dock" aria-label="Quick actions">
+      ${phone ? html`<a class="dock-btn" href="tel:+91${phone}">${icon('phone')}<span>Call</span></a>` : ''}
+      <a class="dock-btn" href="${waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a test.`)}" target="_blank" rel="noopener">${icon('whatsapp')}<span>WhatsApp</span></a>
+      ${t ? html`<a class="dock-main" href="#/cart"><span><b>${items.length} test${items.length > 1 ? 's' : ''} · ${money(t.total)}</b><small>View cart</small></span>${icon('chevron')}</a>`
+        : html`<a class="dock-main" href="#/tests"><span><b>Book a test</b><small>Home collection${homeIsFree(s, 0) ? ' free' : ''}</small></span>${icon('chevron')}</a>`}
+    </nav>`;
+  }
+  render($('#floating'), html`${bar}${wa}${dock}`);
 }
 
 function renderDemoBanner() {
@@ -286,6 +320,13 @@ document.addEventListener('click', async (e) => {
         $('.cart-count')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.23, 1, .32, 1)' });
       }
     }
+    return;
+  }
+  const copy = t.closest('[data-copy-code]');
+  if (copy) {
+    const code = copy.dataset.copyCode;
+    try { await navigator.clipboard.writeText(code); toast(`Code ${code} copied. Paste it at checkout`); copy.classList.add('copied'); setTimeout(() => copy.classList.remove('copied'), 1600); }
+    catch { toast(`Your code: ${code}`); }
     return;
   }
   if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.remove('closing'); $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mnav-links a')?.focus({ preventScroll: true }); return; }

@@ -66,3 +66,36 @@ export function routeLinks(origin, places) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------
+// "Open now": read from the lab's timings text ("Open every day: 7:00 AM – 9:00 PM"), in India time.
+// Only timings that hold every day are read; anything else ("Mon–Sat …") gives null, and the page shows
+// the timings text as it is instead of guessing.
+// ---------------------------------------------------------------------
+const toMin = (h, m, ap) => ((Number(h) % 12) + (/p/i.test(ap) ? 12 : 0)) * 60 + Number(m || 0);
+const fmtTime = (min) => { const h = Math.floor(min / 60) % 24; const m = min % 60; return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+/** Minutes since midnight in India for a Date. */
+export function indiaMinutes(d = new Date()) {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d).split(':').map(Number);
+  return h * 60 + m;
+}
+/** { open, opens, closes, label } for one lab, or null when its timings can't be read as a daily range. */
+export function openState(lab, now = new Date()) {
+  const t = String(lab?.timings || '');
+  if (/\b(mon|tue|wed|thu|fri|sat|sun)/i.test(t) && !/every\s*day|daily/i.test(t)) return null;
+  const m = t.match(/(\d{1,2})(?:[:.](\d{2}))?\s*([AP])\.?M\.?\s*(?:–|-|—|to)\s*(\d{1,2})(?:[:.](\d{2}))?\s*([AP])\.?M/i);
+  if (!m) return null;
+  const opens = toMin(m[1], m[2], m[3]); const closes = toMin(m[4], m[5], m[6]);
+  if (closes <= opens) return null;
+  const n = indiaMinutes(now); const open = n >= opens && n < closes;
+  return { open, opens, closes, label: open ? `Open now · till ${fmtTime(closes)}` : `Closed · opens ${fmtTime(opens)}${n >= closes ? ' tomorrow' : ''}` };
+}
+/** Across all labs: open if any is; the latest closing time among the open ones, else the earliest opening. */
+export function labsOpenState(s, now = new Date()) {
+  const st = labsOf(s).map((l) => openState(l, now)).filter(Boolean);
+  if (!st.length) return null;
+  const open = st.filter((x) => x.open);
+  if (open.length) { const c = Math.max(...open.map((x) => x.closes)); return { open: true, label: `Open now · till ${fmtTime(c)}` }; }
+  const o = Math.min(...st.map((x) => x.opens)); const late = indiaMinutes(now) >= Math.max(...st.map((x) => x.closes));
+  return { open: false, label: `Closed · opens ${fmtTime(o)}${late ? ' tomorrow' : ''}` };
+}

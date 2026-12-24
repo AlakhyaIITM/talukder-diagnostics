@@ -434,6 +434,22 @@ await test('live lists page past the 1000-row server cap', async () => {
 });
 
 console.log('labs & collectors');
+await test('labs: open now / closed, read from the daily timings in India time', async () => {
+  const { openState, labsOpenState } = await import('../js/labs.js');
+  const at = (hhmm) => new Date(`2026-12-24T${hhmm}:00+05:30`);
+  const lab = { timings: 'Open every day: 7:00 AM – 9:00 PM' };
+  assert.equal(openState(lab, at('06:59')).label, 'Closed · opens 7 AM');
+  assert.equal(openState(lab, at('07:00')).label, 'Open now · till 9 PM');
+  assert.equal(openState(lab, at('20:59')).open, true);
+  assert.equal(openState(lab, at('21:00')).label, 'Closed · opens 7 AM tomorrow');
+  assert.equal(openState({ timings: '8.30am - 1:30 pm daily' }, at('13:00')).label, 'Open now · till 1:30 PM');
+  assert.equal(openState({ timings: 'Mon–Sat 9 AM – 5 PM' }, at('10:00')), null, 'weekday timings are not guessed');
+  assert.equal(openState({ timings: '' }), null);
+  const s = { labs: [{ timings: 'Every day 7 AM – 9 PM' }, { timings: 'Every day 8 AM – 10 PM' }] };
+  assert.equal(labsOpenState(s, at('21:30')).label, 'Open now · till 10 PM');
+  assert.equal(labsOpenState(s, at('06:00')).label, 'Closed · opens 7 AM');
+  assert.equal(labsOpenState({ labs: [{ timings: 'call us' }] }), null);
+});
 await test('labs: settings list, old single-address fallback, Maps links', async () => {
   const { labsOf, placeOf, mapsDirections, labName } = await import('../js/labs.js');
   const s = await api.getSettings();

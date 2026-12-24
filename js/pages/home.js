@@ -1,18 +1,19 @@
-import { html, render, waLink, phonesOf, money } from '../ui.js';
+import { html, render, waLink, money } from '../ui.js';
 import { icon } from '../icons.js';
 import { labsOf } from '../labs.js';
-import { store, itemById } from '../store.js';
-import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories, itemUrl, priceBlock, cartButton } from '../components.js';
+import { store, itemById, addToCart, isAdmin } from '../store.js';
+import { packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories, itemUrl, priceBlock, cartButton } from '../components.js';
 import { priceOf } from '../pricing.js';
 import { searchItems } from '../search.js';
 import { needsFasting } from '../items.js';
 import { go, setTitle } from '../nav.js';
-import { reviewButtons } from '../reviews.js';
+import { reviewButtons, httpsUrl } from '../reviews.js';
 import { loadGoogleReviews, googleReviewCards } from '../google-reviews.js';
 
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
 // "What do you want to check?": [key, label, icon, categories (null = health packages)]
 const CONCERNS = [
+  ['popular', 'Most booked', 'star', 'popular'],
   ['full', 'Full body', 'gift', null],
   ['diabetes', 'Diabetes', 'bolt', ['Diabetes']],
   ['thyroid', 'Thyroid', 'thyroid', ['Thyroid']],
@@ -35,8 +36,8 @@ export default function home(root) {
   const s = store.settings;
   const tests = store.items.filter((i) => i.type === 'test');
   const packages = store.items.filter((i) => i.type === 'package');
-  const popularPkgs = [...packages].sort((a, b) => (b.popular - a.popular) || (a.sort - b.sort)).slice(0, 3);
-  const popularTests = tests.filter((t) => t.popular).slice(0, 8);
+  const byPopular = (a, b) => (b.popular - a.popular) || (a.sort - b.sort);
+  const popularPkgs = [...packages].sort(byPopular).slice(0, 3);
   const banners = liveOffers().filter((o) => o.show_banner).slice(0, 3);
   const allCats = sortCategories(new Set(tests.map((t) => t.category)));
   const cats = allCats.slice(0, 11); // the rest are one tap away under "All categories"
@@ -45,17 +46,17 @@ export default function home(root) {
   const alwaysFree = s.free_home_collection_above === 0 || s.free_home_collection_above === '0';
   const firstSlot = (s.slots?.[0] || '06:30 – 07:30 AM').split('–')[0].trim();
   const wa = waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a home collection.`);
-  const phone = phonesOf(s)[0] || s.phone;
+  const labs = labsOf(s);
   // the hero's entrance plays once per visit; coming back to the home page shows it straight away
   let seen = false;
   try { seen = sessionStorage.getItem('td_intro') === '1'; sessionStorage.setItem('td_intro', '1'); } catch { /* private mode */ }
   const concerns = CONCERNS.map(([key, label, ic, cats]) => {
-    const list = store.items.filter((i) => (cats ? i.type === 'test' && cats.includes(i.category) : i.type === 'package'))
-      .sort((a, b) => (b.popular - a.popular) || (a.sort - b.sort));
-    return { key, label, ic, list, href: cats ? `#/tests?cat=${encodeURIComponent(cats[0])}` : '#/packages' };
+    const list = store.items.filter((i) => (cats === 'popular' ? i.type === 'test' && i.popular : cats ? i.type === 'test' && cats.includes(i.category) : i.type === 'package')).sort(byPopular);
+    return { key, label, ic, list, href: cats === 'popular' ? '#/tests' : cats ? `#/tests?cat=${encodeURIComponent(cats[0])}` : '#/packages' };
   }).filter((c) => c.list.length);
   let picked = 0; // the concern picked last time on this visit comes back selected
   try { picked = Math.max(0, concerns.findIndex((c) => c.key === sessionStorage.getItem('td_concern'))); } catch { /* private mode */ }
+  const picks = popularPkgs.length ? popularPkgs : tests.filter((t) => t.popular).slice(0, 3);
 
   render(root, html`
   <section class="hero ${seen ? 'intro-seen' : ''}">
@@ -74,34 +75,45 @@ export default function home(root) {
           <button class="btn btn-primary btn-sm" type="submit">Search</button>
           <div class="suggest" id="hs-list" role="listbox" aria-label="Matching tests" hidden></div>
         </form>
-        <div class="quick-chips">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
-        <div class="hero-ctas">
-          <a class="btn btn-light btn-lg" href="#/packages">View health packages</a>
-          <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} Book on WhatsApp</a>
-        </div>
-        <div class="stats">
-          <div class="stat"><b>${s.years || 10}+</b><span>years of service</span></div>
-          <div class="stat"><b>${s.happy_patients || '25,000+'}</b><span>happy patients</span></div>
-          <div class="stat"><b>${tests.length}+</b><span>tests available</span></div>
-        </div>
-        ${partner ? html`<a class="hero-trust" href="#partner">${icon('shield')}<span>Advanced tests processed with <b>${partner.name}</b>${(partner.accreditations || []).length ? html` · ${partner.accreditations.slice(0, 2).map((a) => a.name).join(' & ')} accredited` : ''}</span></a>` : ''}
+        <div class="quick-chips" aria-label="Popular searches">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
       </div>
-      <div class="hero-visual" aria-hidden="true">
-        <div class="hv-stage">
-          <span class="hv-ring"></span>
-          <div class="hv-float hv-float-a"><div class="hv-card hv-booked">
-            <span class="hv-dot">${icon('check')}</span>
-            <div><b>Home collection booked</b><span>Tomorrow · ${firstSlot} · ${alwaysFree ? 'Free' : 'At your door'}</span></div>
-          </div></div>
-          <div class="hv-card hv-report">
-            <div class="hv-head"><span class="perk-icon">${icon('file')}</span><div><b>Your report is ready</b><span>Sample report · verified by pathologist</span></div></div>
-            ${[['Haemoglobin', '13.8 g/dL', 62], ['TSH', '2.1 µIU/mL', 40], ['Vitamin D', '32 ng/mL', 55], ['HbA1c', '5.4 %', 35]].map(([n, v, pos], i) => html`
-            <div class="hv-row" style="--i:${i}"><span>${n}</span><b>${v}</b><span class="hv-bar"><i style="left:${pos}%"></i></span></div>`)}
-            <div class="hv-foot">${icon('download')} Download PDF</div>
+
+      ${picks.length ? html`<div class="hero-book">
+        <span class="hb-ring" aria-hidden="true"></span>
+        <form class="qb" id="quick-book" aria-labelledby="qb-title">
+          <div class="qb-head">
+            <h2 id="qb-title">Book a home visit</h2>
+            <span class="qb-sub">${icon('clock')} From ${firstSlot}, every day</span>
           </div>
-          <div class="hv-float hv-float-b"><div class="hv-card hv-wa">${icon('whatsapp')}<span>Report sent on WhatsApp</span></div></div>
-        </div>
-      </div>
+          <fieldset class="qb-picks">
+            <legend>Choose a checkup</legend>
+            ${picks.map((it, i) => { const p = priceOf(it, store.offers); return html`<label class="qb-pick">
+              <input type="radio" name="qb" value="${it.id}" ${i === 0 ? 'checked' : ''} data-price="${p.final}">
+              <span class="qb-tick" aria-hidden="true">${icon('check')}</span>
+              <span class="qb-pick-body"><b>${it.name}</b><small>${[it.type === 'package' ? (it.includes.length ? `${it.includes.length} tests` : 'Health package') : it.category, needsFasting(it) ? 'Fasting' : ''].filter(Boolean).join(' · ')}</small></span>
+              <span class="qb-pick-price">${p.mrp > p.final ? html`<s>${money(p.mrp)}</s>` : ''}<b>${money(p.final)}</b></span>
+            </label>`; })}
+          </fieldset>
+          <a class="qb-own" href="#/tests">Or choose your own tests ${icon('chevron')}</a>
+          <div class="qb-foot">
+            <div class="qb-total"><span>Pay at visit${alwaysFree ? ' · collection free' : ''}</span><b id="qb-total">${money(priceOf(picks[0], store.offers).final)}</b></div>
+            <button class="btn btn-primary btn-lg" type="submit">Continue ${icon('chevron')}</button>
+          </div>
+          <a class="qb-wa" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} Or book on WhatsApp</a>
+        </form>
+        <div class="hb-chip hb-chip-a" aria-hidden="true"><span class="hb-dot">${icon('file')}</span><span><b>Report ready</b><small>Sent on WhatsApp</small></span></div>
+        <div class="hb-chip hb-chip-b" aria-hidden="true">${icon('rupee')}<span>Pay at visit · Cash, UPI, card</span></div>
+      </div>` : ''}
+    </div>
+  </section>
+
+  <section class="proof" aria-label="Why people choose us">
+    <div class="container proof-row">
+      <div class="proof-item"><b class="count">${s.years || 10}+</b><span>years serving ${labs.map((l) => l.name).join(' & ')}</span></div>
+      <div class="proof-item"><b class="count">${s.happy_patients || '25,000+'}</b><span>happy patients</span></div>
+      <div class="proof-item"><b>24<small>h</small></b><span>for most reports, on your phone</span></div>
+      ${partner ? html`<a class="proof-item hero-trust" href="${httpsUrl(partner.url) || '#partner'}" ${httpsUrl(partner.url) ? html`target="_blank" rel="noopener"` : ''}><span class="proof-ic">${icon('shield')}</span><span>Advanced tests by <b>${partner.name}</b>${(partner.accreditations || []).length ? html`<small>${partner.accreditations.slice(0, 2).map((a) => a.name).join(' & ')} accredited</small>` : ''}</span></a>`
+        : html`<div class="proof-item"><span class="proof-ic">${icon('rupee')}</span><span>Pay at visit<small>Cash, UPI or card</small></span></div>`}
     </div>
   </section>
 
@@ -109,86 +121,33 @@ export default function home(root) {
     <div class="container">
       <div class="section-head"><div><h2 id="finder-title">What would you like to check?</h2><p>Pick a concern to see the tests most people book for it</p></div></div>
       <div class="finder-tabs" role="tablist" aria-label="Health concerns">${concerns.map((c, i) => html`
-        <button class="finder-tab" role="tab" id="ft-${c.key}" aria-controls="fp" aria-selected="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-key="${c.key}">${icon(c.ic)}<span>${c.label}</span></button>`)}
+        <button class="finder-tab" role="tab" id="ft-${c.key}" aria-controls="fp" aria-selected="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-key="${c.key}"><span class="ft-ic">${icon(c.ic)}</span><span>${c.label}</span></button>`)}
       </div>
       <div class="finder-panel" id="fp" role="tabpanel" aria-labelledby="ft-${concerns[picked].key}" tabindex="0">${finderPanel(concerns[picked])}</div>
     </div>
   </section>` : ''}
 
-  <section class="section bento-wrap" aria-labelledby="why-title">
-    <div class="container">
-      <div class="section-head"><div><h2 id="why-title">Why book with us</h2></div></div>
-      <div class="bento">
-        <div class="tile tile-hero">
-          <span class="tile-icon">${icon('home')}</span>
-          <div class="tile-big">${alwaysFree ? html`FREE${fee ? html` <span class="strike">₹${fee}</span>` : ''}` : 'At your door'}</div>
-          <h3>Home sample collection</h3>
-          <p>We come to your door from ${firstSlot}, for you and your family.</p>
-        </div>
-        <div class="tile">
-          <span class="tile-icon">${icon('file')}</span>
-          <div class="tile-big">24<small>h</small></div>
-          <h3>Reports on your phone</h3>
-          <p>Most reports within a day, as a PDF in your account and on WhatsApp.</p>
-        </div>
-        <div class="tile">
-          <span class="tile-icon">${icon('shield')}</span>
-          <h3>Accurate & verified</h3>
-          <p>${s.accreditation}</p>
-        </div>
-        <div class="tile tile-wide">
-          <span class="tile-icon">${icon('rupee')}</span>
-          <div><h3>Pay at visit, nothing online</h3><p>Pay when we collect the sample and get a proper invoice.</p></div>
-          <div class="pay-pills"><span>Cash</span><span>UPI</span><span>Card</span></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  ${banners.length ? html`<section class="section-sm"><div class="container offer-strip">${banners.map(offerCard)}</div></section>` : ''}
+  ${banners.length ? html`<section class="section-sm"><div class="container"><div class="offer-strip">${banners.map(offerCard)}</div></div></section>` : ''}
 
   <section class="section">
     <div class="container">
-      <div class="section-head"><div><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><div class="head-actions">${railNav('packages')}<a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div></div>
-      <div class="grid grid-3 rail">${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
+      <div class="section-head"><div><h2>Popular health packages</h2><p>Complete checkups for less than the tests cost one by one</p></div><div class="head-actions">${railNav('packages')}<a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div></div>
+      <div class="grid grid-3 rail">${popularPkgs.map((p) => packageCard(p, { maxTests: 5 }))}</div>
+    </div>
+  </section>
+
+  <section class="section defer how" aria-labelledby="how-title">
+    <div class="container">
+      <div class="section-head"><div><h2 id="how-title">How it works</h2><p>No payment online, no queue at the lab</p></div></div>
+      <ol class="how-steps">
+        <li><span class="how-ic">${icon('calendar')}</span><h3>Book in a minute</h3><p>Pick tests and a time here, or send us a WhatsApp. Book for family too.</p></li>
+        <li><span class="how-ic">${icon('home')}</span><h3>We come to you</h3><p>Our collector takes the sample at your home${fee && alwaysFree ? ', free' : ''}. Pay then:</p><div class="pay-pills"><span>Cash</span><span>UPI</span><span>Card</span></div></li>
+        <li><span class="how-ic">${icon('file')}</span><h3>Report on your phone</h3><p>Most within 24 hours, in your account and on WhatsApp.</p></li>
+      </ol>
     </div>
   </section>
 
   ${partner ? partnerSection(partner, s) : ''}
-
-  <section class="section defer">
-    <div class="container">
-      <div class="section-head"><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><div class="head-actions">${railNav('tests')}<a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div></div>
-      <div class="grid grid-4 rail">${popularTests.map(itemCard)}</div>
-    </div>
-  </section>
-
-  <section class="section defer" style="padding-top:0">
-    <div class="container">
-      <div class="section-head"><div><h2>Browse by category</h2></div></div>
-      <div class="grid grid-4">${cats.map((c) => html`
-        <a class="card cat-tile" href="#/tests?cat=${encodeURIComponent(c)}">
-          <span class="perk-icon">${icon(CATEGORY_ICON[c] || 'flask')}</span>
-          <span><b>${c}</b><span>${tests.filter((t) => t.category === c).length} tests</span></span>
-        </a>`)}
-        ${allCats.length > cats.length ? html`<a class="card cat-tile" href="#/tests">
-          <span class="perk-icon">${icon('grid')}</span>
-          <span><b>All categories</b><span>${tests.length} tests</span></span>
-        </a>` : ''}</div>
-    </div>
-  </section>
-
-  <section class="section defer section-white how" aria-labelledby="how-title">
-    <div class="container">
-      <div class="section-head"><div><h2 id="how-title">How it works</h2><p>Book in under a minute, no payment needed online</p></div></div>
-      <ol class="how-steps">
-        <li><h3>Book online</h3><p>Pick your tests and a time slot, for yourself or family.</p></li>
-        <li><h3>We collect the sample</h3><p>At your home${fee && alwaysFree ? ' for free' : ''}, or visit our lab with no waiting.</p></li>
-        <li><h3>Get your report</h3><p>Download it from your account. We’ll also WhatsApp you.</p></li>
-        <li><h3>Pay at visit</h3><p>Cash, UPI or card. You get a proper invoice.</p></li>
-      </ol>
-    </div>
-  </section>
 
   ${s.google_api_key || (s.testimonials || []).length || reviewButtons(s) ? html`<section class="section defer" id="reviews" aria-labelledby="reviews-title">
     <div class="container">
@@ -197,41 +156,43 @@ export default function home(root) {
     </div>
   </section>` : ''}
 
+  <section class="section defer" aria-labelledby="cats-title">
+    <div class="container">
+      <div class="section-head"><div><h2 id="cats-title">Browse by category</h2><p>All ${tests.length} tests, grouped by what they check</p></div></div>
+      <div class="cat-grid">${cats.map((c) => html`
+        <a class="cat-tile" href="#/tests?cat=${encodeURIComponent(c)}">
+          <span class="cat-ic">${icon(CATEGORY_ICON[c] || 'flask')}</span>
+          <span class="cat-name">${c}</span><span class="cat-n">${tests.filter((t) => t.category === c).length}</span>
+        </a>`)}
+        ${allCats.length > cats.length ? html`<a class="cat-tile cat-all" href="#/tests">
+          <span class="cat-ic">${icon('grid')}</span><span class="cat-name">All categories</span><span class="cat-n">${tests.length}</span>
+        </a>` : ''}</div>
+    </div>
+  </section>
+
   <section class="section defer faq" aria-labelledby="faq-title">
     <div class="container faq-inner">
-      <div class="section-head"><div><h2 id="faq-title">Questions people ask</h2><p>Still unsure? <a href="${wa}" target="_blank" rel="noopener">Ask us on WhatsApp</a></p></div></div>
+      <div class="faq-side">
+        <h2 id="faq-title">Questions people ask</h2>
+        <p>Still unsure? <a href="${wa}" target="_blank" rel="noopener">Ask us on WhatsApp</a> and we’ll reply.</p>
+      </div>
       <div class="faq-list">${faqs(s, { fee, alwaysFree, firstSlot, partner }).map(([q, a]) => html`
         <details class="faq-item"><summary><span>${q}</span>${icon('plus')}</summary><div class="faq-a"><p>${a}</p></div></details>`)}
       </div>
     </div>
   </section>
 
-  <section class="section defer cta" aria-labelledby="cta-title">
-    <div class="container">
-      <div class="cta-panel">
-        <div class="cta-copy">
-          <h2 id="cta-title">Book a home collection</h2>
-          <p>Choose your tests online, or message us on WhatsApp and we’ll arrange it for you.</p>
-        </div>
-        <div class="cta-actions">
-          <a class="btn btn-light btn-lg" href="#/tests">Book a test</a>
-          <a class="btn btn-wa btn-lg" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>
-          ${phone ? html`<a class="btn btn-glass btn-lg" href="tel:+91${phone}">${icon('phone')} Call</a>` : ''}
-        </div>
-      </div>
-    </div>
-  </section>
-
   <section class="section defer" style="padding-top:0" id="contact">
     <div class="container">
-      <div class="section-head"><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
-      ${contactBlock(s)}
+      <div class="section-head"><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labs.map((l) => l.name).join(' and ')}</p></div></div>
+      ${contactBlock(s, { bar: false })/* the footer right below has the call and WhatsApp buttons */}
     </div>
   </section>`);
 
-  tilt(root.querySelector('.hero'));
-  if (!seen) countUp(root.querySelectorAll('.hero .stat b'));
+  drift(root.querySelector('.hero'));
+  if (!seen) countUp(root.querySelectorAll('.proof .count'));
   const closeSuggest = suggest(root.querySelector('#hero-search'));
+  quickBook(root.querySelector('#quick-book'));
   root.querySelectorAll('.rail').forEach(rail);
   finder(root.querySelector('.finder'), concerns);
   const offHero = heroHeader(root.querySelector('.hero'));
@@ -267,6 +228,25 @@ export default function home(root) {
   return () => { offHero(); closeSuggest(); }; // the router calls this when the page is left
 }
 
+// The hero's booking card: pick a checkup (native radios, so arrow keys work), see the price, Continue puts it
+// in the cart and opens the cart, where the time and address are chosen. Lab staff go to their own booking form.
+function quickBook(form) {
+  if (!form) return;
+  const total = form.querySelector('#qb-total');
+  form.addEventListener('change', (e) => {
+    if (e.target.name !== 'qb') return;
+    total.textContent = money(Number(e.target.dataset.price));
+    if (!REDUCED()) total.animate([{ opacity: 0.4, transform: 'translate3d(0, 3px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE });
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = form.qb.value;
+    if (isAdmin()) { go(`#/admin/new?item=${encodeURIComponent(id)}`); return; }
+    addToCart(id);
+    go('#/cart');
+  });
+}
+
 // Phones: the swipe rows also get previous / next buttons, so moving through them never needs a swipe
 const railNav = (what) => html`<span class="rail-nav"><button class="icon-btn rail-prev" type="button" aria-label="Previous ${what}" disabled>${icon('chevron')}</button><button class="icon-btn rail-next" type="button" aria-label="Next ${what}">${icon('chevron')}</button></span>`;
 function rail(el) {
@@ -281,8 +261,8 @@ function rail(el) {
   sync();
 }
 
-// While the dark hero is under the header, the header turns to dark glass and joins it; past the hero it
-// goes back to frosted white. Returns the clean-up for when the page is left.
+// While the dark hero is under the header, the header turns dark and joins it; past the hero it goes back to
+// frosted white. Returns the clean-up for when the page is left.
 function heroHeader(hero) {
   const b = document.body;
   if (!hero || !('IntersectionObserver' in window)) return () => {};
@@ -293,11 +273,10 @@ function heroHeader(hero) {
   return () => { io.disconnect(); b.classList.remove('on-hero'); };
 }
 
-
-
-// The report card leans a little toward the mouse (mouse only; off for reduced motion)
-function tilt(hero) {
-  const stage = hero?.querySelector('.hv-stage');
+// The ring and the two small cards around the booking form drift a few pixels toward the mouse, a little depth.
+// The form itself stays still, so nothing you are about to click moves. Mouse only; off for reduced motion.
+function drift(hero) {
+  const stage = hero?.querySelector('.hero-book');
   if (!stage || REDUCED() || !FINE()) return;
   let raf = 0;
   hero.addEventListener('pointermove', (e) => {
@@ -305,13 +284,12 @@ function tilt(hero) {
     raf = requestAnimationFrame(() => {
       raf = 0;
       const r = stage.getBoundingClientRect();
-      const x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2 + 200)));
-      const y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2 + 200)));
-      stage.style.setProperty('--ry', `${(x * 5).toFixed(2)}deg`);
-      stage.style.setProperty('--rx', `${(-y * 4).toFixed(2)}deg`);
+      const x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2 + 240)));
+      const y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2 + 240)));
+      stage.style.setProperty('--dx', x.toFixed(3)); stage.style.setProperty('--dy', y.toFixed(3));
     });
   });
-  hero.addEventListener('pointerleave', () => { stage.style.setProperty('--ry', '0deg'); stage.style.setProperty('--rx', '0deg'); });
+  hero.addEventListener('pointerleave', () => { stage.style.setProperty('--dx', '0'); stage.style.setProperty('--dy', '0'); });
 }
 
 // The hero's numbers count up once, quickly, from zero to their real value ("25,000+" keeps its comma and plus)
@@ -459,7 +437,7 @@ function finderPanel(c) {
         ${needsFasting(it) ? html`<small class="finder-fast">${icon('drop')} Fasting</small>` : ''}</div>
       ${priceBlock(it)}${cartButton(it.id)}
     </li>`)}</ul>
-    <a class="finder-more" href="${c.href}">${c.list.length > 4 ? `See all ${c.list.length} ${c.key === 'full' ? 'packages' : `${c.label.toLowerCase()} tests`}` : 'See more'} ${icon('chevron')}</a>`;
+    <a class="finder-more" href="${c.href}">${c.key === 'popular' ? 'Browse all tests' : c.list.length > 4 ? `See all ${c.list.length} ${c.key === 'full' ? 'packages' : `${c.label.toLowerCase()} tests`}` : 'See more'} ${icon('chevron')}</a>`;
 }
 
 function finder(sec, concerns) {

@@ -49,14 +49,16 @@ await test('home renders hero, offers, packages, tests, categories, contact', as
   assert.match(await desktop.textContent('.brand-name'), /Talukder/);
   assert.ok(await desktop.isVisible('#demo-banner'));
   assert.ok((await desktop.$$('.pkg-card')).length >= 3);
-  assert.ok((await desktop.$$('.item-card')).length >= 8);
+  assert.equal(await desktop.getAttribute('.finder-tab[aria-selected=true]', 'data-key'), 'popular', 'most-booked tests are the first tab of the concern picker');
+  assert.equal((await desktop.$$('#fp .finder-row')).length, 4);
   assert.ok((await desktop.$$('.offer-card')).length >= 1);
   assert.ok((await desktop.$$('.cat-tile')).length >= 10);
   assert.match(await desktop.textContent('.hero .eyebrow'), /₹100\s*FREE/);
   assert.match(await desktop.textContent('#partner h2'), /GD Labs/);
   assert.equal((await desktop.$$('#partner .partner-accr li')).length, 5);
   assert.match(await desktop.textContent('#partner .partner-note'), /as published by General Diagnostics International/);
-  assert.equal(await desktop.getAttribute('.hero-trust', 'href'), '#partner');
+  assert.equal(await desktop.getAttribute('.hero-trust', 'href'), 'https://gd-lab.com/', 'the GD Labs line opens their official site');
+  assert.equal(await desktop.getAttribute('.hero-trust', 'target'), '_blank');
   assert.equal(await desktop.$('#reviews'), null, 'no made-up testimonials: the section waits for Google reviews or real quotes');
   assert.match(await desktop.title(), /Talukder/);
   await shot(desktop, 'home-desktop');
@@ -160,6 +162,51 @@ await test('empty search box shows recent and most-booked tests; recent can be c
   assert.match(await desktop.textContent('.toast:last-child'), /added · 1 in cart/);
   await desktop.click('#fp [data-cart-id]');
   await desktop.waitForFunction(() => !document.querySelector('.cart-count'));
+});
+await test('hero booking card: pick a checkup, the total follows, Continue puts it in the cart', async () => {
+  await go(desktop, '#/');
+  const picks = desktop.locator('#quick-book .qb-pick');
+  assert.equal(await picks.count(), 3);
+  const second = picks.nth(1);
+  const price = (await second.locator('.qb-pick-price b').textContent()).trim();
+  const name = (await second.locator('.qb-pick-body b').textContent()).trim();
+  await second.click();
+  assert.equal((await desktop.textContent('#qb-total')).trim(), price);
+  await desktop.press('#quick-book input[name=qb]:checked', 'ArrowDown'); // native radios: arrow keys move the choice
+  assert.equal(await desktop.$eval('#quick-book input[name=qb]:checked', (el) => [...el.form.qb].indexOf(el)), 2);
+  await desktop.press('#quick-book input[name=qb]:checked', 'ArrowUp');
+  await desktop.click('#quick-book button[type=submit]');
+  await desktop.waitForURL(/#\/cart/);
+  await desktop.waitForSelector('.cart-count');
+  assert.match(await desktop.textContent('#app'), new RegExp(name.slice(0, 20).replace(/[()]/g, '.')));
+  await desktop.evaluate(() => { localStorage.removeItem('td_cart_v1'); });
+  await desktop.reload(); await desktop.waitForSelector('#app h1, #app h2');
+});
+await test('offers: Copy puts the coupon code on the clipboard', async () => {
+  await desktop.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await go(desktop, '#/');
+  const btn = desktop.locator('.offer-card [data-copy-code]').first();
+  const code = await btn.getAttribute('data-copy-code');
+  await btn.click();
+  await desktop.waitForSelector('.toast');
+  assert.match(await desktop.textContent('.toast:last-child'), new RegExp(`Code ${code} copied`));
+  assert.equal(await desktop.evaluate(() => navigator.clipboard.readText()), code);
+});
+await test('phone: the bottom dock calls, chats, books, and turns into the cart once something is added', async () => {
+  await go(mobile, '#/');
+  assert.ok(await mobile.isVisible('.dock'));
+  assert.ok(!(await mobile.isVisible('.wa-float')), 'the dock replaces the chat bubble on phones');
+  assert.match(await mobile.getAttribute('.dock a[href^="tel:"]', 'href'), /^tel:\+91\d{10}$/);
+  assert.match(await mobile.getAttribute('.dock a[href*="wa.me"]', 'href'), /wa\.me/);
+  assert.match(await mobile.textContent('.dock-main'), /Book a test/);
+  await mobile.locator('.rail [data-cart-id]').first().click();
+  await mobile.waitForFunction(() => /1 test/.test(document.querySelector('.dock-main')?.textContent || ''));
+  assert.equal(await mobile.getAttribute('.dock-main', 'href'), '#/cart');
+  assert.ok(!(await mobile.isVisible('.cart-bar')), 'no second bar on top of the dock');
+  await mobile.locator('.rail [data-cart-id]').first().click();
+  await mobile.waitForFunction(() => /Book a test/.test(document.querySelector('.dock-main')?.textContent || ''));
+  await go(mobile, '#/cart');
+  assert.ok(!(await mobile.isVisible('.dock')), 'no dock on the cart page, which has its own buttons');
 });
 await test('phone: swipe rows have previous / next buttons that move them', async () => {
   await go(mobile, '#/');
@@ -312,12 +359,12 @@ await test('reduced-motion users get fades but no movement; the spinner still tu
   await p.goto(BASE + '#/');
   await p.waitForSelector('.hero h1');
   // freeze each entrance at its first frame: it may fade, but must not move
-  const moved = await p.evaluate(() => [...document.querySelectorAll('.hero h1, .hv-report, .hv-booked')].map((el) => {
+  const moved = await p.evaluate(() => [...document.querySelectorAll('.hero h1, .hero-book')].map((el) => {
     const a = el.getAnimations()[0]; if (!a) return null;
     a.pause(); a.currentTime = 0; const t = getComputedStyle(el).transform; a.finish(); return t === 'none' ? null : `${el.className || el.tagName}: ${t}`;
   }).filter(Boolean));
   assert.deepEqual(moved, [], 'entrances move under reduced motion');
-  assert.equal(await p.$eval('.hv-float', (el) => getComputedStyle(el).animationName), 'none', 'no floating cards');
+  assert.equal(await p.$eval('.hb-chip', (el) => getComputedStyle(el).animationName), 'none', 'no floating cards');
   const spin = await p.evaluate(() => { const s = document.createElement('div'); s.className = 'spinner'; document.body.append(s); const d = getComputedStyle(s).animationDuration; s.remove(); return d; });
   assert.equal(spin, '0.8s', 'the loading spinner keeps its normal speed');
   await ctx.close();
