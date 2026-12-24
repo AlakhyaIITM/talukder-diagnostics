@@ -111,7 +111,7 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="proof" aria-label="Why people choose us">
+  <section class="proof" data-reveal="proof" aria-label="Why people choose us">
     <div class="container proof-row">
       <div class="proof-item"><b class="count">${s.years || 10}+</b><span>years of service</span></div>
       <div class="proof-item"><b class="count">${s.happy_patients || '25,000+'}</b><span>happy patients</span></div>
@@ -121,7 +121,7 @@ export default function home(root) {
     </div>
   </section>
 
-  ${concerns.length ? html`<section class="section finder" aria-labelledby="finder-title">
+  ${concerns.length ? html`<section class="section finder" data-reveal="finder" aria-labelledby="finder-title">
     <div class="container">
       <div class="section-head"><div><h2 id="finder-title">What would you like to check?</h2><p>Pick a concern to see the tests most people book for it</p></div></div>
       <div class="finder-tabs" role="tablist" aria-label="Health concerns">${concerns.map((c, i) => html`
@@ -131,16 +131,16 @@ export default function home(root) {
     </div>
   </section>` : ''}
 
-  ${banners.length ? html`<section class="section-sm"><div class="container"><div class="offer-strip">${banners.map(offerCard)}</div></div></section>` : ''}
+  ${banners.length ? html`<section class="section-sm" data-reveal="offers"><div class="container"><div class="offer-strip">${banners.map(offerCard)}</div></div></section>` : ''}
 
-  <section class="section">
+  <section class="section" data-reveal="packages">
     <div class="container">
       <div class="section-head"><div><h2>Popular health packages</h2><p>Complete checkups for less than the tests cost one by one</p></div><div class="head-actions">${railNav('packages')}<a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div></div>
       <div class="grid grid-3 rail">${popularPkgs.map((p) => packageCard(p, { maxTests: 5 }))}</div>
     </div>
   </section>
 
-  <section class="section defer how" aria-labelledby="how-title">
+  <section class="section defer how" data-reveal="how" aria-labelledby="how-title">
     <div class="container">
       <div class="section-head"><div><h2 id="how-title">How it works</h2><p>No payment online, no queue at the lab</p></div></div>
       <ol class="how-steps">
@@ -151,7 +151,7 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section defer gallery" aria-labelledby="gal-title">
+  <section class="section defer gallery" data-reveal="gallery" aria-labelledby="gal-title">
     <div class="container">
       <div class="section-head"><div><h2 id="gal-title">Inside our labs</h2><p>${samples ? 'Sample pictures for now: our own photos are coming soon' : `Our labs in ${labs.map((l) => l.name).join(' and ')}`}</p></div><div class="head-actions">${railNav('photos')}</div></div>
       <ul class="grid gal-grid rail" role="list">${photos.map((p, i) => html`<li><figure>
@@ -170,7 +170,7 @@ export default function home(root) {
     </div>
   </section>` : ''}
 
-  <section class="section defer" aria-labelledby="cats-title">
+  <section class="section defer" data-reveal="cats" aria-labelledby="cats-title">
     <div class="container">
       <div class="section-head"><div><h2 id="cats-title">Browse by category</h2><p>All ${tests.length} tests, grouped by what they check</p></div></div>
       <div class="cat-grid">${cats.map((c) => html`
@@ -184,7 +184,7 @@ export default function home(root) {
     </div>
   </section>
 
-  <section class="section defer faq" aria-labelledby="faq-title">
+  <section class="section defer faq" data-reveal="faq" aria-labelledby="faq-title">
     <div class="container faq-inner">
       <div class="faq-side">
         <h2 id="faq-title">Questions people ask</h2>
@@ -198,7 +198,7 @@ export default function home(root) {
   </section>`);
 
   drift(root.querySelector('.hero'));
-  if (!seen) countUp(root.querySelectorAll('.proof .count'));
+  const offReveal = reveals(root, { seen });
   const closeSuggest = suggest(root.querySelector('#hero-search'));
   quickBook(root.querySelector('#quick-book'));
   root.querySelectorAll('.rail').forEach(rail);
@@ -241,7 +241,7 @@ export default function home(root) {
     busy(e.target.querySelector('[type=submit]'), true, 'Searching…'); // on slow 4G the results page can take a moment
     go(q ? `#/tests?q=${encodeURIComponent(q)}` : '#/tests');
   });
-  return () => { offHero(); closeSuggest(); }; // the router calls this when the page is left
+  return () => { offHero(); closeSuggest(); offReveal(); }; // the router calls this when the page is left
 }
 
 // The hero's booking card: pick a checkup (native radios, so arrow keys work), see the price, Continue puts it
@@ -309,18 +309,51 @@ function drift(hero) {
 }
 
 // The hero's numbers count up once, quickly, from zero to their real value ("25,000+" keeps its comma and plus)
+// Scroll: each band animates once as it comes on screen, in its own way (the CSS says how, under .reveal-ready).
+// This only says when, and the order inside each band (--i). Without IntersectionObserver nothing is hidden.
+const STAGGER = { proof: '.proof-item', finder: '.finder-tab', offers: '.offer-card', packages: '.pkg-card', how: '.how-steps li',
+  gallery: '.gal-grid li', partner: '.partner-accr li', faq: '.faq-item' };
+function reveals(root, { seen }) {
+  const bands = [...root.querySelectorAll('[data-reveal]')];
+  if (!bands.length || !('IntersectionObserver' in window)) { countUp(root.querySelectorAll('.proof .count')); return () => {}; }
+  for (const b of bands) {
+    const sel = STAGGER[b.dataset.reveal];
+    if (sel) b.querySelectorAll(sel).forEach((el, i) => el.style.setProperty('--i', Math.min(i, 8)));
+  }
+  // categories ripple diagonally from the top-left: delay by row + column
+  const grid = root.querySelector('.cat-grid');
+  if (grid) {
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length || 2;
+    [...grid.children].forEach((t, i) => t.style.setProperty('--i', Math.floor(i / cols) + (i % cols)));
+  }
+  root.classList.add('reveal-ready');
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target);
+      e.target.classList.add('in');
+      const kind = e.target.dataset.reveal;
+      if (kind === 'proof' && !seen) countUp(e.target.querySelectorAll('.count'));
+      if (kind === 'partner') countUp(e.target.querySelectorAll('.partner-stats dd'));
+    }
+  }, { rootMargin: '0px 0px -10% 0px', threshold: 0.1 });
+  bands.forEach((b) => io.observe(b));
+  return () => io.disconnect();
+}
+
 function countUp(els) {
   if (REDUCED()) return;
   els.forEach((el) => {
-    const text = el.textContent; const m = text.match(/^(\D*)([\d,]+)(.*)$/);
+    const text = el.textContent; const m = text.match(/^(\D*)([\d,]+(?:\.\d+)?)(.*)$/);
     if (!m) return;
     const end = Number(m[2].replace(/,/g, '')); if (!end) return;
+    const dp = (m[2].split('.')[1] || '').length;
     const t0 = performance.now(); const dur = 900;
     el.style.minWidth = `${el.offsetWidth}px`; // no layout shift while the digits change
     const step = (now) => {
       if (!el.isConnected) return;
       const k = Math.min(1, (now - t0) / dur); const eased = 1 - (1 - k) ** 3;
-      el.textContent = k < 1 ? `${m[1]}${Math.round(end * eased).toLocaleString('en-IN')}${m[3]}` : text;
+      el.textContent = k < 1 ? `${m[1]}${(end * eased).toLocaleString('en-IN', { minimumFractionDigits: dp, maximumFractionDigits: dp })}${m[3]}` : text;
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -331,7 +364,7 @@ function countUp(els) {
 function partnerSection(p, s) {
   const host = (() => { try { const u = new URL(p.url); return u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } })();
   // the two figures and the accreditation names say enough; the full list lives on their website
-  return html`<section class="section defer partner" id="partner" aria-labelledby="partner-title">
+  return html`<section class="section defer partner" data-reveal="partner" id="partner" aria-labelledby="partner-title">
     <div class="container">
       <div class="partner-panel">
         <div class="partner-copy">
