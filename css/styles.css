@@ -314,12 +314,13 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
     linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
   background-size: 50px 50px, 50px 50px, 10px 10px, 10px 10px;
   -webkit-mask-image: linear-gradient(90deg, transparent 15%, #000 70%); mask-image: linear-gradient(90deg, transparent 15%, #000 70%); }
-.hero-pulse { position: absolute; left: 0; right: 0; bottom: 12%; width: 100%; height: 120px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.hero-copy { position: relative; }
+.hero-pulse { position: absolute; top: 100%; left: -16px; right: 0; width: calc(100% + 16px); height: 30px; margin-top: 8px; pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .pulse-base { stroke: rgba(255, 255, 255, .12); stroke-width: 1.5; }
 .pulse-run { stroke: #a7e0d6; stroke-width: 2; stroke-dasharray: 110 890; animation: pulse-run 6s linear infinite; }
 .hero-bg { overflow: hidden; }
 @keyframes pulse-run { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
-@media (min-width: 960px) { .hero-pulse { left: 48%; width: 52%; bottom: 6%; } }
+@media (min-width: 960px) { .hero-pulse { left: -40px; width: calc(100% + 40px); height: 64px; margin-top: 18px; } }
 .hero-inner { display: grid; gap: 40px; padding-top: 44px; padding-bottom: 56px; }
 @media (min-width: 960px) { .hero-inner { grid-template-columns: 1.2fr 1fr; align-items: center; padding-top: 72px; padding-bottom: 88px; } }
 .hero-copy > * { animation: rise 600ms var(--ease-out) both; }
@@ -337,7 +338,7 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
 .open-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
 .is-open > .open-dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
 @keyframes ping { from { opacity: .7; transform: scale(.5); } to { opacity: 0; transform: scale(1.6); } }
-.eyebrow .strike { color: rgba(255, 255, 255, .65); }
+.eyebrow .strike { color: rgba(255, 255, 255, .74); }
 .eyebrow .free-tag { color: #fff; }
 .hero h1 { color: #fff; margin-bottom: 18px; font-size: clamp(2.3rem, 4.6vw, 3.4rem); line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; }
 .hero h1 em, .cta h2 em { font-style: normal; color: #a7e0d6; }
@@ -440,7 +441,7 @@ a.proof-item, .proof-item:has(.proof-ic) { flex-direction: row; align-items: cen
 .search-box { position: relative; }
 /* Phones: a shorter hero, so the booking card's heading and first checkup show on the first screen */
 @media (max-width: 599px) {
-  .hero-inner { gap: 22px; padding-top: 22px; padding-bottom: 36px; }
+  .hero-inner { gap: 50px; padding-top: 22px; padding-bottom: 36px; }
   .hero-inner > * { min-width: 0; }
   .eyebrow { margin-bottom: 14px; font-size: .84rem; }
   .hero h1 { font-size: clamp(1.9rem, 8.4vw, 2.2rem); margin-bottom: 10px; letter-spacing: -.03em; }
@@ -1667,17 +1668,17 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .btn-label { display: inline-flex; align-items: center; gap: inherit; }
 
 /* =====================================================================
-   Home: scroll. Each band plays its own entrance once, as it comes on screen (JS adds .in);
-   the "How it works" line, the photo drift and the hero leaving follow the scroll itself.
-   Nothing is hidden unless the page script is running (.reveal-ready). Individual properties
-   (translate, scale) so the hover transforms on cards keep working.
+   Home: scroll. Each card, tile and heading plays its own entrance once, when it is on screen
+   (JS adds .in and its ripple delay --d); the "How it works" line, the photo drift and the hero leaving
+   follow the scroll itself. Nothing is hidden unless the page script is running (.reveal-ready).
+   Individual properties (translate, scale) so the hover transforms on cards keep working.
    ===================================================================== */
-@keyframes rv-rise { from { opacity: 0; translate: 0 18px; } }
-@keyframes rv-left { from { opacity: 0; translate: -16px 0; } }
-@keyframes rv-slide { from { opacity: 0; translate: -28px 0; } }
+@keyframes rv-rise { from { opacity: 0; translate: 0 22px; } }
+@keyframes rv-left { from { opacity: 0; translate: -18px 0; } }
+@keyframes rv-slide { from { opacity: 0; translate: -32px 0; } }
 @keyframes rv-fade { from { opacity: 0; } }
-@keyframes rv-pop { from { opacity: 0; scale: .9; } }
-@keyframes rv-stamp { 0% { opacity: 0; scale: 1.35; } 60% { opacity: 1; } 100% { scale: 1; } }
+@keyframes rv-pop { from { opacity: 0; scale: .88; } }
+@keyframes rv-stamp { 0% { opacity: 0; scale: 1.4; } 60% { opacity: 1; } 100% { scale: 1; } }
 @keyframes rv-wipe { from { clip-path: inset(100% 0 0 0 round 20px); } to { clip-path: inset(0 0 0 0 round 20px); } }
 @keyframes rv-draw-x { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes rv-draw-y { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
@@ -1688,45 +1689,44 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .offer-action::before { content: ''; position: absolute; left: 0; right: 0; top: 0; border-top: 2px dashed var(--line-2); }
 @media (min-width: 480px) { .offer-action::before { right: auto; bottom: 0; border-top: 0; border-left: 2px dashed var(--line-2); } }
 
-/* hidden until the band arrives */
-.reveal-ready [data-reveal]:not(.in) :is(.proof-item, .finder .section-head, .finder-tab, #fp, .offer-card, .offer-badge, [data-reveal=packages] .section-head,
-  .pkg-card, .how .section-head, .how-steps li, .gallery .section-head, .gal-grid figcaption, .gal-maps, .partner-panel, .partner-accr li,
-  [data-reveal=cats] .section-head, .cat-tile, .faq-side, .faq-labs, .faq-item) { opacity: 0; }
-.reveal-ready [data-reveal]:not(.in) .gal-open { clip-path: inset(100% 0 0 0 round 20px); }
-.reveal-ready [data-reveal]:not(.in) .offer-action::before { clip-path: inset(0 100% 0 0); }
-@media (min-width: 480px) { .reveal-ready [data-reveal]:not(.in) .offer-action::before { clip-path: inset(0 0 100% 0); } }
+/* hidden until it is on screen */
+.reveal-ready .rv:not(.in) { opacity: 0; }
+.reveal-ready .rv[data-rv=wipe]:not(.in) { opacity: 1; }
+.reveal-ready .rv[data-rv=wipe]:not(.in) .gal-open { clip-path: inset(100% 0 0 0 round 20px); }
+.reveal-ready .rv[data-rv=wipe]:not(.in) figcaption { opacity: 0; }
 
-/* the entrances: short, ease-out, small distances; delays from --i (the order inside the band) */
-.reveal-ready .in :is(.proof-item) { animation: rv-rise 500ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms); }
-.reveal-ready .in:is(.finder, [data-reveal=packages], .how, .gallery, [data-reveal=cats]) .section-head { animation: rv-rise 500ms var(--ease-out) both; }
-.reveal-ready .in .finder-tab { animation: rv-left 420ms var(--ease-out) both; animation-delay: calc(80ms + var(--i, 0) * 40ms); }
-.reveal-ready .in #fp { animation: rv-rise 500ms 260ms var(--ease-out) both; }
-.reveal-ready .in .offer-card { animation: rv-rise 500ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 100ms); }
-.reveal-ready .in .offer-action::before { animation: rv-draw-x 450ms var(--ease-out) both; animation-delay: calc(220ms + var(--i, 0) * 100ms); }
-@media (min-width: 480px) { .reveal-ready .in .offer-action::before { animation-name: rv-draw-y; } }
-.reveal-ready .in .offer-badge { animation: rv-stamp 380ms var(--ease-out) both; animation-delay: calc(480ms + var(--i, 0) * 100ms); }
-.reveal-ready .in .pkg-card { animation: rv-rise 520ms var(--ease-out) both; animation-delay: calc(90ms + var(--i, 0) * 90ms); }
-/* the old price gets crossed out in front of you */
-.reveal-ready [data-reveal=packages] .price-was { text-decoration: none; position: relative; }
-.reveal-ready [data-reveal=packages] .price-was::after { content: ''; position: absolute; left: -1px; right: -1px; top: 52%; height: 1.5px; background: currentColor; transform-origin: left center; }
-.reveal-ready [data-reveal=packages]:not(.in) .price-was::after { scale: 0 1; }
-.reveal-ready [data-reveal=packages].in .price-was::after { animation: rv-strike 380ms var(--ease-out) both; animation-delay: calc(560ms + var(--i, 0) * 90ms); }
-.reveal-ready .in .gal-open { animation: rv-wipe 720ms var(--ease-out) both; animation-delay: calc(80ms + var(--i, 0) * 90ms); }
-.reveal-ready .in .gal-grid figcaption { animation: rv-fade 400ms var(--ease-out) both; animation-delay: calc(360ms + var(--i, 0) * 90ms); }
-.reveal-ready .in .gal-maps { animation: rv-fade 400ms 600ms var(--ease-out) both; }
-.reveal-ready .in .partner-panel { animation: rv-rise 560ms var(--ease-out) both; }
-.reveal-ready .in .partner-accr li { animation: rv-pop 360ms var(--ease-out) both; animation-delay: calc(380ms + var(--i, 0) * 60ms); }
-.reveal-ready .in .cat-tile { animation: rv-pop 420ms var(--ease-out) both; animation-delay: calc(120ms + var(--i, 0) * 55ms); }
-.reveal-ready .in .faq-side { animation: rv-fade 450ms var(--ease-out) both; }
-.reveal-ready .in .faq-labs { animation: rv-slide 560ms 120ms var(--ease-out) both; }
-.reveal-ready .in .faq-item { animation: rv-rise 440ms var(--ease-out) both; animation-delay: calc(80ms + var(--i, 0) * 45ms); }
+/* the entrances: short, ease-out, small distances */
+.reveal-ready .rv.in { animation: rv-rise 560ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.reveal-ready .rv.in[data-rv=left] { animation-name: rv-left; animation-duration: 460ms; }
+.reveal-ready .rv.in[data-rv=slide] { animation-name: rv-slide; animation-duration: 600ms; }
+.reveal-ready .rv.in[data-rv=pop] { animation-name: rv-pop; animation-duration: 460ms; }
+.reveal-ready .rv.in[data-rv=fade] { animation-name: rv-fade; animation-duration: 500ms; }
+.reveal-ready .rv.in[data-rv=wipe] { animation: none; }
+.reveal-ready .rv.in[data-rv=wipe] .gal-open { animation: rv-wipe 760ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.reveal-ready .rv.in[data-rv=wipe] figcaption { animation: rv-fade 420ms var(--ease-out) both; animation-delay: calc(var(--d, 0ms) + 320ms); }
 
-/* How it works: steps come in one after another (browsers without scroll-linked animation) */
-.reveal-ready [data-reveal=how]:not(.in) .how-steps li::after { clip-path: inset(0 0 100% 0); }
-@media (min-width: 760px) { .reveal-ready [data-reveal=how]:not(.in) .how-steps li::after { clip-path: inset(0 100% 0 0); } }
-.reveal-ready .in .how-steps li { animation: rv-rise 480ms var(--ease-out) both; animation-delay: calc(100ms + var(--i, 0) * 220ms); }
-.reveal-ready .in .how-steps li::after { animation: rv-draw-y 420ms var(--ease-out) both; animation-delay: calc(320ms + var(--i, 0) * 220ms); }
-@media (min-width: 760px) { .reveal-ready .in .how-steps li::after { animation-name: rv-draw-x; } }
+/* coupons: the card rises, its tear line draws, then the badge stamps down */
+.reveal-ready .offer-card.rv:not(.in) .offer-action::before { clip-path: inset(0 100% 0 0); }
+@media (min-width: 480px) { .reveal-ready .offer-card.rv:not(.in) .offer-action::before { clip-path: inset(0 0 100% 0); } }
+.reveal-ready .offer-card.in .offer-action::before { animation: rv-draw-x 460ms var(--ease-out) both; animation-delay: calc(var(--d, 0ms) + 240ms); }
+@media (min-width: 480px) { .reveal-ready .offer-card.in .offer-action::before { animation-name: rv-draw-y; } }
+.reveal-ready .offer-card.in .offer-badge { animation: rv-stamp 420ms var(--ease-out) both; animation-delay: calc(var(--d, 0ms) + 520ms); }
+
+/* packages: the old price gets crossed out in front of you */
+.reveal-ready .pkg-card.rv .price-was { text-decoration: none; position: relative; }
+.reveal-ready .pkg-card.rv .price-was::after { content: ''; position: absolute; left: -1px; right: -1px; top: 52%; height: 1.5px; background: currentColor; transform-origin: left center; }
+.reveal-ready .pkg-card.rv:not(.in) .price-was::after { scale: 0 1; }
+.reveal-ready .pkg-card.in .price-was::after { animation: rv-strike 420ms var(--ease-out) both; animation-delay: calc(var(--d, 0ms) + 520ms); }
+
+/* How it works, for browsers without scroll-linked animation: each step's line draws after it arrives */
+@supports not (animation-timeline: view()) {
+  .reveal-ready .how-steps li.rv:not(.in)::after { clip-path: inset(0 0 100% 0); }
+  .reveal-ready .how-steps li.in::after { animation: rv-draw-y 460ms var(--ease-out) both; animation-delay: calc(var(--d, 0ms) + 260ms); }
+  @media (min-width: 760px) {
+    .reveal-ready .how-steps li.rv:not(.in)::after { clip-path: inset(0 100% 0 0); }
+    .reveal-ready .how-steps li.in::after { animation-name: rv-draw-x; }
+  }
+}
 
 /* ---- scroll-linked (C), where the browser supports it; motion follows the finger ---- */
 @supports (animation-timeline: view()) {
@@ -1778,6 +1778,6 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
   @keyframes rv-draw-x { from { opacity: 0; } }
   @keyframes rv-draw-y { from { opacity: 0; } }
   @keyframes rv-strike { from { opacity: 0; } }
-  .reveal-ready [data-reveal]:not(.in) .gal-open, .reveal-ready [data-reveal]:not(.in) .offer-action::before, .reveal-ready [data-reveal=how]:not(.in) .how-steps li::after { clip-path: none; opacity: 0; }
-  .reveal-ready [data-reveal=packages]:not(.in) .price-was::after { scale: 1 1; opacity: 0; }
+  .reveal-ready .rv:not(.in) .gal-open, .reveal-ready .offer-card.rv:not(.in) .offer-action::before, .reveal-ready .how-steps li.rv:not(.in)::after { clip-path: none; }
+  .reveal-ready .pkg-card.rv:not(.in) .price-was::after { scale: 1 1; opacity: 0; }
 }

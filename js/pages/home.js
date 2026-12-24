@@ -65,7 +65,6 @@ export default function home(root) {
   render(root, html`
   <section class="hero ${seen ? 'intro-seen' : ''}">
     <div class="hero-bg" aria-hidden="true">
-      <svg class="hero-pulse" viewBox="0 0 1200 120" preserveAspectRatio="none"><path class="pulse-base" d="${PULSE}"/><path class="pulse-run" d="${PULSE}" pathLength="1000"/></svg>
     </div>
     <div class="container hero-inner">
       <div class="hero-copy">
@@ -80,6 +79,8 @@ export default function home(root) {
           <div class="suggest" id="hs-list" role="listbox" aria-label="Matching tests" hidden></div>
         </form>
         <div class="quick-chips" aria-label="Popular searches">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
+        <!-- the heartbeat runs under the search, on the left, where nothing covers it -->
+        <svg class="hero-pulse" aria-hidden="true" focusable="false" viewBox="0 0 1200 120" preserveAspectRatio="none"><path class="pulse-base" d="${PULSE}"/><path class="pulse-run" d="${PULSE}" pathLength="1000"/></svg>
       </div>
 
       ${picks.length ? html`<div class="hero-book">
@@ -309,35 +310,56 @@ function drift(hero) {
 }
 
 // The hero's numbers count up once, quickly, from zero to their real value ("25,000+" keeps its comma and plus)
-// Scroll: each band animates once as it comes on screen, in its own way (the CSS says how, under .reveal-ready).
-// This only says when, and the order inside each band (--i). Without IntersectionObserver nothing is hidden.
-const STAGGER = { proof: '.proof-item', finder: '.finder-tab', offers: '.offer-card', packages: '.pkg-card', how: '.how-steps li',
-  gallery: '.gal-grid li', partner: '.partner-accr li', faq: '.faq-item' };
+// Scroll: every card, tile and heading animates once, when it is itself on screen (not when its section's top edge
+// arrives, which on a phone is long before the cards below it). Items that arrive together ripple, top-left first.
+// The CSS says how ([data-rv]); this only says when. Without IntersectionObserver nothing is hidden.
+const TARGETS = {
+  proof: [['.proof-item', 'rise']],
+  finder: [['.section-head', 'rise'], ['.finder-tab', 'left'], ['#fp', 'rise']],
+  offers: [['.offer-card', 'rise']],
+  packages: [['.section-head', 'rise'], ['.pkg-card', 'rise']],
+  how: [['.section-head', 'rise'], ['.how-steps li', 'rise']],
+  gallery: [['.section-head', 'rise'], ['.gal-grid li', 'wipe'], ['.gal-maps', 'fade']],
+  partner: [['.partner-panel', 'rise'], ['.partner-stats', 'fade'], ['.partner-accr li', 'pop']],
+  cats: [['.section-head', 'rise'], ['.cat-tile', 'pop']],
+  faq: [['.faq-side', 'fade'], ['.faq-item', 'rise'], ['.faq-labs', 'slide']],
+};
+const STEP = { left: 45, pop: 50, rise: 80, wipe: 90, fade: 60, slide: 80 };
 function reveals(root, { seen }) {
-  const bands = [...root.querySelectorAll('[data-reveal]')];
-  if (!bands.length || !('IntersectionObserver' in window)) { countUp(root.querySelectorAll('.proof .count')); return () => {}; }
-  for (const b of bands) {
-    const sel = STAGGER[b.dataset.reveal];
-    if (sel) b.querySelectorAll(sel).forEach((el, i) => el.style.setProperty('--i', Math.min(i, 8)));
+  const items = [];
+  for (const band of root.querySelectorAll('[data-reveal]')) {
+    for (const [sel, kind] of TARGETS[band.dataset.reveal] || []) {
+      band.querySelectorAll(sel).forEach((el) => { el.classList.add('rv'); el.dataset.rv = kind; items.push(el); });
+    }
   }
-  // categories ripple diagonally from the top-left: delay by row + column
-  const grid = root.querySelector('.cat-grid');
-  if (grid) {
-    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length || 2;
-    [...grid.children].forEach((t, i) => t.style.setProperty('--i', Math.floor(i / cols) + (i % cols)));
-  }
+  const count = (el) => {
+    if (el.matches('.proof-item') && !seen) countUp(el.querySelectorAll('.count'));
+    if (el.matches('.partner-stats')) countUp(el.querySelectorAll('dd'));
+  };
+  if (!items.length || !('IntersectionObserver' in window)) { countUp(root.querySelectorAll('.proof .count')); return () => {}; }
   root.classList.add('reveal-ready');
   const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      io.unobserve(e.target);
-      e.target.classList.add('in');
-      const kind = e.target.dataset.reveal;
-      if (kind === 'proof' && !seen) countUp(e.target.querySelectorAll('.count'));
-      if (kind === 'partner') countUp(e.target.querySelectorAll('.partner-stats dd'));
+    const now = entries.filter((e) => e.isIntersecting).map((e) => ({ el: e.target, r: e.boundingClientRect }))
+      .sort((p, q) => (p.r.top + p.r.left * 0.5) - (q.r.top + q.r.left * 0.5));
+    const seenKind = {};
+    for (const { el } of now) {
+      io.unobserve(el);
+      const k = el.dataset.rv; const n = seenKind[k] = (seenKind[k] ?? -1) + 1;
+      el.style.setProperty('--d', `${Math.min(n, 8) * STEP[k]}ms`);
+      el.classList.add('in');
+      count(el);
+      // items further along a sideways rail never cross the screen while scrolling down, so they show with their row
+      for (const sib of el.parentElement.children) {
+        if (sib === el || !sib.classList.contains('rv') || sib.classList.contains('in')) continue;
+        const r = sib.getBoundingClientRect();
+        if (r.right > innerWidth + 1 || r.left < -1) {
+          io.unobserve(sib); const m = seenKind[k] = seenKind[k] + 1;
+          sib.style.setProperty('--d', `${Math.min(m, 8) * STEP[k]}ms`); sib.classList.add('in');
+        }
+      }
     }
-  }, { rootMargin: '0px 0px -10% 0px', threshold: 0.1 });
-  bands.forEach((b) => io.observe(b));
+  }, { rootMargin: '0px 0px -6% 0px', threshold: 0.25 });
+  items.forEach((el) => io.observe(el));
   return () => io.disconnect();
 }
 
