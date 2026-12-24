@@ -934,6 +934,56 @@ await test('Google reviews: https link per lab in settings, buttons on site, com
   await c.context().close();
 });
 
+await test('packages with no tests listed: dashboard prompt, catalogue filter, editor lists chosen tests first', async () => {
+  // make sure one visible package is empty, and one test is in another package
+  await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); const pk = d.items.filter((i) => i.type === 'package' && i.active); pk[0].includes = []; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  const empty = (await db(A)).items.filter((i) => i.type === 'package' && i.active && !(i.includes || []).length);
+  await nav(A, '#/admin');
+  const row = A.locator('.attention a', { hasText: /no tests listed/ });
+  assert.match(await row.textContent(), new RegExp(`${empty.length}\\s*package`));
+  await row.click(); await hashIs(A, /missing=tests/); await A.waitForSelector('.catalog-table');
+  const names = await A.$$eval('.catalog-table tbody tr b', (els) => els.map((e) => e.textContent));
+  assert.deepEqual(names.sort(), empty.map((p) => p.name).sort());
+  assert.match(await A.textContent('#ct-missing'), /no tests listed/);
+  // tick two tests in the first one; it leaves the list and the editor shows them first next time
+  await A.click(`[data-edit="${empty[0].id}"]`); await A.waitForSelector('#inc-list');
+  const boxes = A.locator('#inc-list input[name=includes]');
+  const last = await boxes.nth(-1).getAttribute('value');
+  await boxes.nth(-1).check(); await boxes.nth(2).check();
+  assert.match(await A.textContent('#inc-count'), /2 selected/);
+  await A.click('#item-form [type=submit]'); await toastHas(A, /saved/);
+  assert.ok(!(await A.$(`[data-row="${empty[0].id}"]`)), 'filled package left the missing list');
+  await A.click('[data-missing="off"]');
+  await A.click(`[data-edit="${empty[0].id}"]`); await A.waitForSelector('#inc-list');
+  const firstTwo = await A.$$eval('#inc-list input[name=includes]', (els) => els.slice(0, 2).map((e) => [e.value, e.checked]));
+  assert.ok(firstTwo.every(([, c]) => c) && firstTwo.some(([v]) => v === last), `chosen tests first: ${JSON.stringify(firstTwo)}`);
+  await A.click('#item-form [data-close]');
+});
+
+await test('settings: lab photos upload, caption and order reach the home page; samples come back when removed', async () => {
+  await nav(A, '#/admin/settings');
+  assert.match(await A.textContent('#st-photos'), /sample pictures/);
+  await A.setInputFiles('#st-photo-file', ['assets/gallery/reception.webp', 'assets/gallery/collection.webp']);
+  await toastHas(A, /2 photos added/);
+  let ph = (await db(A)).settings.photos;
+  assert.equal(ph.length, 2); assert.match(ph[0].url, /^data:image\/jpeg;base64,/);
+  await A.fill('#ph-c-1', 'Falakata front desk'); await A.press('#ph-c-1', 'Tab'); await toastHas(A, /Photo saved/);
+  await A.click('[data-ph-move="1"][data-dir="-1"]'); await toastHas(A, /order saved/);
+  ph = (await db(A)).settings.photos;
+  assert.equal(ph[0].caption, 'Falakata front desk');
+  const c = await page();
+  await c.goto(BASE); await c.waitForSelector('.hero'); await c.evaluate((st) => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.settings = st; localStorage.setItem('td_demo_v5', JSON.stringify(d)); }, (await db(A)).settings);
+  await c.reload(); await c.waitForSelector('.gal-grid');
+  assert.equal(await c.locator('.gal-grid li').count(), 2);
+  assert.match(await c.textContent('.gal-grid figcaption'), /Falakata front desk/);
+  assert.equal(await c.locator('.gal-tag').count(), 0);
+  await c.context().close();
+  for (let i = 0; i < 2; i++) { await A.click('[data-ph-del="0"]'); await A.click('.modal [data-ok], .modal .btn-danger'); await toastHas(A, /Photo removed/); await A.waitForTimeout(150); }
+  assert.equal((await db(A)).settings.photos.length, 0);
+  await nav(A, '#/'); await A.waitForSelector('.gal-grid');
+  assert.equal(await A.locator('.gal-tag').count(), 4);
+});
+
 await test('admin pages fit a phone screen', async () => {
   const p = await page({ width: 375, height: 760 }, { isMobile: true, hasTouch: true });
   await login(p, '9999999999', 'admin123');

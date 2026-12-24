@@ -486,6 +486,15 @@ export const demoApi = {
   },
   async prescriptionUrl(path) { return fileUrl(load().files[path]); },
 
+  // ---------- lab photos (shown on the home page) ----------
+  /** Demo mode keeps the (already shrunk) photo in the browser; it goes into settings.photos as a data URL. */
+  async uploadSitePhoto(blob) {
+    requireAdmin();
+    if (blob.size > 900 * 1024) throw new Error('Demo mode stores photos in the browser; this one is too large.');
+    return { url: await readFileAsDataURL(blob), path: null };
+  },
+  async deleteSitePhoto() { requireAdmin(); },
+
   // ---------- invoices ----------
   async createInvoice(bookingId, { extra_discount_type, extra_discount_value, discount_note, payments, items, home_charge } = {}) {
     requireAdmin(); const d = load();

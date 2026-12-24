@@ -438,6 +438,19 @@ a.proof-item, .proof-item:has(.proof-ic) { flex-direction: row; align-items: cen
 
 /* live search suggestions */
 .search-box { position: relative; }
+/* Phones: a shorter hero, so the booking card's heading and first checkup show on the first screen */
+@media (max-width: 599px) {
+  .hero-inner { gap: 22px; padding-top: 22px; padding-bottom: 36px; }
+  .hero-inner > * { min-width: 0; }
+  .eyebrow { margin-bottom: 14px; font-size: .84rem; }
+  .hero h1 { font-size: clamp(1.9rem, 8.4vw, 2.2rem); margin-bottom: 10px; letter-spacing: -.03em; }
+  .hero-lead { font-size: 1rem; margin-bottom: 16px; }
+  .quick-chips { flex-wrap: nowrap; overflow-x: auto; margin: 12px -16px 0; padding: 0 16px 2px; scroll-padding-inline: 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .quick-chips::-webkit-scrollbar { display: none; }
+  .quick-chips .chip { flex: none; min-height: 40px; }
+  .qb { padding: 18px 16px; border-radius: 24px; }
+  .qb-head { margin-bottom: 10px; }
+}
 .hero .search-box { z-index: 5; } /* above the hero lines that follow it, which each animate in on their own layer */
 .suggest { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 5; margin: 0; padding: 6px; list-style: none; max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain;
   background: var(--card); color: var(--ink); border-radius: 20px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 16px 40px rgba(0, 0, 0, .2); text-align: left;
@@ -1562,3 +1575,38 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .black-list ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
 .black-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 8px; box-shadow: 0 -1px 0 var(--line); }
 .black-list a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+
+/* admin catalogue: packages with no tests listed */
+.ct-missing:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+.ct-missing p { flex: 1 1 260px; margin: 0; }
+
+/* ---------- home: "Inside our labs" photos ---------- */
+.gal-grid { list-style: none; margin: 0; padding: 0; }
+@media (min-width: 760px) { .gal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .gal-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gal-grid figure { margin: 0; display: grid; gap: 10px; }
+.gal-open { display: block; width: 100%; padding: 0; border: 0; border-radius: 20px; overflow: hidden; background: var(--fill); cursor: zoom-in; aspect-ratio: 4 / 3; }
+.gal-open img { display: block; width: 100%; height: 100%; object-fit: cover; outline: 1px solid rgba(0, 0, 0, .06); outline-offset: -1px; border-radius: inherit; transition: transform 300ms var(--ease-out); }
+.gal-open:active img { transform: scale(.98); }
+@media (hover: hover) and (pointer: fine) { .gal-open:hover img { transform: scale(1.03); } }
+.gal-grid figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: .92rem; font-weight: var(--w-medium); color: var(--ink-2); }
+.gal-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--ink-2); font-size: .74rem; font-weight: var(--w-medium); }
+.gal-maps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 18px 0 0; color: var(--muted); font-size: .92rem; }
+.gal-maps .icon { width: 18px; height: 18px; color: var(--brand); }
+.gal-maps a { font-weight: var(--w-semibold); }
+.gal-big { margin: 0 0 12px; display: grid; gap: 10px; }
+.gal-big img { width: 100%; height: auto; max-height: 70vh; object-fit: contain; border-radius: 16px; background: var(--fill); }
+.gal-big figcaption { font-weight: var(--w-medium); }
+@media (prefers-reduced-motion: reduce) { .gal-open img { transition: none; } .gal-open:hover img, .gal-open:active img { transform: none; } }
+
+/* ---------- admin: lab photos ---------- */
+.photo-edit { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+.photo-edit li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px; border-radius: 16px; box-shadow: var(--ring); }
+.photo-edit img { width: 120px; height: 90px; object-fit: cover; border-radius: 10px; background: var(--fill); }
+.photo-edit-body { display: grid; gap: 8px; min-width: 0; }
+.photo-edit-body .field { margin: 0; }
+.photo-edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.photo-edit-actions [data-dir="-1"] .icon { transform: rotate(180deg); }
+.photo-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+@media (max-width: 480px) { .photo-edit li { grid-template-columns: 1fr; } .photo-edit img { width: 100%; height: auto; aspect-ratio: 4 / 3; } }
+.gallery .head-actions { justify-content: flex-end; }

@@ -208,6 +208,24 @@ await test('phone: the bottom dock calls, chats, books, and turns into the cart 
   await go(mobile, '#/cart');
   assert.ok(!(await mobile.isVisible('.dock')), 'no dock on the cart page, which has its own buttons');
 });
+await test('home: until the owner adds photos, the lab gallery shows sample pictures marked as illustrations', async () => {
+  await go(desktop, '#/');
+  await desktop.waitForSelector('.gal-grid');
+  assert.equal(await desktop.locator('.gal-grid li').count(), 4);
+  assert.equal(await desktop.locator('.gal-tag').count(), 4);
+  assert.match(await desktop.getAttribute('.gal-grid img', 'alt'), /^Illustration:/);
+  assert.match(await desktop.textContent('.gallery .section-head'), /Sample pictures/);
+  assert.match(await desktop.getAttribute('.gal-maps a', 'href'), /^https:\/\/maps\.google\.com/);
+  await desktop.click('.gal-open'); await desktop.waitForSelector('.gal-big img');
+  assert.match(await desktop.textContent('.gal-big'), /not a photo of our lab/);
+  await desktop.keyboard.press('Escape');
+});
+await test('phone: the booking card heading and first checkup fit on the first screen', async () => {
+  await go(mobile, '#/');
+  const r = await mobile.evaluate(() => ({ pick: document.querySelector('.qb-pick').getBoundingClientRect().bottom, dock: document.querySelector('.dock').getBoundingClientRect().top, chips: getComputedStyle(document.querySelector('.quick-chips')).flexWrap }));
+  assert.ok(r.pick <= r.dock, `first checkup ends at ${r.pick}, dock starts at ${r.dock}`);
+  assert.equal(r.chips, 'nowrap');
+});
 await test('phone: swipe rows have previous / next buttons that move them', async () => {
   await go(mobile, '#/');
   const rail = mobile.locator('.rail').first();

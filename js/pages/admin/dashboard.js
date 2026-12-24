@@ -8,7 +8,7 @@ import { dueOf } from '../../pricing.js';
 
 export default async function dashboard(root) {
   setTitle('Admin');
-  const [bookings, invoices] = await Promise.all([api.listBookings(), api.listInvoices().catch(() => [])]);
+  const [bookings, invoices, items] = await Promise.all([api.listBookings(), api.listInvoices().catch(() => []), api.listItems({ includeInactive: true }).catch(() => [])]);
   const today = todayISO();
   const month = today.slice(0, 7);
   const live = bookings.filter((b) => b.status !== 'cancelled');
@@ -26,6 +26,8 @@ export default async function dashboard(root) {
   const unpaid = invoices.filter((i) => dueOf(i) > 0);
   const tomorrow = addDays(today, 1);
   const noCollector = (d) => live.filter((b) => b.collection_type === 'home' && b.slot_date === d && ['pending', 'confirmed'].includes(b.status) && !b.collector_id).length;
+  // a package with no tests listed shows customers an empty card
+  const emptyPkgs = items.filter((i) => i.type === 'package' && i.active && !(i.includes || []).length);
   const recent = [...bookings].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
 
   const attention = [
@@ -36,6 +38,7 @@ export default async function dashboard(root) {
     [noCollector(tomorrow), 'home visits tomorrow without a collector', `#/admin/routes?date=${tomorrow}`, 'home'],
     [missed.length, 'past bookings never collected', '#/admin/bookings?status=remaining&when=past', 'clock'],
     [unbilled.length, 'completed bookings without an invoice', '#/admin/bookings?status=completed&when=all&invoice=none', 'file'],
+    [emptyPkgs.length, `package${emptyPkgs.length === 1 ? '' : 's'} with no tests listed: add what ${emptyPkgs.length === 1 ? 'it includes' : 'they include'}`, '#/admin/tests?type=package&missing=tests', 'flask'],
     [unpaid.length, `invoices with a balance due (${money(unpaid.reduce((s, i) => s + dueOf(i), 0))})`, '#/admin/invoices?period=all&pay=due', 'rupee'],
   ].filter(([n]) => n);
 

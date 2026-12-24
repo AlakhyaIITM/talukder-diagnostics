@@ -197,6 +197,16 @@ export function makeSupabaseApi(sb, CONFIG) {
       return d.signedUrl;
     },
 
+    // ---------- lab photos: the public 'site' bucket, admin writes only ----------
+    async uploadSitePhoto(blob) {
+      const path = `photos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      chk(await sb.storage.from('site').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }));
+      return { url: sb.storage.from('site').getPublicUrl(path).data.publicUrl, path };
+    },
+    async deleteSitePhoto(path) {
+      if (path) chk(await sb.storage.from('site').remove([path]));
+    },
+
     // ---------- invoices ----------
     // The invoice keeps its own copy of the lines: editing a price here doesn't change the booking.
     async createInvoice(bookingId, opts = {}) {

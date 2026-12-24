@@ -114,6 +114,7 @@ Customers see their invoice, with each payment and any balance, in **My bookings
 - **MRP** is the crossed-out price. Leave it empty if you don't want a strike-through.
 - **Visible** switch: hide a test from the site without deleting it. **Popular** puts it on the home page.
 - **Add test / Add package:** name, price, category, sample type, preparation (e.g. "Fasting 10–12 hours"), report time and a short description. A package lists the tests inside it and shows what they would cost separately.
+- **Packages with no tests listed** look empty on the website. The dashboard says how many there are under **Needs attention**; tap it to see just those packages, then open each one and tick the tests it includes. Tests already in a package appear at the top of its list.
 - **Delete:** blocked while a test is inside a package. Remove it from the package first, or just hide it.
 - **Bulk price change:** raise or lower prices by a % for the current list, all tests, all packages or one category, rounded to ₹1, ₹10 or ₹50. Tick **Also change MRP by the same %** to move the crossed-out prices too.
 
@@ -186,6 +187,9 @@ Customers choose a referrer at checkout from a list grouped into Doctors, Pharma
 - **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book.
 - **Reports & invoices:** pathologist name, registration number, quality line for the footer, invoice footer note.
 - **Home page:** years of service and happy patients (shown under the headline).
+- **Lab photos:** add photos of your labs (front, reception, collection room). They show on the home page under **Inside our labs** and are saved as soon as you add them, so you don't need to press Save. Give each one a caption, change the order with the arrows, or remove it. Photos are made smaller before upload, and you can add up to 12.
+  - Until you add any, the home page shows four **sample pictures**. They were made by AI and are not of your labs, so each one is marked **Illustration** and the page links to your real photos on Google Maps. Your own photos replace them as soon as you add the first one.
+  - Use your own photos only. Photos from Google Maps belong to the people who took them and can't be copied onto the site.
 - **Partner lab:** tick or untick **Show the GD Labs section on the home page**. The section says that specialised tests go to GD Labs (General Diagnostics International Pvt. Ltd.), with their published figures and accreditations (NABL, CAP, CDC, ERNDIM, PMF) and a link to gd-lab.com. It uses no GD logo.
   - You're a GD Labs franchise, which covers using their name. If GD sends a logo or approved wording, ask your developer to add it.
   - Their figures are from gd-lab.com in December 2026. Check them once in a while.

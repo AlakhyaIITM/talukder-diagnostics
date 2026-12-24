@@ -7,6 +7,7 @@ import { setTitle } from '../../nav.js';
 import { shell } from './shared.js';
 import { labsOf, parsePin } from '../../labs.js';
 import { httpsUrl } from '../../reviews.js';
+import { resizeImage, MAX_PHOTOS } from '../../photos.js';
 
 export default async function settingsPage(root) {
   setTitle('Settings · Admin');
@@ -14,6 +15,7 @@ export default async function settingsPage(root) {
   const freeRule = s.free_home_collection_above === '' || s.free_home_collection_above == null ? 'never' : Number(s.free_home_collection_above) === 0 ? 'always' : 'above';
   let testimonials = (s.testimonials || []).map((t) => ({ ...t }));
   let labs = labsOf(s).map((l) => ({ ...l, id: l.id === 'main' ? 'main-lab' : l.id }));
+  let photos = (s.photos || []).map((p) => ({ ...p }));
   const dirty = () => { $('#st-dirty', root).textContent = 'Unsaved changes'; };
 
   const field = (name, label, opts = {}) => html`<div class="field"><label for="st-${name}">${label}</label>
@@ -40,6 +42,27 @@ export default async function settingsPage(root) {
       ${labs.length > 1 ? html`<button type="button" class="btn btn-ghost btn-sm danger-text" data-del-l="${i}">${icon('trash')} Remove this lab</button>` : ''}</div>`)}
     <button type="button" class="btn btn-outline btn-sm" data-add-l>${icon('plus')} Add a lab</button>`);
 
+  // Photos save on their own, straight away: they are files, not form fields
+  const drawPhotos = () => render($('#st-photos', root), html`${photos.length ? html`<ul class="photo-edit" role="list">${photos.map((p, i) => html`<li>
+      <img src="${p.url}" alt="" width="160" height="120" loading="lazy">
+      <div class="photo-edit-body">
+        <div class="field"><label for="ph-c-${i}">Caption</label><input id="ph-c-${i}" data-p="${i}" data-k="caption" value="${p.caption || ''}" maxlength="80" placeholder="e.g. Our Falakata lab" autocomplete="off"></div>
+        ${labs.length > 1 ? html`<div class="field"><label for="ph-l-${i}">Lab</label><select id="ph-l-${i}" data-p="${i}" data-k="lab_id"><option value="">Any</option>${labsOf(store.settings).map((l) => html`<option value="${l.id}" ${p.lab_id === l.id ? 'selected' : ''}>${l.name}</option>`)}</select></div>` : ''}
+        <div class="photo-edit-actions">
+          <button type="button" class="icon-btn" data-ph-move="${i}" data-dir="-1" aria-label="Move photo ${i + 1} earlier" ${i === 0 ? 'disabled' : ''}>${icon('chevron')}</button>
+          <button type="button" class="icon-btn" data-ph-move="${i}" data-dir="1" aria-label="Move photo ${i + 1} later" ${i === photos.length - 1 ? 'disabled' : ''}>${icon('chevron')}</button>
+          <button type="button" class="btn btn-ghost btn-sm danger-text" data-ph-del="${i}">${icon('trash')} Remove</button>
+        </div></div></li>`)}</ul>`
+      : html`<p class="notice">No photos yet, so the home page shows sample pictures marked “Illustration”. Add real photos of your labs to replace them.</p>`}
+    <div class="photo-add">
+      <input type="file" id="st-photo-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+      <button type="button" class="btn btn-outline btn-sm" data-ph-add ${photos.length >= MAX_PHOTOS ? 'disabled' : ''}>${icon('plus')} Add photos</button>
+      <span class="hint" id="st-photo-status" aria-live="polite">${photos.length}/${MAX_PHOTOS} photos</span></div>`);
+  const savePhotos = async (msg) => {
+    try { store.settings = await api.saveSettings({ photos }); notify(); if (msg) toast(msg); }
+    catch (ex) { toast(ex.message, 'error'); }
+  };
+
   render(root, shell('settings', 'Settings', html`<form id="settings-form" class="settings-grid" novalidate>
     <div class="form-error" id="st-error" role="alert" hidden></div>
     <section class="card card-pad"><h2 class="side-title">Lab details</h2>
@@ -53,6 +76,10 @@ export default async function settingsPage(root) {
     <section class="card card-pad"><h2 class="side-title">Our labs</h2>
       <p class="small muted" style="margin-top:0">Each lab gets its own map and directions on the contact page, and customers choose one when booking.</p>
       <div id="st-labs" class="stack"></div></section>
+
+    <section class="card card-pad" aria-labelledby="st-photos-h"><h2 class="side-title" id="st-photos-h">Lab photos</h2>
+      <p class="small muted" style="margin-top:0">Shown on the home page under “Inside our labs”. Use your own photos: the lab front, reception, collection room. Photos are made smaller before upload and are saved as soon as you add them.</p>
+      <div id="st-photos"></div></section>
 
     <section class="card card-pad"><h2 class="side-title">Home collection & booking</h2>
       <label class="check"><input type="checkbox" name="home_collection_enabled" ${s.home_collection_enabled !== false ? 'checked' : ''}> Offer home sample collection</label>
@@ -96,16 +123,59 @@ export default async function settingsPage(root) {
   </form>`));
   drawTestimonials();
   drawLabs();
+  drawPhotos();
+
+  const photoBox = $('#st-photos', root);
+  photoBox.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-ph-add]')) { $('#st-photo-file', root).click(); return; }
+    const mv = e.target.closest('[data-ph-move]');
+    if (mv) {
+      const i = Number(mv.dataset.phMove); const j = i + Number(mv.dataset.dir);
+      [photos[i], photos[j]] = [photos[j], photos[i]]; drawPhotos();
+      photoBox.querySelector(`[data-ph-move="${j}"][data-dir="${mv.dataset.dir}"]:not([disabled])`)?.focus() || photoBox.querySelector(`[data-ph-move="${j}"]:not([disabled])`)?.focus();
+      await savePhotos('Photo order saved'); return;
+    }
+    const del = e.target.closest('[data-ph-del]');
+    if (del) {
+      if (!(await confirmBox('Remove this photo from the website?', { okText: 'Remove', danger: true }))) return;
+      const [p] = photos.splice(Number(del.dataset.phDel), 1); drawPhotos();
+      await savePhotos('Photo removed');
+      api.deleteSitePhoto(p.path).catch(() => {}); // the file itself; the site no longer shows it either way
+    }
+  });
+  photoBox.addEventListener('change', async (e) => {
+    if (e.target.id === 'st-photo-file') {
+      const files = [...e.target.files].slice(0, MAX_PHOTOS - photos.length); e.target.value = '';
+      const status = $('#st-photo-status', root); const btn = photoBox.querySelector('[data-ph-add]');
+      let added = 0;
+      for (const [n, f] of files.entries()) {
+        status.textContent = `Uploading ${n + 1} of ${files.length}…`; btn.disabled = true;
+        try {
+          const blob = await resizeImage(f);
+          const up = await api.uploadSitePhoto(blob);
+          photos.push({ url: up.url, path: up.path, caption: '', lab_id: '' }); added++;
+          await api.saveSettings({ photos });
+        } catch (ex) { toast(`${f.name}: ${ex.message}`, 'error'); }
+      }
+      store.settings = { ...store.settings, photos }; notify();
+      drawPhotos();
+      if (added) toast(added === 1 ? 'Photo added. Add a caption below.' : `${added} photos added`);
+      return;
+    }
+    const i = e.target.dataset.p;
+    if (i !== undefined) { photos[i][e.target.dataset.k] = e.target.value.trim(); await savePhotos('Photo saved'); }
+  });
 
   const form = $('#settings-form', root);
   const err = $('#st-error', root);
   form.addEventListener('input', (e) => {
+    if (e.target.closest('#st-photos')) return; // saved on its own
     e.target.removeAttribute('aria-invalid');
     $('#st-dirty', root).textContent = 'Unsaved changes';
     const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value;
     const l = e.target.dataset.l; if (l !== undefined) labs[l][e.target.dataset.k] = e.target.value;
   });
-  form.addEventListener('change', (e) => { const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value; });
+  form.addEventListener('change', (e) => { if (e.target.closest('#st-photos')) return; const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value; });
   form.addEventListener('click', (e) => {
     if (e.target.closest('[data-add-t]')) { testimonials.push({ name: '', text: '', rating: 5 }); drawTestimonials(); $('#st-dirty', root).textContent = 'Unsaved changes'; }
     if (e.target.closest('[data-add-l]')) { labs.push({ id: '', name: '', address: '', map_query: '', pin: '', timings: labs[0]?.timings || '', review_url: '', place_url: '' }); drawLabs(); dirty(); }

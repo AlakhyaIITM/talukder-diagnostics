@@ -13,7 +13,8 @@ const roundTo = (n, step) => (step ? Math.max(0, Math.round(n / step) * step) : 
 export default async function catalogPage(root, { query }) {
   setTitle('Tests & packages · Admin');
   let items = await api.listItems({ includeInactive: true });
-  const f = { q: '', type: query.get('type') || 'all', cat: 'all', hidden: true };
+  const f = { q: '', type: query.get('type') || 'all', cat: 'all', hidden: true, missing: query.get('missing') === 'tests' };
+  const noTests = (i) => i.type === 'package' && !(i.includes || []).length;
   const byId = (id) => items.find((i) => i.id === id);
   const categories = () => [...new Set(items.filter((i) => i.type === 'test').map((i) => i.category).filter(Boolean))].sort();
 
@@ -28,6 +29,7 @@ export default async function catalogPage(root, { query }) {
         <label class="check"><input type="checkbox" id="ct-hidden" checked> Show hidden</label>
       </div>
     </div>
+    <div class="notice notice-warn ct-missing" id="ct-missing" hidden></div>
     <p class="muted small result-line" id="ct-count" aria-live="polite"></p>
     <div id="ct-list"></div>`,
   html`<button class="btn btn-ghost btn-sm" data-bulk>${icon('rupee')} Bulk price change</button>
@@ -35,19 +37,24 @@ export default async function catalogPage(root, { query }) {
     <button class="btn btn-primary btn-sm" data-new="test">${icon('plus')} Test</button>`));
 
   const visible = () => {
-    let list = items.filter((i) => (f.type === 'all' || i.type === f.type) && (f.cat === 'all' || i.category === f.cat) && (f.hidden || i.active));
+    let list = items.filter((i) => (f.type === 'all' || i.type === f.type) && (f.cat === 'all' || i.category === f.cat) && (f.hidden || i.active) && (!f.missing || noTests(i)));
     if (f.q) list = searchItems(list, f.q, byId);
     return list;
   };
 
   const draw = () => {
     const list = visible();
+    const empties = items.filter((i) => noTests(i) && i.active).length;
+    const note = $('#ct-missing', root);
+    note.hidden = !f.missing && !empties;
+    render(note, f.missing ? html`<p>Showing packages with no tests listed. Edit one to tick the tests it includes; customers then see them on the package card.</p><button class="btn btn-sm btn-ghost" data-missing="off">Show everything</button>`
+      : html`<p>${empties} package${empties === 1 ? ' has' : 's have'} no tests listed, so ${empties === 1 ? 'its card looks' : 'their cards look'} empty on the website.</p><button class="btn btn-sm btn-outline" data-missing="on">Show ${empties === 1 ? 'it' : 'them'}</button>`);
     $('#ct-count', root).textContent = `${list.length} item${list.length === 1 ? '' : 's'} · ${list.filter((i) => !i.active).length} hidden`;
     root.querySelectorAll('[data-type]').forEach((b) => b.setAttribute('aria-selected', b.dataset.type === f.type));
     render($('#ct-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table catalog-table">
       <thead><tr><th>Name</th><th class="num">Price (₹)</th><th class="num">MRP (₹)</th><th>Popular</th><th>Visible</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${list.map((it) => html`<tr class="${it.active ? '' : 'is-hidden'}" data-row="${it.id}">
-        <td data-label="Name"><b>${it.name}</b><span class="sub">${it.type === 'package' ? `Package${(it.includes || []).length ? ` · ${it.includes.length} tests` : ''}` : [it.code, it.category].filter(Boolean).join(' · ')}${it.active ? '' : ' · Hidden'}</span>${it.description ? html`<span class="sub desc">${it.description}</span>` : ''}</td>
+        <td data-label="Name"><b>${it.name}</b><span class="sub">${it.type === 'package' ? `Package${(it.includes || []).length ? ` · ${it.includes.length} tests` : ' · No tests listed'}` : [it.code, it.category].filter(Boolean).join(' · ')}${it.active ? '' : ' · Hidden'}</span>${it.description ? html`<span class="sub desc">${it.description}</span>` : ''}</td>
         <td data-label="Price" class="num"><input class="input price-input" type="number" inputmode="numeric" min="0" step="1" value="${Number(it.price)}" data-field="price" data-id="${it.id}" aria-label="Price of ${it.name}"></td>
         <td data-label="MRP" class="num"><input class="input price-input" type="number" inputmode="numeric" min="0" step="1" value="${it.mrp ?? ''}" data-field="mrp" data-id="${it.id}" aria-label="MRP of ${it.name}"></td>
         <td data-label="Popular"><label class="switch"><input type="checkbox" data-field="popular" data-id="${it.id}" ${it.popular ? 'checked' : ''} aria-label="Popular: ${it.name}"><span></span></label></td>
@@ -90,6 +97,7 @@ export default async function catalogPage(root, { query }) {
   root.addEventListener('click', async (e) => {
     const t = e.target;
     const ty = t.closest('[data-type]'); if (ty) { f.type = ty.dataset.type; draw(); return; }
+    const mi = t.closest('[data-missing]'); if (mi) { f.missing = mi.dataset.missing === 'on'; if (f.missing) f.type = 'package'; draw(); return; }
     const nw = t.closest('[data-new]'); if (nw) return itemForm({ type: nw.dataset.new, active: true });
     const ed = t.closest('[data-edit]'); if (ed) return itemForm(byId(ed.dataset.edit));
     if (t.closest('[data-bulk]')) return bulkForm();
@@ -109,7 +117,9 @@ export default async function catalogPage(root, { query }) {
   // ---- add / edit ----
   function itemForm(it) {
     const isPkg = it.type === 'package';
-    const tests = items.filter((x) => x.type === 'test');
+    // tests already in the package come first, so the owner sees what it holds before the full list
+    const has = new Set(it.includes || []);
+    const tests = items.filter((x) => x.type === 'test').sort((a, b) => has.has(b.id) - has.has(a.id));
     const m = modal(html`<h2>${it.id ? `Edit ${isPkg ? 'package' : 'test'}` : `New ${isPkg ? 'package' : 'test'}`}</h2>
       <form id="item-form" novalidate>
         <div class="form-error" role="alert" hidden></div>

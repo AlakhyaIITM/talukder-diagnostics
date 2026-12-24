@@ -21,6 +21,7 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    8. `supabase/migrations/20261229000000_partner_lab.sql`: the GD Labs section on the home page (only fills in a database seeded before it existed)
    9. `supabase/migrations/20261230000000_phlebotomist_referrers.sql`: phlebotomists as referrers
    10. `supabase/migrations/20261231000000_realtime.sql`: admin lists update by themselves when a booking or invoice changes
+   11. `supabase/migrations/20270101000000_lab_photos.sql`: a public `site` storage bucket for the lab photos on the home page (only admins can upload)
    11. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.

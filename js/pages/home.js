@@ -1,4 +1,4 @@
-import { html, render, waLink, money } from '../ui.js';
+import { html, render, waLink, money, modal } from '../ui.js';
 import { icon } from '../icons.js';
 import { labsOf } from '../labs.js';
 import { store, itemById, addToCart, isAdmin } from '../store.js';
@@ -9,6 +9,7 @@ import { needsFasting } from '../items.js';
 import { go, setTitle } from '../nav.js';
 import { reviewButtons, httpsUrl } from '../reviews.js';
 import { loadGoogleReviews, googleReviewCards } from '../google-reviews.js';
+import { labPhotos } from '../photos.js';
 
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
 // "What do you want to check?": [key, label, icon, categories (null = health packages)]
@@ -56,6 +57,9 @@ export default function home(root) {
   }).filter((c) => c.list.length);
   let picked = 0; // the concern picked last time on this visit comes back selected
   try { picked = Math.max(0, concerns.findIndex((c) => c.key === sessionStorage.getItem('td_concern'))); } catch { /* private mode */ }
+  const photos = labPhotos(s);
+  const samples = photos.some((p) => p.sample);
+  const mapLabs = labs.filter((l) => httpsUrl(l.place_url));
   const picks = popularPkgs.length ? popularPkgs : tests.filter((t) => t.popular).slice(0, 3);
 
   render(root, html`
@@ -147,6 +151,16 @@ export default function home(root) {
     </div>
   </section>
 
+  <section class="section defer gallery" aria-labelledby="gal-title">
+    <div class="container">
+      <div class="section-head"><div><h2 id="gal-title">Inside our labs</h2><p>${samples ? 'Sample pictures for now: our own photos are coming soon' : `Our labs in ${labs.map((l) => l.name).join(' and ')}`}</p></div><div class="head-actions">${railNav('photos')}</div></div>
+      <ul class="grid gal-grid rail" role="list">${photos.map((p, i) => html`<li><figure>
+        <button type="button" class="gal-open" data-photo="${i}" aria-label="View larger: ${p.caption || `photo ${i + 1}`}"><img src="${p.url}" alt="${p.sample ? `Illustration: ${p.caption}` : p.caption || ''}" width="576" height="432" loading="lazy" decoding="async"></button>
+        <figcaption>${p.caption || ''}${p.sample ? html`<span class="gal-tag">Illustration</span>` : ''}</figcaption></figure></li>`)}</ul>
+      ${mapLabs.length ? html`<p class="gal-maps">${icon('pin')} ${samples ? 'See real photos' : 'More photos'} on Google Maps: ${mapLabs.map((l, i) => html`${i ? ' · ' : ''}<a href="${httpsUrl(l.place_url)}" target="_blank" rel="noopener">${l.name}</a>`)}</p>` : ''}
+    </div>
+  </section>
+
   ${partner ? partnerSection(partner, s) : ''}
 
   ${s.google_api_key || (s.testimonials || []).length || reviewButtons(s) ? html`<section class="section defer" id="reviews" aria-labelledby="reviews-title">
@@ -195,6 +209,12 @@ export default function home(root) {
   quickBook(root.querySelector('#quick-book'));
   root.querySelectorAll('.rail').forEach(rail);
   finder(root.querySelector('.finder'), concerns);
+  root.querySelector('.gal-grid')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-photo]'); if (!b) return;
+    const p = photos[Number(b.dataset.photo)];
+    modal(html`<figure class="gal-big"><img src="${p.url}" alt="${p.sample ? `Illustration: ${p.caption}` : p.caption || ''}">
+      <figcaption>${p.caption || ''}${p.sample ? html` <span class="gal-tag">Illustration, not a photo of our lab</span>` : ''}</figcaption></figure>`, { wide: true });
+  });
   const offHero = heroHeader(root.querySelector('.hero'));
 
   // Google reviews load when the section comes near the screen; the lab's own quotes stay if they can't
