@@ -9,12 +9,12 @@ import { store, inCart, itemById, isAdmin } from './store.js';
 
 // Key order is the order categories are listed in (most asked-for first).
 export const CATEGORY_ICON = {
-  'Health Packages': 'gift', Haematology: 'drop', Diabetes: 'bolt', Thyroid: 'shield', 'Heart & Lipid': 'heart',
-  Liver: 'flask', Kidney: 'flask', 'Vitamins & Minerals': 'star', 'Infections & Fever': 'microscope',
-  'Hormones & Fertility': 'users', Pregnancy: 'heart', 'Urine & Stool': 'flask', 'Autoimmune & Arthritis': 'user',
-  'Hepatitis & HIV': 'shield', Tuberculosis: 'microscope', 'Allergy & Immunity': 'microscope', 'Digestive Health': 'flask',
-  'Cancer Markers': 'shield', 'Blood Clotting': 'drop', 'Cultures & Microbiology': 'microscope', 'Biopsy & Cytology': 'microscope',
-  'Drug Levels & Toxicology': 'flask', 'Genetic Tests': 'grid',
+  'Health Packages': 'gift', Haematology: 'drop', Diabetes: 'bolt', Thyroid: 'thyroid', 'Heart & Lipid': 'heart',
+  Liver: 'flask', Kidney: 'kidney', 'Vitamins & Minerals': 'sun', 'Infections & Fever': 'virus',
+  'Hormones & Fertility': 'users', Pregnancy: 'baby', 'Urine & Stool': 'flask', 'Autoimmune & Arthritis': 'bone',
+  'Hepatitis & HIV': 'shield', Tuberculosis: 'lungs', 'Allergy & Immunity': 'virus', 'Digestive Health': 'flask',
+  'Cancer Markers': 'ribbon', 'Blood Clotting': 'drop', 'Cultures & Microbiology': 'microscope', 'Biopsy & Cytology': 'microscope',
+  'Drug Levels & Toxicology': 'pill', 'Genetic Tests': 'dna',
 };
 const CAT_ORDER = Object.keys(CATEGORY_ICON);
 /** Sorts category names into the order above; unknown ones go last, A–Z. */

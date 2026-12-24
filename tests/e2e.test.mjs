@@ -104,6 +104,42 @@ await test('hero search goes to tests page with results', async () => {
   const first = await desktop.textContent('#results .item-card h3');
   assert.match(first, /sugar|glucose|diabetes|hba1c/i);
 });
+await test('hero search suggests tests as you type; arrow keys and Enter open one, Escape closes', async () => {
+  await go(desktop, '#/');
+  const box = '#hero-search input';
+  await desktop.fill(box, 'thyro');
+  await desktop.waitForSelector('#hs-list:not([hidden]) [role=option]');
+  assert.equal(await desktop.getAttribute(box, 'aria-expanded'), 'true');
+  assert.match(await desktop.textContent('#hs-o0'), /thyro/i);
+  assert.match(await desktop.textContent('#hs-list .hs-all'), /See all \d+ results/);
+  await desktop.press(box, 'Escape');
+  assert.equal(await desktop.isHidden('#hs-list'), true, 'Escape closes the list');
+  await desktop.press(box, 'ArrowDown'); await desktop.press(box, 'ArrowDown');
+  assert.equal(await desktop.getAttribute(box, 'aria-activedescendant'), 'hs-o0');
+  const name = (await desktop.textContent('#hs-o0 b')).trim();
+  await desktop.press(box, 'Enter');
+  await desktop.waitForURL(/#\/test\//);
+  await desktop.waitForSelector('h1');
+  assert.equal((await desktop.textContent('h1')).trim(), name);
+});
+await test('"What would you like to check?": tabs switch the list, arrow keys move, Add puts a test in the cart', async () => {
+  await go(desktop, '#/');
+  await desktop.click('.finder-tab[data-key=thyroid]');
+  assert.equal(await desktop.getAttribute('.finder-tab[data-key=thyroid]', 'aria-selected'), 'true');
+  assert.equal(await desktop.getAttribute('#fp', 'aria-labelledby'), 'ft-thyroid');
+  assert.match(await desktop.textContent('#fp'), /Thyroid|TSH|T3|T4/);
+  await desktop.press('.finder-tab[data-key=thyroid]', 'ArrowRight');
+  assert.equal(await desktop.evaluate(() => document.activeElement.dataset.key), 'heart');
+  assert.match(await desktop.textContent('#fp'), /Lipid|Cholesterol|Apo/i);
+  await desktop.click('#fp [data-cart-id]');
+  await desktop.waitForSelector('.cart-count');
+  assert.equal(await desktop.textContent('.cart-count'), '1');
+  await desktop.click('#fp [data-cart-id]'); // and out again
+  await desktop.waitForFunction(() => !document.querySelector('.cart-count'));
+  // FAQ answers come from the settings
+  await desktop.click('.faq-item summary >> nth=0');
+  assert.match(await desktop.textContent('.faq-item[open] .faq-a'), /free/i);
+});
 await test('tests page: live search, category & type filters, sort, empty state', async () => {
   await go(desktop, '#/tests');
   const total = (await desktop.$$('#results .item-card')).length;

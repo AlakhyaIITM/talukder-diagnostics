@@ -1,13 +1,28 @@
-import { html, render, waLink, phonesOf } from '../ui.js';
+import { html, render, waLink, phonesOf, money } from '../ui.js';
 import { icon } from '../icons.js';
 import { labsOf } from '../labs.js';
-import { store } from '../store.js';
-import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories } from '../components.js';
+import { store, itemById } from '../store.js';
+import { itemCard, packageCard, offerCard, liveOffers, contactBlock, CATEGORY_ICON, sortCategories, itemUrl, priceBlock, cartButton } from '../components.js';
+import { priceOf } from '../pricing.js';
+import { searchItems } from '../search.js';
+import { needsFasting } from '../items.js';
 import { go, setTitle } from '../nav.js';
 import { reviewButtons } from '../reviews.js';
 import { loadGoogleReviews, googleReviewCards } from '../google-reviews.js';
 
 const QUICK = ['Full Body', 'Thyroid', 'Diabetes', 'Vitamin D', 'Fever', 'Lipid'];
+// "What do you want to check?": [key, label, icon, categories (null = health packages)]
+const CONCERNS = [
+  ['full', 'Full body', 'gift', null],
+  ['diabetes', 'Diabetes', 'bolt', ['Diabetes']],
+  ['thyroid', 'Thyroid', 'thyroid', ['Thyroid']],
+  ['heart', 'Heart', 'heart', ['Heart & Lipid']],
+  ['vitamins', 'Vitamins', 'sun', ['Vitamins & Minerals']],
+  ['fever', 'Fever', 'virus', ['Infections & Fever']],
+  ['organs', 'Liver & kidney', 'kidney', ['Liver', 'Kidney']],
+  ['women', 'Women’s health', 'baby', ['Hormones & Fertility', 'Pregnancy']],
+];
+const EASE = 'cubic-bezier(.23, 1, .32, 1)';
 const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FINE = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
@@ -31,9 +46,17 @@ export default function home(root) {
   const firstSlot = (s.slots?.[0] || '06:30 – 07:30 AM').split('–')[0].trim();
   const wa = waLink(s.whatsapp, `Hello ${s.lab_name}, I want to book a home collection.`);
   const phone = phonesOf(s)[0] || s.phone;
+  // the hero's entrance plays once per visit; coming back to the home page shows it straight away
+  let seen = false;
+  try { seen = sessionStorage.getItem('td_intro') === '1'; sessionStorage.setItem('td_intro', '1'); } catch { /* private mode */ }
+  const concerns = CONCERNS.map(([key, label, ic, cats]) => {
+    const list = store.items.filter((i) => (cats ? i.type === 'test' && cats.includes(i.category) : i.type === 'package'))
+      .sort((a, b) => (b.popular - a.popular) || (a.sort - b.sort));
+    return { key, label, ic, list, href: cats ? `#/tests?cat=${encodeURIComponent(cats[0])}` : '#/packages' };
+  }).filter((c) => c.list.length);
 
   render(root, html`
-  <section class="hero">
+  <section class="hero ${seen ? 'intro-seen' : ''}">
     <div class="hero-bg" aria-hidden="true">
       <svg class="hero-pulse" viewBox="0 0 1200 120" preserveAspectRatio="none"><path class="pulse-base" d="${PULSE}"/><path class="pulse-run" d="${PULSE}" pathLength="1000"/></svg>
     </div>
@@ -44,8 +67,10 @@ export default function home(root) {
         <p class="hero-lead">${s.tagline}</p>
         <form class="search-box" id="hero-search" role="search">
           ${icon('search')}
-          <input name="q" type="search" placeholder="Search thyroid, CBC, sugar…" aria-label="Search tests" autocomplete="off" spellcheck="false" enterkeyhint="search">
+          <input name="q" type="search" placeholder="Search thyroid, CBC, sugar…" aria-label="Search tests" autocomplete="off" spellcheck="false" enterkeyhint="search"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hs-list">
           <button class="btn btn-primary btn-sm" type="submit">Search</button>
+          <ul class="suggest" id="hs-list" role="listbox" aria-label="Matching tests" hidden></ul>
         </form>
         <div class="quick-chips">${QUICK.map((q) => html`<a class="chip" href="#/tests?q=${encodeURIComponent(q)}">${q}</a>`)}</div>
         <div class="hero-ctas">
@@ -78,10 +103,20 @@ export default function home(root) {
     </div>
   </section>
 
+  ${concerns.length ? html`<section class="section finder" aria-labelledby="finder-title">
+    <div class="container">
+      <div class="section-head"><div><h2 id="finder-title">What would you like to check?</h2><p>Pick a concern to see the tests most people book for it</p></div></div>
+      <div class="finder-tabs" role="tablist" aria-label="Health concerns">${concerns.map((c, i) => html`
+        <button class="finder-tab" role="tab" id="ft-${c.key}" aria-controls="fp" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-key="${c.key}">${icon(c.ic)}<span>${c.label}</span></button>`)}
+      </div>
+      <div class="finder-panel" id="fp" role="tabpanel" aria-labelledby="ft-${concerns[0].key}" tabindex="0">${finderPanel(concerns[0])}</div>
+    </div>
+  </section>` : ''}
+
   <section class="section bento-wrap" aria-labelledby="why-title">
     <div class="container">
-      <div class="section-head" data-reveal><div><h2 id="why-title">Why book with us</h2></div></div>
-      <div class="bento" data-stagger>
+      <div class="section-head"><div><h2 id="why-title">Why book with us</h2></div></div>
+      <div class="bento">
         <div class="tile tile-hero">
           <span class="tile-icon">${icon('home')}</span>
           <div class="tile-big">${alwaysFree ? html`FREE${fee ? html` <span class="strike">₹${fee}</span>` : ''}` : 'At your door'}</div>
@@ -108,12 +143,12 @@ export default function home(root) {
     </div>
   </section>
 
-  ${banners.length ? html`<section class="section-sm"><div class="container offer-strip" data-stagger>${banners.map(offerCard)}</div></section>` : ''}
+  ${banners.length ? html`<section class="section-sm"><div class="container offer-strip">${banners.map(offerCard)}</div></section>` : ''}
 
   <section class="section">
     <div class="container">
-      <div class="section-head" data-reveal><div><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div>
-      <div class="grid grid-3" data-stagger>${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
+      <div class="section-head"><div><h2>Popular health packages</h2><p>Complete checkups at a fraction of the price of individual tests</p></div><a class="btn btn-ghost btn-sm" href="#/packages">All packages ${icon('chevron')}</a></div>
+      <div class="grid grid-3 rail">${popularPkgs.map((p) => packageCard(p, { maxTests: 6 }))}</div>
     </div>
   </section>
 
@@ -121,15 +156,15 @@ export default function home(root) {
 
   <section class="section defer">
     <div class="container">
-      <div class="section-head" data-reveal><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
-      <div class="grid grid-4" data-stagger>${popularTests.map(itemCard)}</div>
+      <div class="section-head"><div><h2>Most booked tests</h2><p>Prices include all charges · Pay at the time of collection</p></div><a class="btn btn-ghost btn-sm" href="#/tests">All ${tests.length} tests ${icon('chevron')}</a></div>
+      <div class="grid grid-4 rail">${popularTests.map(itemCard)}</div>
     </div>
   </section>
 
   <section class="section defer" style="padding-top:0">
     <div class="container">
-      <div class="section-head" data-reveal><div><h2>Browse by category</h2></div></div>
-      <div class="grid grid-4" data-stagger>${cats.map((c) => html`
+      <div class="section-head"><div><h2>Browse by category</h2></div></div>
+      <div class="grid grid-4">${cats.map((c) => html`
         <a class="card cat-tile" href="#/tests?cat=${encodeURIComponent(c)}">
           <span class="perk-icon">${icon(CATEGORY_ICON[c] || 'flask')}</span>
           <span><b>${c}</b><span>${tests.filter((t) => t.category === c).length} tests</span></span>
@@ -143,8 +178,8 @@ export default function home(root) {
 
   <section class="section defer section-white how" aria-labelledby="how-title">
     <div class="container">
-      <div class="section-head" data-reveal><div><h2 id="how-title">How it works</h2><p>Book in under a minute, no payment needed online</p></div></div>
-      <ol class="how-steps" data-stagger>
+      <div class="section-head"><div><h2 id="how-title">How it works</h2><p>Book in under a minute, no payment needed online</p></div></div>
+      <ol class="how-steps">
         <li><h3>Book online</h3><p>Pick your tests and a time slot, for yourself or family.</p></li>
         <li><h3>We collect the sample</h3><p>At your home${fee && alwaysFree ? ' for free' : ''}, or visit our lab with no waiting.</p></li>
         <li><h3>Get your report</h3><p>Download it from your account. We’ll also WhatsApp you.</p></li>
@@ -155,14 +190,23 @@ export default function home(root) {
 
   ${s.google_api_key || (s.testimonials || []).length || reviewButtons(s) ? html`<section class="section defer" id="reviews" aria-labelledby="reviews-title">
     <div class="container">
-      <div class="section-head" data-reveal><div><h2 id="reviews-title">What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
+      <div class="section-head"><div><h2 id="reviews-title">What our patients say</h2></div>${reviewButtons(s) ? html`<div class="review-row">${reviewButtons(s, { cls: 'btn btn-outline btn-sm' })}</div>` : ''}</div>
       <div id="rv-body" aria-live="polite">${(s.testimonials || []).length || !s.google_api_key ? testimonialCards(s.testimonials || []) : html`<p class="muted">Loading reviews from Google…</p>`}</div>
     </div>
   </section>` : ''}
 
+  <section class="section defer faq" aria-labelledby="faq-title">
+    <div class="container faq-inner">
+      <div class="section-head"><div><h2 id="faq-title">Questions people ask</h2><p>Still unsure? <a href="${wa}" target="_blank" rel="noopener">Ask us on WhatsApp</a></p></div></div>
+      <div class="faq-list">${faqs(s, { fee, alwaysFree, firstSlot, partner }).map(([q, a]) => html`
+        <details class="faq-item"><summary><span>${q}</span>${icon('plus')}</summary><div class="faq-a"><p>${a}</p></div></details>`)}
+      </div>
+    </div>
+  </section>
+
   <section class="section defer cta" aria-labelledby="cta-title">
     <div class="container">
-      <div class="cta-panel" data-reveal>
+      <div class="cta-panel">
         <div class="cta-copy">
           <h2 id="cta-title">Book a home collection</h2>
           <p>Choose your tests online, or message us on WhatsApp and we’ll arrange it for you.</p>
@@ -178,14 +222,15 @@ export default function home(root) {
 
   <section class="section defer" style="padding-top:0" id="contact">
     <div class="container">
-      <div class="section-head" data-reveal><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
+      <div class="section-head"><div><h2>Visit our labs</h2><p>Walk-ins welcome at ${labsOf(s).map((l) => l.name).join(' and ')}</p></div></div>
       ${contactBlock(s)}
     </div>
   </section>`);
 
-  reveal(root);
   tilt(root.querySelector('.hero'));
-  countUp(root.querySelectorAll('.hero .stat b'));
+  if (!seen) countUp(root.querySelectorAll('.hero .stat b'));
+  suggest(root.querySelector('#hero-search'));
+  finder(root.querySelector('.finder'), concerns);
   const offHero = heroHeader(root.querySelector('.hero'));
 
   // Google reviews load when the section comes near the screen; the lab's own quotes stay if they can't
@@ -195,8 +240,8 @@ export default function home(root) {
     if (reviewButtons(s)) render(rv.querySelector('#rv-body'), testimonialCards([])); else rv.remove();
   };
   if (rv && s.google_api_key && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver(async ([e]) => {
-      if (!e.isIntersecting) return;
+    const io = new IntersectionObserver(async (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
       io.disconnect();
       try {
         const g = await loadGoogleReviews(s);
@@ -208,6 +253,7 @@ export default function home(root) {
       }
     }, { rootMargin: '600px 0px' });
     io.observe(rv);
+    const below = root.querySelector('#contact'); if (below) io.observe(below); // jumping straight to the labs passes the reviews by
   }
 
   root.querySelector('#hero-search').addEventListener('submit', (e) => {
@@ -230,21 +276,6 @@ function heroHeader(hero) {
   return () => { io.disconnect(); b.classList.remove('on-hero'); };
 }
 
-// Sections rise in once, as they first come on screen. Nothing is hidden unless motion is welcome and the
-// observer exists, so content can never get stuck invisible.
-function reveal(root) {
-  if (REDUCED() || !('IntersectionObserver' in window)) return;
-  const els = root.querySelectorAll('[data-reveal], [data-stagger]');
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-  }, { rootMargin: '0px 0px -8% 0px' });
-  els.forEach((el) => {
-    const r = el.getBoundingClientRect();
-    if (r.top < innerHeight && r.bottom > 0) return; // already on screen: no hide-then-show flash
-    el.classList.add('pending');
-    io.observe(el);
-  });
-}
 
 
 // The report card leans a little toward the mouse (mouse only; off for reduced motion)
@@ -290,7 +321,7 @@ function partnerSection(p, s) {
   const host = (() => { try { const u = new URL(p.url); return u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } })();
   return html`<section class="section defer partner" id="partner" aria-labelledby="partner-title">
     <div class="container">
-      <div class="partner-panel" data-reveal>
+      <div class="partner-panel">
         <div class="partner-copy">
           <span class="partner-eyebrow">Our reference lab partner</span>
           <h2 id="partner-title">Specialised tests, processed by ${p.name}</h2>
@@ -317,3 +348,99 @@ const testimonialCards = (list) => (list.length ? html`<div class="grid grid-3">
     <p>“${t.text}”</p>
     <figcaption><b>${t.name}</b></figcaption>
   </figure>`)}</div>` : html`<p class="muted" style="margin:0">Been to our lab? Your review on Google helps other families find us.</p>`);
+
+// ---------------------------------------------------------------------
+// Live suggestions under the hero search (an ARIA combobox): type, use the arrow keys, Enter opens the test
+// ---------------------------------------------------------------------
+function suggest(form) {
+  const input = form.q; const list = form.querySelector('#hs-list');
+  let results = [], shown = [], active = -1;
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
+  const mark = (name, q) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? name : html`${name.slice(0, i)}<mark>${name.slice(i, i + q.length)}</mark>${name.slice(i + q.length)}`; };
+  const paint = () => {
+    list.querySelectorAll('[role=option]').forEach((o, i) => o.setAttribute('aria-selected', i === active));
+    const el = list.querySelector(`#hs-o${active}`);
+    if (el) { input.setAttribute('aria-activedescendant', el.id); el.scrollIntoView({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
+  };
+  const choose = (i) => {
+    const q = input.value.trim();
+    close();
+    if (i < shown.length) go(itemUrl(shown[i])); else go(q ? `#/tests?q=${encodeURIComponent(q)}` : '#/tests');
+  };
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    if (q.length < 2) { close(); return; }
+    results = searchItems(store.items, q, itemById); shown = results.slice(0, 6); active = -1;
+    render(list, html`${shown.map((it, i) => html`<li role="option" id="hs-o${i}" aria-selected="false" data-i="${i}">
+        <span class="hs-ic">${icon(it.type === 'package' ? 'gift' : CATEGORY_ICON[it.category] || 'flask')}</span>
+        <span class="hs-name"><b>${mark(it.name, q)}</b><small>${it.type === 'package' ? 'Health package' : it.category}${needsFasting(it) ? ' · Fasting' : ''}</small></span>
+        <span class="hs-price">${money(priceOf(it, store.offers).final)}</span></li>`)}
+      <li role="option" id="hs-o${shown.length}" aria-selected="false" data-i="${shown.length}" class="hs-all">${icon('search')}<span>${results.length ? `See all ${results.length} results for “${q}”` : `Nothing matches “${q}”. Search all tests`}</span></li>`);
+    list.hidden = false; input.setAttribute('aria-expanded', 'true');
+  });
+  input.addEventListener('keydown', (e) => {
+    if (list.hidden) { if (e.key === 'ArrowDown' && input.value.trim().length > 1) input.dispatchEvent(new Event('input')); return; }
+    const n = shown.length + 1;
+    if (e.key === 'ArrowDown') { e.preventDefault(); active = (active + 1) % n; paint(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); active = active <= 0 ? n - 1 : active - 1; paint(); }
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(active); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+  list.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus in the box while choosing
+  list.addEventListener('click', (e) => { const o = e.target.closest('[role=option]'); if (o) choose(Number(o.dataset.i)); });
+  list.addEventListener('pointermove', (e) => { const o = e.target.closest('[role=option]'); if (o && Number(o.dataset.i) !== active) { active = Number(o.dataset.i); paint(); } });
+  form.addEventListener('focusout', (e) => { if (!form.contains(e.relatedTarget)) close(); });
+}
+
+// ---------------------------------------------------------------------
+// "What would you like to check?": tabs (arrow keys move between them), the panel swaps in place
+// ---------------------------------------------------------------------
+function finderPanel(c) {
+  return html`<ul class="finder-list">${c.list.slice(0, 4).map((it) => html`
+    <li class="finder-row">
+      <span class="hs-ic">${icon(it.type === 'package' ? 'gift' : CATEGORY_ICON[it.category] || 'flask')}</span>
+      <div class="finder-name"><a href="${itemUrl(it)}">${it.name}</a>${it.description ? html`<span>${it.description}</span>` : ''}
+        ${needsFasting(it) ? html`<small class="finder-fast">${icon('drop')} Fasting</small>` : ''}</div>
+      ${priceBlock(it)}${cartButton(it.id)}
+    </li>`)}</ul>
+    <a class="finder-more" href="${c.href}">${c.list.length > 4 ? `See all ${c.list.length} ${c.key === 'full' ? 'packages' : `${c.label.toLowerCase()} tests`}` : 'See more'} ${icon('chevron')}</a>`;
+}
+
+function finder(sec, concerns) {
+  if (!sec) return;
+  const tabs = [...sec.querySelectorAll('[role=tab]')]; const panel = sec.querySelector('[role=tabpanel]');
+  const select = (tab, focus) => {
+    if (tab.getAttribute('aria-selected') === 'true') { if (focus) tab.focus(); return; }
+    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+    if (focus) tab.focus();
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: REDUCED() ? 'auto' : 'smooth' });
+    const c = concerns.find((x) => x.key === tab.dataset.key);
+    render(panel, finderPanel(c));
+    panel.setAttribute('aria-labelledby', tab.id);
+    panel.animate(REDUCED() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
+  };
+  sec.querySelector('[role=tablist]').addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) select(t, false); });
+  sec.querySelector('[role=tablist]').addEventListener('keydown', (e) => {
+    const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); select(tabs[(to + tabs.length) % tabs.length], true);
+  });
+}
+
+// Answers built from the lab's own settings, so they stay true when the settings change
+function faqs(s, { fee, alwaysFree, firstSlot, partner }) {
+  const above = Number(s.free_home_collection_above);
+  const labs = labsOf(s);
+  return [
+    ['Is home sample collection free?', alwaysFree ? `Yes. We collect from your home for free on every booking${fee ? ` (normally ₹${fee})` : ''}.`
+      : above > 0 ? `It is free on bookings of ₹${above} or more${fee ? `; below that it costs ₹${fee}` : ''}.` : fee ? `Home collection costs ₹${fee}. You can also visit our lab.` : 'Choose home collection when you book, or visit our lab.'],
+    ['What time can you come?', `Pick a slot when you book. The first one starts at ${firstSlot}, which suits fasting tests.`],
+    ['Do I need to fast?', 'Only for some tests, and they are marked “Fasting” on this site. For those, don’t eat for 10–12 hours before the sample. Water is fine.'],
+    ['How do I pay?', 'At the visit, by cash, UPI or card. Nothing is paid online, and you get a proper invoice.'],
+    ['When will I get my report?', 'Most reports are ready within 24 hours. Download it from “My tests & reports” in your account; we also send it on WhatsApp.'],
+    ['Can I book for my family?', 'Yes. Add family members to your account once, then choose who each test is for when you book.'],
+    ...(partner ? [[`Which tests go to ${partner.name}?`, partner.blurb]] : []),
+    ...(labs.length ? [['Where are your labs?', labs.map((l) => `${l.name}: ${l.address}${l.timings ? ` (${l.timings.replace(/^Open /, 'open ')})` : ''}`).join('. ') + '.']] : []),
+  ];
+}
