@@ -1,4 +1,4 @@
-import { html, render, waLink, money, modal } from '../ui.js';
+import { html, render, waLink, money, modal, busy } from '../ui.js';
 import { icon } from '../icons.js';
 import { labsOf, labMapQuery, labPlace, mapsEmbed, mapsDirections } from '../labs.js';
 import { store, itemById, addToCart, isAdmin } from '../store.js';
@@ -238,6 +238,7 @@ export default function home(root) {
   root.querySelector('#hero-search').addEventListener('submit', (e) => {
     e.preventDefault();
     const q = e.target.q.value.trim();
+    busy(e.target.querySelector('[type=submit]'), true, 'Searching…'); // on slow 4G the results page can take a moment
     go(q ? `#/tests?q=${encodeURIComponent(q)}` : '#/tests');
   });
   return () => { offHero(); closeSuggest(); }; // the router calls this when the page is left
@@ -372,7 +373,9 @@ function labTabs(box) {
   const tabs = [...(box?.querySelectorAll('[role=tab]') || [])];
   if (!tabs.length) return;
   const pick = (t, focus) => {
+    if (t.getAttribute('aria-selected') === 'true') { if (focus) t.focus(); return; }
     tabs.forEach((x) => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; box.querySelector(`#${x.getAttribute('aria-controls')}`).hidden = !on; });
+    box.querySelector(`#${t.getAttribute('aria-controls')}`).animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' }); // same layout, new lab: a fade says it changed
     if (focus) t.focus();
   };
   tabs.forEach((t, i) => {

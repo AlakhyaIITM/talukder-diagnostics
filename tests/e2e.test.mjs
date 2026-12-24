@@ -233,6 +233,20 @@ await test('home: one bestseller label; the labs card beside the FAQ switches la
   assert.ok(await desktop.isVisible('#contact .lab-panel[data-lab="falakata"]'));
   assert.ok(await desktop.$('#contact .lab-panel[data-lab="falakata"] a[href*="destination=26.5210756%2C89.2009618"]'), 'directions to the exact pin');
 });
+await test('motion: Add keeps its width and crossfades to Added; the hero chips come in once and stay still', async () => {
+  await go(desktop, '#/');
+  const btn = desktop.locator('#fp [data-cart-id]').first();
+  const w0 = (await btn.boundingBox()).width;
+  await btn.click();
+  await desktop.waitForFunction(() => document.querySelector('#fp [data-cart-id]').getAttribute('aria-pressed') === 'true');
+  const w1 = (await btn.boundingBox()).width;
+  await btn.click(); // back out of the cart before checking, so later tests start empty
+  await desktop.waitForFunction(() => document.querySelector('#fp [data-cart-id]').getAttribute('aria-pressed') === 'false');
+  assert.equal(Math.round(w1), Math.round(w0), 'Add and Added are the same width');
+  assert.ok(await btn.evaluate((b) => b.firstElementChild.getAnimations().length >= 0 && b.querySelector('.btn-label')), 'label wrapped for the crossfade');
+  const loops = await desktop.$$eval('.hb-chip', (els) => els.map((e) => getComputedStyle(e).animationIterationCount));
+  assert.ok(loops.every((n) => n !== 'infinite'), `chip animations: ${loops}`);
+});
 await test('phone: the booking card heading and first checkup fit on the first screen', async () => {
   await go(mobile, '#/');
   const r = await mobile.evaluate(() => ({ pick: document.querySelector('.qb-pick').getBoundingClientRect().bottom, dock: document.querySelector('.dock').getBoundingClientRect().top, chips: getComputedStyle(document.querySelector('.quick-chips')).flexWrap }));

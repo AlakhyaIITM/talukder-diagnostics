@@ -1,5 +1,5 @@
 // Reusable view pieces shared by several pages.
-import { html, raw, money, fmtDate, waLink, phonesOf, fmtPhone } from './ui.js';
+import { html, raw, money, fmtDate, waLink, phonesOf, fmtPhone, swapFx } from './ui.js';
 import { needsFasting } from './items.js';
 import { icon } from './icons.js';
 import { labsOf, mapsEmbed, mapsDirections, labPlace, labMapQuery, openState } from './labs.js';
@@ -30,16 +30,18 @@ export function cartButton(id, { block = false, size = 'sm' } = {}) {
   if (isAdmin()) return html`<a class="btn btn-outline btn-${size} ${block ? 'btn-block' : ''}" href="#/admin/new?item=${encodeURIComponent(id)}">${icon('plus')} ${block ? 'Book for a patient' : 'Book'}</a>`;
   const added = inCart(id);
   return html`<button class="btn ${added ? 'btn-added' : 'btn-primary'} btn-${size} ${block ? 'btn-block' : ''}" data-cart-id="${id}" data-block="${block ? 1 : ''}" data-size="${size}" aria-pressed="${added}">
-    ${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</button>`;
+    <span class="btn-label">${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</span></button>`;
 }
 /** Update cart buttons in place after the cart changes (no full re-render). */
 export function refreshCartButtons(root = document) {
   root.querySelectorAll('[data-cart-id]').forEach((btn) => {
     const added = inCart(btn.dataset.cartId);
+    if (String(added) === btn.getAttribute('aria-pressed')) return; // unchanged: leave it alone
     btn.classList.toggle('btn-added', added);
     btn.classList.toggle('btn-primary', !added);
     btn.setAttribute('aria-pressed', added);
-    btn.innerHTML = (added ? html`${icon('check')} Added` : html`${icon('plus')} Add`).s;
+    btn.innerHTML = html`<span class="btn-label">${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</span>`.s;
+    swapFx(btn.firstElementChild);
   });
 }
 

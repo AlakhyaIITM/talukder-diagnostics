@@ -232,6 +232,15 @@ export function formData(form) {
   return o;
 }
 
+/** A state change that should read as one thing changing (Add → Added, the dock's cart line): a short blur crossfade.
+ *  Web Animations, so a second change mid-way simply restarts from what is on screen. Reduced motion: opacity only. */
+export function swapFx(el, { blur = true, duration = 200 } = {}) {
+  if (!el?.animate) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || !blur;
+  el.animate(still ? [{ opacity: 0.35 }, { opacity: 1 }] : [{ opacity: 0.3, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0)' }],
+    { duration, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+}
+
 export function busy(btn, on = true, text = 'Please wait…') {
   if (!btn) return;
   if (on) { btn.dataset.txt = btn.innerHTML; btn.disabled = true; btn.textContent = text; }

@@ -359,7 +359,7 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
 @media (hover: hover) and (pointer: fine) { .btn-glass:hover { background: rgba(255, 255, 255, .2); } }
 
 /* the booking card: a real form in the hero, not a picture of one */
-.hero-book { position: relative; display: grid; justify-items: center; animation: card-in 700ms 120ms var(--ease-out) both; }
+.hero-book { position: relative; display: grid; justify-items: center; animation: card-in 400ms var(--ease-out) both; }
 .hb-ring { --d: min(120%, 540px); position: absolute; z-index: -1; top: 50%; left: 50%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, .14); animation: spin 30s linear infinite; translate: calc(var(--dx, 0) * -10px) calc(var(--dy, 0) * -8px); transition: translate 700ms var(--ease-out); }
 .hb-ring::before { content: ''; position: absolute; inset: 14%; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, .09); }
@@ -401,20 +401,20 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
 @media (hover: hover) and (pointer: fine) { .qb-wa:hover { background: var(--fill-2); text-decoration: none; } }
 /* two small cards around the form: the report that follows, and how payment works */
 .hb-chip { position: absolute; z-index: 2; display: none; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; border-radius: 16px; background: var(--card); color: var(--ink); font-size: .84rem; box-shadow: 0 10px 28px rgba(0, 0, 0, .22);
-  animation: float 9s cubic-bezier(.45, 0, .55, 1) infinite; translate: calc(var(--dx, 0) * 10px) calc(var(--dy, 0) * 8px); transition: translate 700ms var(--ease-out); }
-@keyframes float { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -6px, 0); } }
+  animation: chip-in 400ms 250ms var(--ease-out) both; translate: calc(var(--dx, 0) * 10px) calc(var(--dy, 0) * 8px); transition: translate 700ms var(--ease-out); }
+@keyframes chip-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } } /* once, then still: no endless float beside the form */
 .hb-chip b { display: block; font-weight: var(--w-semibold); }
 .hb-chip small { color: var(--muted); }
 .hb-chip > .icon { width: 18px; height: 18px; color: var(--brand); }
 .hb-dot { width: 32px; height: 32px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; flex: none; }
 .hb-dot .icon { width: 17px; height: 17px; }
-.hb-chip-a { top: -34px; left: -36px; animation-delay: -2s; }
-.hb-chip-b { bottom: -18px; right: -18px; border-radius: 999px; padding: 9px 16px 9px 12px; animation-duration: 11s; animation-delay: -6s; }
+.hb-chip-a { top: -34px; left: -36px; }
+.hb-chip-b { bottom: -18px; right: -18px; border-radius: 999px; padding: 9px 16px 9px 12px; animation-delay: 360ms; }
 @media (min-width: 1100px) { .hb-chip { display: flex; } }
 @media (max-width: 959px) { .hb-ring { display: none; } .hero-book { justify-items: stretch; } .qb { max-width: none; } }
 
 /* the entrance plays once per visit */
-.intro-seen .hero-copy > *, .intro-seen .hero-book { animation: none; }
+.intro-seen .hero-copy > *, .intro-seen .hero-book, .intro-seen .hb-chip { animation: none; }
 
 /* proof, right under the hero: what makes the lab worth trusting, in four short lines */
 .proof { background: var(--card); box-shadow: 0 1px 0 var(--line); }
@@ -1661,3 +1661,7 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
   .cat-name { grid-area: name; overflow-wrap: normal; hyphens: manual; }
   .cat-grid:has(.cat-all) .cat-tile:not(.cat-all):nth-child(n+8) { display: none; }
 }
+
+/* Add / Added: one width, so the price beside it never moves */
+.btn[data-cart-id] { min-width: 7.2em; justify-content: center; }
+.btn-label { display: inline-flex; align-items: center; gap: inherit; }

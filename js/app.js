@@ -1,7 +1,7 @@
 // App shell: router, header, footer, floating buttons.
 import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
-import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone } from './ui.js';
+import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone, swapFx } from './ui.js';
 import { icon } from './icons.js';
 import { labsOf, labPlace, mapsDirections, labsOpenState } from './labs.js';
 import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
@@ -275,7 +275,10 @@ function renderFloating() {
         : html`<a class="dock-main" href="#/tests"><span><b>Book a test</b><small>Home collection${homeIsFree(s, 0) ? ' free' : ''}</small></span>${icon('chevron')}</a>`}
     </nav>`;
   }
+  const was = document.querySelector('#floating .dock-main b')?.textContent;
   render($('#floating'), html`${bar}${wa}${dock}`);
+  const main = document.querySelector('#floating .dock-main');
+  if (was && main && main.querySelector('b').textContent !== was) swapFx(main.firstElementChild); // the cart line changed: show it, don't flicker
 }
 
 function renderDemoBanner() {
