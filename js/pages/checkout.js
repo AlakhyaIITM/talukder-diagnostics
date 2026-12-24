@@ -12,7 +12,6 @@ import { orderSummary } from '../components.js';
 import { slotIsPast } from '../slots.js';
 import { RELATIONS, GENDER, ageFromDob } from '../people.js';
 import { go, setTitle } from '../nav.js';
-import { referrerField, wireReferrerField, readReferrer } from '../referrals.js';
 
 
 export default async function checkoutPage(app, { query } = {}) {
@@ -25,7 +24,7 @@ export default async function checkoutPage(app, { query } = {}) {
 
   const s = store.settings;
   const me = store.profile;
-  const [family, referrers] = await Promise.all([api.listFamily().catch(() => []), api.listReferrerNames().catch(() => []), restoreCoupon()]);
+  const [family] = await Promise.all([api.listFamily().catch(() => []), restoreCoupon()]); // who referred the patient is recorded by the lab, not asked here
   const days = Math.max(1, Number(s.booking_days_ahead) || 14);
   const slots = s.slots || [];
   const fee = Number(s.home_collection_fee) || 0;
@@ -166,7 +165,6 @@ export default async function checkoutPage(app, { query } = {}) {
             <input id="c-rx" name="prescription" type="file" accept="image/*,application/pdf">
             <span class="hint">Photo or PDF, up to 3 MB. Helps us check the right tests.</span>
             <div class="rx-preview" id="c-rx-preview" aria-live="polite" hidden></div></div>`}
-          ${referrerField(referrers, { id: 'c-ref', label: 'Referred by (doctor or pharmacy)' })}
           <div class="field" style="margin-bottom:0"><label for="c-notes">Notes for the lab</label><textarea id="c-notes" name="notes" rows="2" placeholder="e.g. ring the bell twice, elderly patient…"></textarea></div>
         </section>
       </div>
@@ -188,7 +186,6 @@ export default async function checkoutPage(app, { query } = {}) {
   </div>`);
 
   const form = $('#checkout', root);
-  wireReferrerField(form);
   const err = $('#co-error', root);
   const drawSummary = () => {
     if (rxMode) return;
@@ -317,7 +314,7 @@ export default async function checkoutPage(app, { query } = {}) {
         items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
         coupon_code: rxMode ? null : store.coupon?.coupon_code || null, coupon_discount: t.couponDiscount,
         home_charge: t.homeCharge, total: t.total,
-        ...readReferrer(form, referrers), notes: val('notes'), prescription_path,
+        notes: val('notes'), prescription_path,
         ...(store.profile?.role === 'admin' ? { user_id: me.id, source: 'online' } : {}),
       });
       if (!rxMode) clearCart();

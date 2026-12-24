@@ -348,6 +348,7 @@ export const demoApi = {
       user_id: isAdmin ? (payload.user_id || null) : u.id,
       source: isAdmin ? (payload.source || 'walkin') : 'online',
     };
+    if (!isAdmin) { b.referrer_id = null; b.referred_by = ''; } // only the lab records who referred a patient
     linkReferrer(d, b, isAdmin);
     if (isAdmin && (b.status === 'completed' || b.report_path)) throw new Error('A booking is completed by uploading its report, once the bill is fully paid.');
     if (!isAdmin) {

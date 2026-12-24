@@ -521,14 +521,16 @@ await test('only admins manage referrers; guests and customers get names only th
   assert.deepEqual(Object.keys(mine).sort(), ['id', 'kind', 'name', 'place'], 'no phone or incentive % in public_referrers()');
   assert.ok(!names.some((d) => d.id === ctx.docOff.id), 'hidden referrers are not listed');
 });
-await test('bookings take a listed, active referrer (name copied); customers cannot set who drew the blood; admins can relink', async () => {
-  ctx.rb = await A.createBooking(homeBooking({ lab_id: 'falakata', referrer_id: ctx.ph.id, referred_by: 'Someone Else' }));
+await test('only staff record the referrer: a customer’s referrer or typed name is dropped; admins link listed ones (name copied), hidden ones too', async () => {
+  const rb = await A.createBooking(homeBooking({ lab_id: 'falakata', referrer_id: ctx.ph.id, referred_by: 'Someone Else' }));
+  assert.equal(rb.referrer_id, null); assert.equal(rb.referred_by, '', 'customers can’t say who referred them');
+  ctx.rb = await admin.updateBooking(rb.id, { referrer_id: ctx.ph.id });
   assert.equal(ctx.rb.referrer_id, ctx.ph.id); assert.equal(ctx.rb.referred_by, ctx.ph.name);
-  await rejects(A.createBooking(homeBooking({ referrer_id: ctx.docOff.id })), /choose from the list/);
-  await rejects(A.createBooking(homeBooking({ referrer_id: '00000000-0000-0000-0000-000000000000' })), /choose from the list|foreign key/);
+  assert.equal((await A.createBooking(homeBooking({ referrer_id: ctx.docOff.id }))).referrer_id, null);
+  await rejects(admin.updateBooking(rb.id, { referrer_id: '00000000-0000-0000-0000-000000000000' }), /choose from the list|foreign key/);
   const { data: raw, error } = await rawA.from('bookings').insert({ ...homeBooking({ referred_by: 'Dr. Typed Name' }), user_id: ctx.A.id, drawn_by: ctx.A.id }).select().single();
   assert.ifError(error);
-  assert.equal(raw.drawn_by, null, 'drawn_by ignored for customers'); assert.equal(raw.referrer_id, null); assert.equal(raw.referred_by, 'Dr. Typed Name');
+  assert.equal(raw.drawn_by, null, 'drawn_by ignored for customers'); assert.equal(raw.referrer_id, null); assert.equal(raw.referred_by, '', 'typed name ignored for customers');
   const relinked = await admin.updateBooking(raw.id, { referrer_id: ctx.docOff.id });
   assert.equal(relinked.referred_by, ctx.docOff.name, 'admins may link a hidden referrer');
   await denied(rawA.from('bookings').update({ referrer_id: ctx.ph.id }).eq('id', raw.id).select(), 'customer relinks');

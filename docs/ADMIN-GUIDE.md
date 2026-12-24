@@ -53,7 +53,7 @@ Customers who don't know which tests they need can tap **Have a prescription?** 
 - **Prescription:** opens the file the customer uploaded. **Attach a photo or PDF** adds one for them (for example a paper prescription brought to the lab); it shows in their **My tests**.
 - **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. **A report can be uploaded only once the bill is fully paid.** Until then a yellow note says what is missing (*Create the invoice…* or *Collect the balance of ₹…*) with the button to fix it.
 - **Lab notes:** only staff see these (gate codes, "call before coming", etc.).
-- **Referred by:** the doctor, pharmacy or lab that sent the patient. Change it here if the customer picked the wrong one or typed a name.
+- **Referred by:** the doctor, pharmacy or lab that sent the patient. Customers don't fill this in, so set it here when you know (ask on the confirmation call). **+ Add a new referrer…** adds someone who isn't on the list yet.
 - **Sample drawn by:** who drew the blood. Leave it as **Owner** if you did it yourself; pick a technician or collector if they did, so they earn their per-sample incentive.
 - **WhatsApp:** ready-made messages; tap one, check it, press send in WhatsApp. On completed bookings, **Ask for a Google review** sends the lab's review link.
 
@@ -65,7 +65,7 @@ Pick the **lab** (Falakata or Jateswar) at the top of the form.
 1. Type the customer's mobile number. If they have an account, their name, age, gender and address fill in, and the booking will show in their dashboard.
 2. Search and add tests or packages.
 3. Choose lab or home, the date, and a time (or **Walk-in**).
-4. **Referred by:** pick the doctor, pharmacy or lab from the list, or **Someone else** to type a name.
+4. **Referred by:** pick the doctor, pharmacy or lab from the list, **Someone else** to type a name, or **+ Add a new referrer…** to put a new one on the list and pick them.
 5. Status: usually **Confirmed**; choose **Sample already collected** if you took it already, then **Sample drawn by**: you, or the technician who did it.
 6. Save. You land on the new booking.
 
@@ -168,14 +168,14 @@ Collectors only see visits assigned to them, and the only thing they can change 
 - **Add referrer:** type (doctor, pharmacy, lab or phlebotomist), name, place and phone.
 - A **phlebotomist** who brings you patients or samples but has no login goes here. A technician who logs in to the collector app is under **Staff incentives** instead.
 - ⚠️ **Doctors:** India's NMC rules don't allow doctors to take a fee for referring patients, so doctors have no **Record payment** button. For them, the report just counts referrals.
-- The switch hides a referrer from the checkout list without losing their history.
+- The switch hides a referrer from the **Referred by** list without losing their history.
 
-Customers choose a referrer at checkout from a list grouped into Doctors, Pharmacies, Labs and Phlebotomists, or they type a name. They never see phone numbers or payments.
+**Only you and your staff record who referred a patient.** Customers don't see or choose it when they book. Set it on the walk-in form (**Referred by**) or inside a booking: pick from the list (grouped into Doctors, Pharmacies, Labs and Phlebotomists), type a name with **Someone else**, or choose **+ Add a new referrer…**. That opens the same form as **Add referrer**, saves them to the list and picks them for the booking straight away. On a booking that already has a typed name, the form starts with that name filled in.
 
 **Referral report:** pick a period (this month, last month, last 30 days or your own dates) and a type.
 - Each referrer's bookings, patients, **billed** (paid invoices, without the home charge), what's **not paid yet**, and what you've **paid to them**.
 - **Record payment** saves the amount you decided for this period (amount, date, cash/UPI/cheque, a note). Payments are listed under the table; the bin icon removes a mistake.
-- **Names typed by customers:** bookings that name someone who isn't on your list. **Link to…** an existing referrer, or **Add to list**. Until then they aren't counted in the table.
+- **Names typed in, not on your list:** bookings that name someone who isn't on your list. **Link to…** an existing referrer, or **Add to list**. Until then they aren't counted in the table.
 - **Print** or **CSV** for your records.
 
 **Staff incentives:** how many samples each technician or collector drew when you didn't draw them yourself, and what you've paid them.

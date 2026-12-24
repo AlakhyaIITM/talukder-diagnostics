@@ -10,6 +10,7 @@ import { GENDER, ageFromDob } from '../../people.js';
 import { setTitle, go } from '../../nav.js';
 import { shell } from './shared.js';
 import { referrerField, wireReferrerField, readReferrer } from '../../referrals.js';
+import { referrerForm } from './referrals.js';
 
 export default async function walkin(root, { query }) {
   setTitle('New booking · Admin');
@@ -57,7 +58,7 @@ export default async function walkin(root, { query }) {
           </div>
           <div class="field"><label for="wk-status">Status</label><select id="wk-status" name="status">
             <option value="confirmed">Confirmed</option><option value="sample_collected">Sample already collected</option><option value="pending">New (to confirm)</option></select></div>
-          ${referrerField(referrers, { id: 'wk-ref', label: 'Referred by' })}
+          ${referrerField(referrers, { id: 'wk-ref', label: 'Referred by', canAdd: true })}
           ${staff.length ? html`<div class="field" id="wk-drawn-box" hidden><label for="wk-drawn">Sample drawn by</label><select id="wk-drawn" name="drawn_by">
             <option value="">Me (owner)</option>${staff.map((c) => html`<option value="${c.id}">${c.name}</option>`)}</select>
             <span class="hint">Staff earn their incentive for samples they draw.</span></div>` : ''}
@@ -73,7 +74,7 @@ export default async function walkin(root, { query }) {
     </form>`));
 
   const form = $('#walkin', root);
-  wireReferrerField(form);
+  wireReferrerField(form, { referrers, add: () => referrerForm() });
   const err = $('#wk-error', root);
   const totals = () => cartTotals(st.items, store.offers, null, s, st.collection);
 

@@ -12,6 +12,8 @@ import { rxOnly } from '../../items.js';
 import { searchItems } from '../../search.js';
 import { store, itemById } from '../../store.js';
 import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
+import { NEW as NEW_REFERRER } from '../../referrals.js';
+import { referrerForm } from './referrals.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
 
@@ -86,10 +88,10 @@ export default async function bookingAdmin(root, { id, query }) {
               ${!labById(s, b.lab_id) ? html`<option value="" selected>Not set</option>` : ''}
               ${labs.map((l) => html`<option value="${l.id}" ${l.id === b.lab_id ? 'selected' : ''}>${l.name}</option>`)}</select></dd></div>` : ''}
             ${b.collected_at ? html`<div><dt>Collected</dt><dd>${fmtDateTime(b.collected_at)}${collector ? ` by ${collector.name}` : ''}${b.amount_collected != null ? html` · <b>${money(b.amount_collected)}</b>` : ''}${b.collected_mode ? ` (${b.collected_mode})` : ''}</dd></div>` : ''}
-            ${referrers.length ? html`<div><dt><label for="bk-referrer">Referred by</label></dt><dd><select id="bk-referrer" class="input">
+            ${html`<div><dt><label for="bk-referrer">Referred by</label></dt><dd><select id="bk-referrer" class="input">
                 <option value="" ${b.referrer_id ? '' : 'selected'}>${!b.referrer_id && b.referred_by ? `“${b.referred_by}” (not on your list)` : 'Nobody / self'}</option>
-                ${referrers.filter((r) => r.active || r.id === b.referrer_id).map((r) => html`<option value="${r.id}" ${r.id === b.referrer_id ? 'selected' : ''}>${r.name}${r.place ? ` · ${r.place}` : ''}</option>`)}</select></dd></div>`
-              : b.referred_by ? html`<div><dt>Referred by</dt><dd>${b.referred_by}</dd></div>` : ''}
+                ${referrers.filter((r) => r.active || r.id === b.referrer_id).map((r) => html`<option value="${r.id}" ${r.id === b.referrer_id ? 'selected' : ''}>${r.name}${r.place ? ` · ${r.place}` : ''}</option>`)}
+                <option value="${NEW_REFERRER}">+ Add a new referrer…</option></select></dd></div>`}
             ${collectors.length && b.status !== 'cancelled' ? html`<div><dt><label for="bk-drawn">Sample drawn by</label></dt><dd><select id="bk-drawn" class="input">
                 <option value="">${b.drawn_by && !collectors.some((c) => c.id === b.drawn_by) ? 'A former staff member' : 'Owner (no incentive)'}</option>
                 ${collectors.map((c) => html`<option value="${c.id}" ${c.id === b.drawn_by ? 'selected' : ''}>${c.name}</option>`)}</select></dd></div>` : ''}
@@ -208,9 +210,18 @@ export default async function bookingAdmin(root, { id, query }) {
       sel.disabled = false;
     }
     if (e.target.id === 'bk-referrer') {
-      const sel = e.target; sel.disabled = true;
+      const sel = e.target;
+      let pick = sel.value;
+      if (pick === NEW_REFERRER) { // add them to the list, then link this booking to them
+        const typed = !b.referrer_id && b.referred_by ? b.referred_by : '';
+        const saved = await referrerForm(typed ? { name: typed, kind: /^dr\b/i.test(typed) ? 'doctor' : 'pharmacy' } : {});
+        if (!saved) { sel.value = b.referrer_id || ''; sel.focus(); return; }
+        pick = saved.id;
+      }
+      sel.disabled = true;
       try {
-        b = await api.updateBooking(b.id, sel.value ? { referrer_id: sel.value } : { referrer_id: null, referred_by: '' });
+        b = await api.updateBooking(b.id, pick ? { referrer_id: pick } : { referrer_id: null, referred_by: '' });
+        if (pick !== sel.value) { go(`#/admin/booking/${b.id}`); toast(`Referred by ${b.referred_by}`); return; } // the new referrer joins the list
         toast(sel.value ? `Referred by ${b.referred_by}` : 'Referrer removed');
       } catch (ex) { toast(ex.message, 'error'); sel.value = b.referrer_id || ''; }
       sel.disabled = false;

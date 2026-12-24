@@ -1,5 +1,5 @@
 // Referrals (doctors, pharmacies, labs, phlebotomists) and staff incentives: the "Referred by"
-// picker used at checkout and walk-in, and the reports. Incentives depend on the lab's profit, so
+// picker used by staff (walk-in and the booking page), and the reports. Incentives depend on the lab's profit, so
 // nothing is worked out here: the reports count bookings, samples and money billed, and the admin
 // records whatever amount they decide to pay.
 import { html } from './ui.js';
@@ -8,31 +8,52 @@ export const KINDS = { doctor: ['Doctor', 'Doctors'], pharmacy: ['Pharmacy', 'Ph
 const OTHER = 'other';
 
 /**
- * "Referred by" picker: the lab's list grouped by kind, plus "Someone else" (type a name).
- * With nobody on the list it is a plain name box. Read it back with readReferrer().
+ * "Referred by" picker (staff only: customers don't choose it): the lab's list grouped by kind,
+ * "Someone else" (type a name) and, with `canAdd`, "+ Add a new referrer…", which opens the
+ * referrer dialog and selects the new one (see wireReferrerField). Read it back with readReferrer().
  */
-export function referrerField(referrers, { id = 'ref', label = 'Referred by' } = {}) {
-  if (!referrers.length) {
+export function referrerField(referrers, { id = 'ref', label = 'Referred by', canAdd = false } = {}) {
+  if (!referrers.length && !canAdd) {
     return html`<div class="field"><label for="${id}-name">${label}</label><input id="${id}-name" name="referred_by" autocomplete="off" placeholder="Doctor or pharmacy name…"></div>`;
   }
-  const groups = Object.entries(KINDS).map(([k, [, plural]]) => [plural, referrers.filter((r) => (r.kind || 'doctor') === k)]).filter(([, list]) => list.length);
   return html`<div class="field"><label for="${id}">${label}</label>
-      <select id="${id}" name="referrer_choice" data-referrer-select>
-        <option value="">Nobody / self</option>
-        ${groups.map(([plural, list]) => html`<optgroup label="${plural}">${list.map((r) => html`<option value="${r.id}">${r.name}${r.place ? ` · ${r.place}` : ''}</option>`)}</optgroup>`)}
-        <option value="${OTHER}">Someone else (type the name)</option>
-      </select></div>
-    <div class="field" data-referrer-other hidden><label for="${id}-name">Who referred you?</label>
+      <select id="${id}" name="referrer_choice" data-referrer-select>${referrerOptions(referrers, '', { canAdd })}</select></div>
+    <div class="field" data-referrer-other hidden><label for="${id}-name">Who referred the patient?</label>
       <input id="${id}-name" name="referred_by" autocomplete="off" placeholder="Name…"></div>`;
 }
 
-/** Show the name box when "Someone else" is picked. Call once per form. */
-export function wireReferrerField(form) {
-  form.addEventListener('change', (e) => {
-    if (!e.target.matches('[data-referrer-select]')) return;
+/** The <option>s of a referrer picker; `selected` is a referrer id ('' = nobody). */
+export function referrerOptions(referrers, selected = '', { canAdd = false, none = 'Nobody / self', other = true } = {}) {
+  const groups = Object.entries(KINDS).map(([k, [, plural]]) => [plural, referrers.filter((r) => (r.kind || 'doctor') === k)]).filter(([, list]) => list.length);
+  return html`<option value="" ${selected ? '' : 'selected'}>${none}</option>
+    ${groups.map(([plural, list]) => html`<optgroup label="${plural}">${list.map((r) => html`<option value="${r.id}" ${r.id === selected ? 'selected' : ''}>${r.name}${r.place ? ` · ${r.place}` : ''}</option>`)}</optgroup>`)}
+    ${other ? html`<option value="${OTHER}">Someone else (type the name)</option>` : ''}
+    ${canAdd ? html`<option value="${NEW}">+ Add a new referrer…</option>` : ''}`;
+}
+export const NEW = 'new';
+
+/**
+ * Keep a picker's choice in step: the name box for "Someone else"; for "+ Add a new referrer…",
+ * `add()` (the referrer dialog) resolves to the saved referrer, which joins `referrers` and is
+ * selected, or to null (cancelled), which puts the previous choice back.
+ */
+export function wireReferrerField(form, { referrers = [], add = null } = {}) {
+  const sel = form.querySelector('[data-referrer-select]');
+  if (!sel) return;
+  let prev = sel.value;
+  sel.addEventListener('change', async () => {
     const box = form.querySelector('[data-referrer-other]');
-    box.hidden = e.target.value !== OTHER;
+    if (sel.value === NEW && add) {
+      const saved = await add();
+      if (saved) {
+        referrers.push(saved);
+        sel.innerHTML = referrerOptions(referrers, saved.id, { canAdd: true }).s;
+      } else sel.value = prev;
+      sel.focus();
+    }
+    box.hidden = sel.value !== OTHER;
     if (!box.hidden) box.querySelector('input').focus();
+    prev = sel.value;
   });
 }
 

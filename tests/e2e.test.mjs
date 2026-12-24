@@ -491,14 +491,8 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   await p.fill('#c-addr', '14 Station Road, near Kali Mandir, Jateswar');
   // the customer picks their nearest lab
   await p.click('label.option-card:has(input[name="lab"][value="jateswar"])');
-  // referred by: picked from the lab's list of doctors, pharmacies and labs (customers see names, not incentive %)
-  const groups = await p.$$eval('#c-ref optgroup', (g) => g.map((x) => x.label));
-  assert.deepEqual(groups, ['Doctors', 'Pharmacies', 'Labs', 'Phlebotomists']);
-  const refOpts = await p.$$eval('#c-ref option', (o) => o.map((x) => x.textContent));
-  assert.ok(refOpts.some((t) => /Dr\. R\. Basu/.test(t)) && refOpts.some((t) => /Someone else/.test(t)), refOpts.join(' | '));
-  assert.ok(!refOpts.some((t) => /%/.test(t)));
-  assert.ok(await p.isHidden('[data-referrer-other]'), 'typed-name box hidden until “Someone else”');
-  await p.selectOption('#c-ref', { label: 'Dr. R. Basu · Basu Nursing Home, Jateswar' });
+  // who referred the patient is recorded by the lab, not asked of the customer
+  assert.equal(await p.locator('#checkout [name=referrer_choice], #checkout [name=referred_by]').count(), 0, 'no Referred by at checkout');
   await p.click('#checkout [type=submit]');
   assert.match(await p.textContent('#co-error'), /time slot/);
   await p.click('.date-chip:nth-child(2)');
@@ -513,7 +507,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   assert.match(await p.textContent('.booked-facts'), /Sunita Das/);
   const made = (await p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')))).bookings.find((b) => b.booking_no === no);
   assert.equal(made.lab_id, 'jateswar');
-  assert.equal(made.referred_by, 'Dr. R. Basu'); assert.ok(made.referrer_id);
+  assert.equal(made.referred_by, ''); assert.equal(made.referrer_id, null);
   assert.match(await p.textContent('.booked-facts'), /₹2,(3|2)\d\d|₹1,\d{3}/, 'total shown');
   const wa = await p.getAttribute('.booked-actions .btn-wa', 'href');
   assert.ok(decodeURIComponent(wa).includes(no), 'WhatsApp message has the booking number');

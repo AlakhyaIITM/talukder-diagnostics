@@ -581,7 +581,7 @@ await test('referrer picker reads list choice, typed name or none', () => {
   assert.deepEqual(readReferrer(f('', 'ignored'), refs), { referrer_id: null, referred_by: '' });
   assert.deepEqual(readReferrer(f(undefined, 'Dr. Q'), refs), { referrer_id: null, referred_by: 'Dr. Q' });
 });
-await test('demo referrers: customers get names only; bookings use a listed, active referrer; staff draws and rates', async () => {
+await test('demo referrers: customers get names only and can’t set a referrer; admins link listed ones; staff draws and rates', async () => {
   await api.signOut();
   const names = await api.listReferrerNames();
   assert.ok(names.some((d) => d.kind === 'pharmacy') && names.some((d) => d.kind === 'doctor') && names.some((d) => d.kind === 'lab'));
@@ -597,10 +597,10 @@ await test('demo referrers: customers get names only; bookings use a listed, act
   const base = { patient_name: 'Ref Test', patient_age: 30, patient_gender: 'M', phone: '9876543210', collection_type: 'lab', slot_date: T, slot_time: '04:00 – 05:00 PM', items: [{ id: it.id }] };
   const pharmacy = names.find((d) => d.kind === 'pharmacy');
   const b = await api.createBooking({ ...base, referrer_id: pharmacy.id, referred_by: 'Someone else', drawn_by: 'me' });
-  assert.equal(b.referrer_id, pharmacy.id); assert.equal(b.referred_by, pharmacy.name); assert.equal(b.drawn_by, null, 'customers can’t set who drew the blood');
-  await assert.rejects(api.createBooking({ ...base, referrer_id: 'nope' }), /choose from the list/);
+  assert.equal(b.referrer_id, null); assert.equal(b.referred_by, '', 'only staff record who referred a patient'); assert.equal(b.drawn_by, null, 'customers can’t set who drew the blood');
+  assert.equal((await api.createBooking({ ...base, referrer_id: 'nope' })).referrer_id, null);
   const typed = await api.createBooking({ ...base, referred_by: 'Dr. New' });
-  assert.equal(typed.referrer_id, null); assert.equal(typed.referred_by, 'Dr. New');
+  assert.equal(typed.referrer_id, null); assert.equal(typed.referred_by, '');
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   const full = (await api.listReferrers()).find((d) => d.id === pharmacy.id);
   assert.equal(full.phone, pharmacy.phone ?? full.phone);
@@ -612,9 +612,7 @@ await test('demo referrers: customers get names only; bookings use a listed, act
   await api.saveReferrer({ ...full, active: false });
   assert.ok(!(await api.listReferrerNames()).some((d) => d.id === full.id));
   assert.equal((await api.updateBooking(typed.id, { referrer_id: full.id })).referred_by, full.name, 'admins can link a hidden referrer');
-  await api.signIn({ phone: '9876543210', password: 'demo123' });
-  await assert.rejects(api.createBooking({ ...base, referrer_id: full.id }), /choose from the list/);
-  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  await assert.rejects(api.updateBooking(typed.id, { referrer_id: 'nope' }), /choose from the list/);
   await api.saveReferrer({ ...full, active: true });
   // staff: rate, payouts for a referrer or a staff member (never both)
   const ratan = (await api.listCollectors()).find((c) => c.phone === '9000000009');

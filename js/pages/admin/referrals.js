@@ -29,10 +29,10 @@ export function referrerForm(ref = {}) {
         <fieldset class="field"><legend class="label">Type</legend>
           <div class="chips" role="radiogroup" aria-label="Type">${Object.entries(KINDS).map(([k, [one]]) => html`<label class="chip pay-chip ${k === kind ? 'active' : ''}"><input type="radio" class="sr-only" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${one}</label>`)}</div></fieldset>
         <div class="field"><label for="rr-name">Name</label><input id="rr-name" name="name" required autocomplete="off" value="${ref.name || ''}" placeholder="e.g. Dr. S. Mukherjee, Radha Rani Medical or Sourav Shil…"></div>
-        <div class="field"><label for="rr-place">Clinic, shop or area <span class="muted small">(optional)</span></label><input id="rr-place" name="place" autocomplete="off" value="${ref.place || ''}" placeholder="Shown to customers next to the name…"></div>
+        <div class="field"><label for="rr-place">Clinic, shop or area <span class="muted small">(optional)</span></label><input id="rr-place" name="place" autocomplete="off" value="${ref.place || ''}" placeholder="Shown next to the name in the list…"></div>
         <div class="field"><label for="rr-phone">Phone <span class="muted small">(optional)</span></label><input id="rr-phone" name="phone" type="tel" inputmode="numeric" autocomplete="off" value="${ref.phone || ''}"></div>
         <p class="hint" id="rr-nmc" style="margin-top:-6px" ${kind === 'doctor' ? '' : 'hidden'}>${NMC_NOTE}</p>
-        <label class="check"><input type="checkbox" name="active" ${ref.active === false ? '' : 'checked'}> Customers can pick them in “Referred by” when booking</label>
+        <label class="check"><input type="checkbox" name="active" ${ref.active === false ? '' : 'checked'}> Show them in the “Referred by” list on bookings</label>
         <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
       </form>`, { onClose: () => resolve(saved) });
     const form = m.el.querySelector('#referrer-form');
@@ -130,7 +130,7 @@ export default async function referralsPage(root, { query }) {
       ${rep.rows.some((r) => (r.referrer.kind || 'doctor') === 'doctor') ? html`<p class="small muted" style="margin:0">${NMC_NOTE}</p>` : ''}
 
       ${rep.unmatched.length ? html`<section class="card card-pad no-print" id="rf-unmatched">
-        <h2 class="side-title">Names typed by customers</h2>
+        <h2 class="side-title">Names typed in, not on your list</h2>
         <p class="small muted" style="margin-top:0">These bookings name someone who isn’t on your list, so they aren’t counted above. Link each name, or add them to the list.</p>
         <ul class="unmatched-list">${rep.unmatched.map((u, i) => html`<li data-unmatched="${i}">
           <span><b>${u.name}</b><span class="sub">${u.ids.length} booking${u.ids.length === 1 ? '' : 's'}</span></span>
@@ -170,14 +170,14 @@ export default async function referralsPage(root, { query }) {
     render($('#rf-stats', root), '');
     const list = referrers.filter((r) => !f.kind || (r.kind || 'doctor') === f.kind);
     render($('#rf-body', root), html`
-      <p class="muted small" style="margin:0">Everyone on this list appears in the “Referred by” box at checkout and on walk-in bookings. Customers see only the name and place.</p>
+      <p class="muted small" style="margin:0">Everyone switched on here appears in the “Referred by” box on bookings and walk-ins. Only staff set who referred a patient; customers don’t choose it.</p>
       ${list.length ? html`<div class="table-wrap"><table class="table admin-table report-table" id="rf-list">
-        <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>On booking form</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>In the list</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${list.map((r) => html`<tr data-referrer="${r.id}">
           <td data-label="Name"><b>${r.name}</b>${r.place ? html`<span class="sub">${r.place}</span>` : ''}</td>
           <td data-label="Type">${kindName(r.kind)}</td>
           <td data-label="Phone">${r.phone ? html`<a href="tel:+91${r.phone}">+91 ${r.phone}</a>` : html`<span class="muted">—</span>`}</td>
-          <td data-label="On booking form"><label class="switch"><input type="checkbox" data-active="${r.id}" ${r.active ? 'checked' : ''} aria-label="${r.name} on the booking form"><span></span></label></td>
+          <td data-label="In the list"><label class="switch"><input type="checkbox" data-active="${r.id}" ${r.active ? 'checked' : ''} aria-label="${r.name} in the Referred by list"><span></span></label></td>
           <td class="row-actions"><button class="icon-btn" data-edit="${r.id}" aria-label="Edit ${r.name}">${icon('edit')}</button></td>
         </tr>`)}</tbody></table></div>`
       : html`<div class="empty card card-pad"><div class="empty-icon">${icon('users')}</div><h2>Nobody here yet</h2><p>Add the doctors, pharmacies, labs and phlebotomists who send you patients.</p></div>`}`);
@@ -240,7 +240,7 @@ export default async function referralsPage(root, { query }) {
     const act = e.target.dataset.active;
     if (act) {
       const r = referrers.find((x) => x.id === act);
-      try { await api.saveReferrer({ ...r, active: e.target.checked }); toast(e.target.checked ? `${r.name} is on the booking form` : `${r.name} hidden from the booking form`); referrers = await api.listReferrers(); draw(); }
+      try { await api.saveReferrer({ ...r, active: e.target.checked }); toast(e.target.checked ? `${r.name} is on the Referred by list` : `${r.name} hidden from the Referred by list`); referrers = await api.listReferrers(); draw(); }
       catch (ex) { toast(ex.message, 'error'); e.target.checked = !e.target.checked; }
       return;
     }

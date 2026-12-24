@@ -735,7 +735,7 @@ await test('collector app: sees only own route, marks a visit collected with pay
   await c.context().close();
 });
 
-await test('referrers: add a pharmacy, pick it on a walk-in, type another name, hide it from customers', async () => {
+await test('referrers: add a pharmacy, pick it on a walk-in, type another name, add a new one from the booking and the walk-in, hide one from the list', async () => {
   await nav(A, '#/admin/referrals?tab=list');
   await A.waitForSelector('[data-referrer]');
   assert.ok(await A.isHidden('[data-csv]'), 'no CSV on the list tab');
@@ -785,12 +785,30 @@ await test('referrers: add a pharmacy, pick it on a walk-in, type another name, 
   await A.selectOption('#bk-drawn', ratan.id); await toastHas(A, /Drawn by Ratan/);
   const after = (await db(A)).bookings.find((x) => x.id === b.id);
   assert.equal(after.referrer_id, roy.id); assert.equal(after.drawn_by, ratan.id);
-  // hidden referrers leave the customer's checkout list
+  // "+ Add a new referrer…" on the booking: cancel keeps the choice; saving adds them and links the booking
+  await A.selectOption('#bk-referrer', 'new'); await A.waitForSelector('#referrer-form');
+  await A.click('#referrer-form [data-close]'); await A.waitForSelector('#referrer-form', { state: 'detached' });
+  assert.equal(await A.inputValue('#bk-referrer'), roy.id, 'cancel puts the previous choice back');
+  await A.selectOption('#bk-referrer', 'new'); await A.waitForSelector('#referrer-form');
+  await A.fill('#rr-name', 'Dr. New Clinic'); await A.fill('#rr-place', 'Falakata');
+  await A.click('#referrer-form [type=submit]'); await toastHas(A, /Referred by Dr\. New Clinic/);
+  await A.waitForFunction(() => /Dr\. New Clinic/.test(document.querySelector('#bk-referrer option:checked')?.textContent || ''));
+  const nc = (await db(A)).referrers.find((r) => r.name === 'Dr. New Clinic');
+  assert.ok(nc); assert.equal((await db(A)).bookings.find((x) => x.id === b.id).referrer_id, nc.id);
+  // and on the walk-in form: the new one is picked for the booking being made
+  b = await walk(async () => {
+    await A.selectOption('#wk-ref', 'new'); await A.waitForSelector('#referrer-form');
+    await A.click('#referrer-form label.pay-chip:has(input[value="pharmacy"])'); await A.fill('#rr-name', 'Walk-in Medicos');
+    await A.click('#referrer-form [type=submit]'); await A.waitForSelector('#referrer-form', { state: 'detached' });
+    assert.match(await A.textContent('#wk-ref option:checked'), /Walk-in Medicos/);
+  });
+  assert.equal(b.referred_by, 'Walk-in Medicos'); assert.ok(b.referrer_id);
+  // hidden referrers leave the Referred by list
   await nav(A, '#/admin/referrals?tab=list');
-  await A.click(`[data-active="${roy.id}"]`); await toastHas(A, /hidden from the booking form/);
+  await A.click(`[data-active="${roy.id}"]`); await toastHas(A, /hidden from the Referred by list/);
   const names = await A.evaluate(async () => (await import('./js/api/index.js')).api.listReferrerNames());
   assert.ok(!names.some((d) => d.id === roy.id) && names.length >= 6 && names.every((d) => !('incentive_pct' in d)));
-  await A.click(`[data-active="${roy.id}"]`); await toastHas(A, /on the booking form/);
+  await A.click(`[data-active="${roy.id}"]`); await toastHas(A, /on the Referred by list/);
 });
 
 await test('referral report: counts match, kinds filter, link typed names, payment of a chosen amount, CSV, print', async () => {
