@@ -435,12 +435,38 @@ export const demoApi = {
     }
     save(); return clone(b);
   },
-  /** The patient came back: waiting for the report again, balance due again, optionally off the blacklist. */
+  /** The patient never came for the visit: close it as a no-show; an advance is kept (no-show charge) or refunded. */
+  async noShowBooking(id, { refund = false, blacklist = false, reason = '' } = {}) {
+    requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
+    if (!b) throw new Error('Booking not found');
+    if (!['pending', 'confirmed'].includes(b.status)) throw new Error('Only a booking still waiting for its visit can be closed as a no-show');
+    const inv = d.invoices.find((i) => i.booking_id === id);
+    const paid = inv ? Number(inv.amount_paid || 0) : 0;
+    if (inv) {
+      if (refund && paid > 0) { inv.payments = []; syncPayments(inv); }
+      inv.written_off = true;
+    }
+    const day = new Date(todayISO() + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const what = paid <= 0 ? 'no advance' : refund ? `advance ₹${paid} refunded` : `advance ₹${paid} kept`;
+    Object.assign(b, { status: 'no_show', updated_at: nowISO(), admin_notes: `${b.admin_notes || ''}\nNo-show ${day}: ${what}${reason ? ` – ${String(reason).slice(0, 200)}` : ''}`.trim() });
+    if (blacklist) {
+      d.blacklist ||= [];
+      const acct = d.users.find((x) => x.id === b.user_id)?.phone;
+      const why = String(reason || 'Did not come for the visit').slice(0, 200);
+      for (const ph of [...new Set([b.phone, acct].filter((x) => /^[6-9]\d{9}$/.test(x || '')))]) {
+        const ex = d.blacklist.find((x) => x.phone === ph);
+        if (ex) Object.assign(ex, { reason: why, booking_id: b.id, created_at: nowISO() });
+        else d.blacklist.push({ phone: ph, name: b.patient_name, reason: why, booking_id: b.id, amount_due: 0, created_at: nowISO() });
+      }
+    }
+    save(); return clone(b);
+  },
+  /** The patient came back: a ghosted booking waits for its report again (balance due again), a no-show for its visit; optionally off the blacklist. */
   async reopenBooking(id, { unblacklist = true } = {}) {
     requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
-    if (!b || b.status !== 'ghosted') throw new Error('This booking isn’t closed as ghosted');
+    if (!b || !['ghosted', 'no_show'].includes(b.status)) throw new Error('This booking isn’t closed');
     const inv = d.invoices.find((i) => i.booking_id === id); if (inv) inv.written_off = false;
-    b.status = 'sample_collected'; b.updated_at = nowISO();
+    b.status = b.status === 'ghosted' ? 'sample_collected' : 'confirmed'; b.updated_at = nowISO();
     if (unblacklist) {
       const acct = d.users.find((x) => x.id === b.user_id)?.phone;
       d.blacklist = (d.blacklist || []).filter((x) => x.booking_id !== id && x.phone !== b.phone && x.phone !== acct);

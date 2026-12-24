@@ -1798,3 +1798,10 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
   .reveal-ready .rv:not(.in) .gal-open, .reveal-ready .offer-card.rv:not(.in) .offer-action::before, .reveal-ready .how-steps li.rv:not(.in)::after { clip-path: none; }
   .reveal-ready .pkg-card.rv:not(.in) .price-was::after { scale: 1 1; opacity: 0; }
 }
+
+/* booking page: rare closing actions sit quietly under the main step */
+.status-more { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .9rem; }
+.status-more .link-btn { min-height: 32px; }
+.noshow-advance { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 6px; margin: 0 0 12px; }
+.noshow-advance legend { font-weight: 600; padding: 0 4px; }
+.confirm-facts { margin: 0 0 14px; }

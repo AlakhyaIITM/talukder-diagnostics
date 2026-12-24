@@ -4,10 +4,11 @@ import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
 import { shell, ACTIVE, bookingTable, statusPatch } from './shared.js';
+import { confirmDialog } from './confirm.js';
 
 const STATUS_FILTERS = [
   ['remaining', 'Remaining'], ['pending', 'New'], ['confirmed', 'Confirmed'], ['sample_collected', 'Collected'],
-  ['completed', 'Completed'], ['ghosted', 'Ghosted'], ['cancelled', 'Cancelled'], ['all', 'All'],
+  ['completed', 'Completed'], ['no_show', 'No-show'], ['ghosted', 'Unpaid'], ['cancelled', 'Cancelled'], ['all', 'All'],
 ];
 const WHEN = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['week', 'Next 7 days'], ['past', 'Past'], ['all', 'Any date']];
 
@@ -103,6 +104,11 @@ export default async function bookingsPage(root, { query }) {
     if (e.target.closest('[data-all-invoices]')) { f.unbilled = false; $('#bk-unbilled', root)?.remove(); draw(); return; }
     if (e.target.closest('[data-all-tests]')) { f.rx = false; $('#bk-rx', root)?.remove(); draw(); return; }
     const nx = e.target.closest('[data-next]');
+    if (nx && nx.dataset.to === 'confirmed') { // confirming: check the booking and set who referred them
+      const upd = await confirmDialog(all.find((b) => b.id === nx.dataset.next));
+      if (upd) { Object.assign(all.find((b) => b.id === upd.id), upd); draw(); }
+      return;
+    }
     if (nx) {
       nx.disabled = true;
       try {

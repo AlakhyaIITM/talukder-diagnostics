@@ -69,7 +69,8 @@ await test('register → book → admin collects, uploads report, bills → pati
   // the lab: confirm, collect, bill it as paid, then upload the report (reports go out only once paid)
   await login(p, '9999999999', 'admin123');
   await nav(p, `#/admin/booking/${booking.id}`);
-  await p.click('[data-status="confirmed"]'); await toastHas(p, /Confirmed/);
+  await p.click('[data-confirm]'); await p.waitForSelector('#confirm-form');
+  await p.click('#confirm-form [type=submit]'); await toastHas(p, /Confirmed/);
   await p.click('[data-status="sample_collected"]'); await toastHas(p, /Sample collected/);
   await p.waitForSelector('.report-lock');
   await p.click('[data-inv-new] >> nth=0'); await p.waitForSelector('#invoice-form');

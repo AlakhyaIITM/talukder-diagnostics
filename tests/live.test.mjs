@@ -679,5 +679,36 @@ await test('ghosted: closed unpaid, balance written off, number blacklisted (onl
   await denied(rawA.from('blacklist').insert({ phone: '9000000077', name: 'x' }).select(), 'customer adds to blacklist');
 });
 
+await test('no-show: closes a booking before the visit; the advance is kept or refunded; optional blacklist; reopen goes back to confirmed', async () => {
+  const bk = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
+  await admin.updateBooking(bk.id, { status: 'confirmed' });
+  const inv = await admin.createInvoice(bk.id, {});
+  await admin.addPayment(inv.id, { amount: 60, mode: 'UPI', note: 'Advance' });
+  await rejects(A.noShowBooking(bk.id));
+  const { error: anonErr } = await rawAnon.rpc('no_show_booking', { bid: bk.id });
+  assert.ok(anonErr, 'anon closed a booking as no-show');
+  const n = await admin.noShowBooking(bk.id, { reason: 'Door locked' });
+  assert.equal(n.status, 'no_show'); assert.match(n.admin_notes, /No-show .*advance ₹60 kept – Door locked/);
+  let w = await admin.getInvoice(inv.id);
+  assert.equal(w.written_off, true); assert.equal(Number(w.amount_paid), 60);
+  assert.ok(!(await admin.listBlacklist()).some((x) => x.phone === phones.A), 'no blacklist unless asked');
+  await rejects(admin.noShowBooking(bk.id), /still waiting for its visit/);
+  await rejects(admin.uploadReport(n, pdf()));
+  const r = await admin.reopenBooking(bk.id, { unblacklist: true });
+  assert.equal(r.status, 'confirmed'); assert.equal((await admin.getInvoice(inv.id)).written_off, false);
+  // refunded and blacklisted with nothing owed; online booking refused until removed
+  const n2 = await admin.noShowBooking(bk.id, { refund: true, blacklist: true });
+  assert.match(n2.admin_notes, /advance ₹60 refunded/);
+  w = await admin.getInvoice(inv.id);
+  assert.equal(Number(w.amount_paid), 0); assert.deepEqual(w.payments, []);
+  assert.ok((await admin.listBlacklist()).some((x) => x.phone === phones.A && Number(x.amount_due) === 0));
+  await rejects(A.createBooking(homeBooking({ lab_id: 'falakata' })), /call the lab/);
+  await admin.removeBlacklist(phones.A);
+  // a collected sample can't be a no-show
+  const c = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
+  await admin.updateBooking(c.id, { status: 'sample_collected' });
+  await rejects(admin.noShowBooking(c.id), /still waiting for its visit/);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

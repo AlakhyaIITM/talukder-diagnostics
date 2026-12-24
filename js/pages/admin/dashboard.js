@@ -4,6 +4,7 @@ import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
 import { shell, ACTIVE, bookingTable, statTile, statusPatch } from './shared.js';
+import { confirmDialog } from './confirm.js';
 import { dueOf } from '../../pricing.js';
 
 export default async function dashboard(root) {
@@ -36,10 +37,10 @@ export default async function dashboard(root) {
     [rxTodo.length, `prescription booking${rxTodo.length === 1 ? '' : 's'} to read: call the patient and set the tests`, '#/admin/bookings?status=remaining&when=all&tests=none', 'file'],
     [unconfirmed.length, 'new bookings to confirm', '#/admin/bookings?status=pending&when=upcoming', 'calendar'],
     [waitingReport.length, 'samples waiting for a report', '#/admin/reports', 'file'],
-    [stale.length, 'samples over a week old, not paid: customer ghosted?', '#/admin/reports', 'clock'],
+    [stale.length, 'samples over a week old, not paid: open each one, and if the patient isn’t answering, choose “Didn’t pay”', '#/admin/reports', 'clock'],
     [noCollector(today), 'home visits today without a collector', `#/admin/routes?date=${today}`, 'home'],
     [noCollector(tomorrow), 'home visits tomorrow without a collector', `#/admin/routes?date=${tomorrow}`, 'home'],
-    [missed.length, 'past bookings never collected', '#/admin/bookings?status=remaining&when=past', 'clock'],
+    [missed.length, 'past visits still open: mark collected, or “Didn’t show up” on the booking', '#/admin/bookings?status=remaining&when=past', 'clock'],
     [unbilled.length, 'completed bookings without an invoice', '#/admin/bookings?status=completed&when=all&invoice=none', 'file'],
     [emptyPkgs.length, `package${emptyPkgs.length === 1 ? '' : 's'} with no tests listed: add what ${emptyPkgs.length === 1 ? 'it includes' : 'they include'}`, '#/admin/tests?type=package&missing=tests', 'flask'],
     [unpaid.length, `invoices with a balance due (${money(unpaid.reduce((s, i) => s + dueOf(i), 0))})`, '#/admin/invoices?period=all&pay=due', 'rupee'],
@@ -73,6 +74,7 @@ export default async function dashboard(root) {
   root.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-next]');
     if (!btn) return;
+    if (btn.dataset.to === 'confirmed') { if (await confirmDialog(bookings.find((b) => b.id === btn.dataset.next))) go('#/admin'); return; }
     btn.disabled = true;
     try { await api.updateBooking(btn.dataset.next, statusPatch(bookings.find((b) => b.id === btn.dataset.next), btn.dataset.to)); toast('Status updated'); go('#/admin'); }
     catch (ex) { btn.disabled = false; toast(ex.message, 'error'); }

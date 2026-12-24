@@ -295,6 +295,40 @@ await test('customer ghosted: closed unpaid, balance written off, number blackli
   await api.addPayment(inv.id, { amount: inv.total - 100, mode: 'UPI' });
   await assert.rejects(api.ghostBooking(b.id), /fully paid/);
 });
+await test('no-show: closes a booking before the visit; an advance is kept or refunded; reopen goes back to confirmed', async () => {
+  const { dueOf, writtenOffOf } = await import('../js/pricing.js');
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const items = (await api.listItems()).slice(0, 1);
+  const t = cartTotals(items, [], null, await api.getSettings(), 'lab');
+  const mk = () => api.createBooking({ patient_name: 'Missed Visit', phone: '9123450001', collection_type: 'lab', slot_date: T, slot_time: '', items: t.lines, subtotal: t.subtotal, offer_discount: 0, home_charge: 0, total: t.total, status: 'confirmed' });
+  // advance kept as a no-show charge
+  const b = await mk();
+  const inv = await api.createInvoice(b.id, { payments: [{ amount: 150, mode: 'UPI', paid_on: T, note: 'Advance' }] });
+  const n = await api.noShowBooking(b.id, { reason: 'Door locked' });
+  assert.equal(n.status, 'no_show'); assert.match(n.admin_notes, /No-show .*advance ₹150 kept – Door locked/);
+  let w = await api.getInvoice(inv.id);
+  assert.equal(w.amount_paid, 150); assert.equal(w.written_off, true); assert.equal(dueOf(w), 0);
+  assert.ok(!(await api.listBlacklist()).some((x) => x.phone === '9123450001'), 'not blacklisted unless asked');
+  await assert.rejects(api.noShowBooking(b.id), /still waiting for its visit/);
+  await assert.rejects(api.uploadReport(n, new Blob(['%PDF'])));
+  const r = await api.reopenBooking(b.id, { unblacklist: true });
+  assert.equal(r.status, 'confirmed'); assert.equal((await api.getInvoice(inv.id)).written_off, false);
+  // advance refunded, number blacklisted with nothing owed
+  const b2 = await mk();
+  const inv2 = await api.createInvoice(b2.id, { payments: [{ amount: 200, mode: 'Cash', paid_on: T, note: 'Advance' }] });
+  const n2 = await api.noShowBooking(b2.id, { refund: true, blacklist: true });
+  assert.match(n2.admin_notes, /advance ₹200 refunded/);
+  w = await api.getInvoice(inv2.id);
+  assert.equal(w.amount_paid, 0); assert.deepEqual(w.payments, []); assert.equal(writtenOffOf(w), w.total);
+  assert.ok((await api.listBlacklist()).some((x) => x.phone === '9123450001' && Number(x.amount_due) === 0));
+  // no invoice at all; a collected sample can't be a no-show
+  const b3 = await mk();
+  assert.match((await api.noShowBooking(b3.id)).admin_notes, /no advance/);
+  const b4 = await mk(); await api.updateBooking(b4.id, { status: 'sample_collected' });
+  await assert.rejects(api.noShowBooking(b4.id), /still waiting for its visit/);
+  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await assert.rejects(api.noShowBooking(b4.id), /Admin access only/);
+});
 await test('a customer can attach a prescription to their own booking only', async () => {
   globalThis.FileReader ??= class { readAsDataURL(b) { b.arrayBuffer().then((buf) => { this.result = `data:${b.type};base64,${Buffer.from(buf).toString('base64')}`; this.onload(); }); } };
   await api.signIn({ phone: '9123456789', password: 'pass123' });

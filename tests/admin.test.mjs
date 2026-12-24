@@ -84,8 +84,9 @@ await test('bookings: filters, search, quick status change', async () => {
   await A.click('[data-status="pending"]');
   await A.waitForSelector('[data-next][data-to="confirmed"]');
   const no = await A.$eval('.admin-table tbody tr', (r) => r.querySelector('.strong-link').textContent);
-  await A.click('.admin-table tbody tr [data-next]');
-  await toastHas(A, new RegExp(`${no}: Confirm`));
+  await A.click('.admin-table tbody tr [data-next]'); // confirming opens the check + Referred by dialog
+  await A.waitForSelector('#confirm-form'); assert.match(await A.textContent('.modal'), new RegExp(no));
+  await A.click('#confirm-form [type=submit]'); await toastHas(A, /Confirmed/);
   assert.equal((await db(A)).bookings.find((b) => b.booking_no === no).status, 'confirmed');
 });
 
@@ -102,17 +103,16 @@ await test('booking detail: notes, WhatsApp templates, report upload completes t
   await A.waitForSelector('.steps li.current');
   // no report until the bill is fully paid: create the invoice with an advance, then clear the balance
   await A.waitForSelector('.report-lock'); assert.ok(!(await A.$('#report-form')), 'upload is locked without an invoice');
-  // no "Mark completed": the next step is "Upload report", disabled until the bill is fully paid
+  // no "Mark completed": the main button is the next real step (the bill), not a greyed-out upload
   assert.ok(!(await A.$('[data-status="completed"]')), 'no Mark completed button');
-  assert.ok(await A.isDisabled('.status-actions .up-step button'), 'Upload report is disabled without an invoice');
-  assert.match(await A.textContent('.status-actions .up-why'), /Invoice not made yet/);
+  assert.ok(!(await A.$('.status-actions .up-step')), 'no disabled Upload report up top');
+  assert.ok(await A.$('.status-actions [data-inv-new]'), 'Create invoice is the next step');
   await A.click('.report-lock [data-inv-new]'); await A.waitForSelector('#invoice-form');
   await A.fill('#inv-paid', '100'); await A.selectOption('#inv-mode', 'Cash');
   await A.click('#invoice-form [type=submit]'); await hashIs(A, /#\/invoice\//); await A.waitForSelector('.invoice-sheet');
   await nav(A, `#/admin/booking/${b.id}`);
   assert.match(await A.textContent('.report-lock'), /Collect the balance of ₹/); assert.ok(!(await A.$('#report-form')), 'upload is locked with a balance');
-  assert.ok(await A.isDisabled('.status-actions .up-step button'), 'an advance alone is not enough');
-  assert.match(await A.textContent('.status-actions .up-why'), /still to pay/);
+  assert.match(await A.textContent('.status-actions [data-inv-pay]'), /Record payment · ₹[\d,]+ due/, 'an advance alone is not enough: next is the balance');
   // the bookings list shows the same disabled "Upload report"
   await nav(A, `#/admin/bookings?status=all&when=all&q=${b.booking_no}`);
   await A.waitForFunction(() => document.querySelectorAll('#bk-list tbody tr').length === 1);
@@ -200,9 +200,13 @@ await test('customer ghosted: close unpaid, blacklist, warning on walk-in, reope
   }
   const inv = invOf(b);
   await nav(A, `#/admin/booking/${b.id}`);
-  await A.click('[data-ghost]'); await A.waitForSelector('#ghost-form');
-  assert.match(await A.textContent('.modal .ghost-sum'), /Written off/);
-  assert.ok(await A.isChecked('#ghost-form input[name="blacklist"]'), 'blacklist is ticked by default');
+  await A.click('.status-more [data-ghost]'); await A.waitForSelector('#ghost-form');
+  assert.match(await A.textContent('.modal .ghost-sum'), /Bill[\s\S]*Paid[\s\S]*Written off/);
+  const before = d.bookings.filter((x) => x.id !== b.id && x.phone === b.phone && ['ghosted', 'no_show'].includes(x.status)).length;
+  const paidSoFar = Number(invOf(b)?.amount_paid || 0);
+  assert.equal(await A.isChecked('#ghost-form input[name="blacklist"]'), before > 0 || paidSoFar <= 0, 'blacklist is suggested only for repeats or when nothing was paid');
+  if (!before) assert.match(await A.textContent('.modal'), /First time for \+91/);
+  await A.check('#ghost-form input[name="blacklist"]');
   await A.fill('#gh-reason', 'Not answering calls');
   await A.click('#ghost-form [type=submit]'); await toastHas(A, /blacklisted/);
   await hashIs(A, new RegExp(`#/admin/booking/${b.id}`)); await A.waitForSelector('.notice-bad');
@@ -231,6 +235,77 @@ await test('customer ghosted: close unpaid, blacklist, warning on walk-in, reope
   await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.status === 'sample_collected', b.id);
   d = await db(A);
   assert.equal(invOf(b).written_off, false); assert.ok(!d.blacklist.some((x) => x.phone === b.phone));
+});
+
+await test('no-show: before the visit, the advance kept or refunded, repeat history suggests the blacklist, reopen', async () => {
+  let d = await db(A);
+  const phone = '9123450002';
+  const mk = () => A.evaluate(async (phone) => {
+    const { api } = await import('./js/api/index.js'); const { todayISO } = await import('./js/ui.js');
+    const it = (await api.listItems())[0];
+    const b = await api.createBooking({ patient_name: 'Nobody Home', phone, collection_type: 'home', address: 'Ward 4, Falakata', slot_date: todayISO(), slot_time: '07:30 – 08:30 AM', items: [{ id: it.id, name: it.name, price: it.price, final: it.price }], subtotal: it.price, offer_discount: 0, home_charge: 0, total: it.price, status: 'confirmed' });
+    await api.createInvoice(b.id, { payments: [{ amount: 100, mode: 'UPI', paid_on: todayISO(), note: 'Advance' }] });
+    return b.id;
+  }, phone);
+  const first = await mk();
+  await nav(A, `#/admin/booking/${first}`);
+  await A.click('.status-more [data-noshow]'); await A.waitForSelector('#noshow-form');
+  assert.match(await A.textContent('.modal'), /First time for \+91 9123450002/);
+  assert.ok(await A.isChecked('#noshow-form input[value="keep"]'), 'keeping the advance is the default');
+  assert.ok(!(await A.isChecked('#noshow-form input[name="blacklist"]')), 'first time: not blacklisted by default');
+  await A.click('#noshow-form [type=submit]'); await toastHas(A, /no-show; ₹100 kept/);
+  await A.waitForSelector('.badge.st-ghosted');
+  assert.match(await A.textContent('.badge.st-ghosted'), /No-show/);
+  assert.ok(!(await A.$('.status-more')) && !(await A.$('#report-form')), 'closed: no closing actions, no upload');
+  // a second missed visit from the same number: history shown, blacklist suggested, refund chosen
+  const second = await mk();
+  await nav(A, `#/admin/booking/${second}`);
+  await A.click('.status-more [data-noshow]'); await A.waitForSelector('#noshow-form');
+  assert.match(await A.textContent('.modal'), /2nd time for \+91 9123450002/);
+  assert.ok(await A.isChecked('#noshow-form input[name="blacklist"]'), 'repeat: blacklist ticked');
+  await A.check('#noshow-form input[value="refund"]');
+  await A.click('#noshow-form [type=submit]'); await toastHas(A, /₹100 refunded; \+91 9123450002 is blacklisted/);
+  d = await db(A);
+  const inv2 = d.invoices.find((i) => i.booking_id === second);
+  assert.equal(inv2.amount_paid, 0); assert.equal(inv2.written_off, true);
+  assert.ok(d.blacklist.some((x) => x.phone === phone && Number(x.amount_due) === 0));
+  await nav(A, '#/admin/new'); await A.fill('#wk-phone', phone);
+  await A.waitForSelector('#wk-black:not([hidden])');
+  assert.match(await A.textContent('#wk-black'), /missed a booking/);
+  // the bookings filter
+  await nav(A, '#/admin/bookings?status=no_show&when=all');
+  await A.waitForFunction(() => document.querySelectorAll('#bk-list tbody tr').length >= 2);
+  // reopen: back to confirmed and off the blacklist
+  await nav(A, `#/admin/booking/${second}`);
+  await A.click('.status-actions [data-reopen]'); await A.waitForSelector('#reopen-form');
+  assert.match(await A.textContent('.modal'), /Confirmed/);
+  await A.click('#reopen-form [type=submit]'); await toastHas(A, /reopened/);
+  await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.status === 'confirmed', second);
+  assert.ok(!(await db(A)).blacklist.some((x) => x.phone === phone));
+});
+
+await test('confirm dialog: shows the booking and sets Referred by, or adds a new referrer', async () => {
+  const d = await db(A);
+  const b = d.bookings.find((x) => x.status === 'pending' && !x.referrer_id);
+  const ref = d.referrers.find((r) => r.active !== false);
+  await nav(A, `#/admin/booking/${b.id}`);
+  await A.click('.status-actions [data-confirm]'); await A.waitForSelector('#confirm-form');
+  assert.match(await A.textContent('.modal'), new RegExp(b.patient_name));
+  await A.selectOption('#cf-ref', ref.id);
+  await A.click('#confirm-form [type=submit]'); await toastHas(A, new RegExp(`Confirmed · referred by ${ref.name}`));
+  await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.status === 'confirmed', b.id);
+  assert.equal((await db(A)).bookings.find((x) => x.id === b.id).referrer_id, ref.id);
+  // from the dashboard, with a brand-new referrer
+  const p2 = (await db(A)).bookings.find((x) => x.status === 'pending');
+  if (!p2) return;
+  await nav(A, `#/admin/bookings?status=pending&when=all&q=${p2.booking_no}`);
+  await A.waitForFunction(() => document.querySelectorAll('#bk-list tbody tr').length === 1);
+  await A.click('#bk-list [data-next]'); await A.waitForSelector('#confirm-form');
+  await A.selectOption('#cf-ref', 'new'); await A.waitForSelector('#referrer-form');
+  await A.fill('#referrer-form [name="name"]', 'Dr Test Confirm');
+  await A.click('#referrer-form [type=submit]');
+  await A.waitForFunction(() => document.querySelector('#cf-ref')?.selectedOptions[0]?.textContent.includes('Dr Test Confirm'));
+  await A.click('#confirm-form [type=submit]'); await toastHas(A, /referred by Dr Test Confirm/);
 });
 
 await test('walk-in booking for an existing customer shows in their dashboard', async () => {
@@ -448,7 +523,7 @@ await test('invoices list: filters, totals, record payment, CSV', async () => {
   const all = (await db(A)).invoices;
   assert.match(await A.textContent('#iv-count'), new RegExp(`^${all.length} invoice`));
   await A.click('[data-pay="due"]');
-  const unpaid = all.filter((i) => i.payment_status !== 'paid');
+  const unpaid = all.filter((i) => i.payment_status !== 'paid' && !i.written_off); // written off (unpaid / no-show) isn't due
   await A.waitForFunction((n) => document.querySelectorAll('#iv-list tbody tr').length === n || (n === 0 && document.querySelector('#iv-list .empty')), unpaid.length);
   assert.match(A.url(), /pay=due/);
   // make one unpaid invoice for the test if the demo data has none

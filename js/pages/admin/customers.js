@@ -39,7 +39,7 @@ export default async function customersPage(root) {
       <summary><b>Blacklisted numbers (${blacklist.length})</b> <span class="muted small">· can’t book online; staff see a warning on walk-ins</span></summary>
       <ul>${blacklist.map((x) => html`<li>
         <span><b>${x.name || 'Unknown'}</b> · <a href="tel:+91${x.phone}">+91 ${x.phone}</a>
-          <span class="sub">${money(x.amount_due)} unpaid · since ${fmtDate(x.created_at)}${x.reason ? ` · ${x.reason}` : ''}${x.booking_id ? html` · <a href="#/admin/booking/${x.booking_id}">booking</a>` : ''}</span></span>
+          <span class="sub">${Number(x.amount_due) > 0 ? `${money(x.amount_due)} unpaid` : 'Missed a booking'} · since ${fmtDate(x.created_at)}${x.reason ? ` · ${x.reason}` : ''}${x.booking_id ? html` · <a href="#/admin/booking/${x.booking_id}">booking</a>` : ''}</span></span>
         <button class="btn btn-sm btn-outline" data-unblack="${x.phone}">Remove</button></li>`)}</ul></details>` : '');
 
   const draw = () => {

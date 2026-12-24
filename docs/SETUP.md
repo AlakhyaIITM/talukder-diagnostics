@@ -24,7 +24,8 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    11. `supabase/migrations/20270101000000_lab_photos.sql`: a public `site` storage bucket for the lab photos on the home page (only admins can upload)
    12. `supabase/migrations/20270102000000_prescription_bookings.sql`: customers can book with only a prescription (no tests chosen); the lab sets the tests after a call
    13. `supabase/migrations/20270103000000_admin_only_referrals.sql`: only staff record who referred a patient; a referrer sent with an online booking is dropped
-   14. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+   14. `supabase/migrations/20270104000000_no_show.sql`: **No-show** (the patient didn't come; an advance is kept or refunded) and reopening a no-show
+   15. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)

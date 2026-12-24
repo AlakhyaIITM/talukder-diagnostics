@@ -74,7 +74,8 @@ export const STATUS = {
   sample_collected: { label: 'Sample collected', cls: 'st-collected' },
   completed: { label: 'Completed', cls: 'st-completed' },
   cancelled: { label: 'Cancelled', cls: 'st-cancelled' },
-  ghosted: { label: 'Closed – unpaid', cls: 'st-ghosted' }, // customer ghosted: never paid / never came back
+  ghosted: { label: 'Closed – unpaid', cls: 'st-ghosted' }, // after the draw: never paid / never came back
+  no_show: { label: 'No-show', cls: 'st-ghosted' }, // before the draw: never came for the visit
 };
 export const statusBadge = (s) => html`<span class="badge ${STATUS[s]?.cls || ''}">${STATUS[s]?.label || s}</span>`;
 

@@ -58,7 +58,7 @@ export default async function invoicesPage(root, { query }) {
       ${statTile('Billed', money(sum(list, (i) => i.total)))}
       ${statTile('Collected', money(sum(list, paidOf)), '', 'ok')}
       ${statTile(`Balance due · ${due.length} invoice${due.length === 1 ? '' : 's'}`, money(sum(due, dueOf)), '', due.length ? 'warn' : '')}
-      ${sum(list, writtenOffOf) ? statTile('Written off (ghosted)', money(sum(list, writtenOffOf))) : ''}
+      ${sum(list, writtenOffOf) ? statTile('Written off (unpaid / no-show)', money(sum(list, writtenOffOf))) : ''}
       ${statTile('Discounts given', money(sum(list, (i) => Number(i.offer_discount) + Number(i.coupon_discount) + Number(i.extra_discount))))}`);
     $('#iv-count', root).textContent = `${list.length} invoice${list.length === 1 ? '' : 's'}`;
     render($('#iv-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">

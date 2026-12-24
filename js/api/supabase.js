@@ -164,6 +164,7 @@ export function makeSupabaseApi(sb, CONFIG) {
     },
     async cancelBooking(id) { chk(await sb.rpc('cancel_booking', { bid: id })); },
     async ghostBooking(id, { blacklist = true, reason = '' } = {}) { return chk(await sb.rpc('ghost_booking', { bid: id, add_to_blacklist: blacklist, reason: reason || '' })); },
+    async noShowBooking(id, { refund = false, blacklist = false, reason = '' } = {}) { return chk(await sb.rpc('no_show_booking', { bid: id, refund, add_to_blacklist: blacklist, reason: reason || '' })); },
     async reopenBooking(id, { unblacklist = true } = {}) { return chk(await sb.rpc('reopen_booking', { bid: id, remove_from_blacklist: unblacklist })); },
     async listBlacklist() { return chk(await sb.from('blacklist').select('*').order('created_at', { ascending: false })); },
     async removeBlacklist(phone) { chk(await sb.from('blacklist').delete().eq('phone', phone)); },

@@ -224,6 +224,8 @@ async function bookingDetail(root, id, shell) {
             ? html`<div class="notice" style="margin-top:16px">This booking was cancelled.</div>`
             : b.status === 'ghosted'
             ? html`<div class="notice notice-warn" style="margin-top:16px">This booking was closed because the bill wasn’t paid. Please contact the lab to clear it and get your report.</div>`
+            : b.status === 'no_show'
+            ? html`<div class="notice notice-warn" style="margin-top:16px">We missed you for this visit, so the booking was closed. Book again any time, or call the lab if you think this is a mistake.</div>`
             : html`<ol class="timeline" aria-label="Progress">${STEPS.map(([k, t, sub], i) => html`
                 <li class="${i < stepIdx || b.status === 'completed' ? 'done' : i === stepIdx ? 'current' : ''}" ${i === stepIdx ? raw('aria-current="step"') : ''}>
                   <span class="dot">${i < stepIdx || b.status === 'completed' ? icon('check') : ''}</span>

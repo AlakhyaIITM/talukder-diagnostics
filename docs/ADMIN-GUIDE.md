@@ -12,7 +12,7 @@ How to run the lab from the website. You need a phone or computer with a browser
 
 | When | What to do | Where |
 |------|-----------|-------|
-| Morning | Confirm new bookings, so the customer gets a WhatsApp message | Dashboard → **Needs attention → To confirm** |
+| Morning | Confirm new bookings: **Confirm…** shows the booking and asks **Referred by** (ask on the call); then send the WhatsApp confirmation | Dashboard → **Needs attention → To confirm** |
 | Before leaving for home visits | Open today's visits; tap **Maps** for each address | Dashboard → **Today's visits** |
 | On the way | Send "collector on the way" | Booking → **WhatsApp** → *On the way* |
 | After the blood draw | Tap **Sample collected**. Create the invoice and enter the **advance** the patient paid | Booking → **Create invoice** |
@@ -48,7 +48,9 @@ Customers who don't know which tests they need can tap **Have a prescription?** 
 **Change tests** (next to *Tests & amount*) works the same way on any booking until its invoice is made. After that, change the tests on the invoice.
 
 ### Inside a booking
-- **Status buttons:** next step (**Upload report** after the sample is collected), cancel (asks first), restore a cancelled booking, undo a completed one.
+- **Status buttons:** the big button is always the next real step: **Confirm…**, **Sample collected**, then **Create invoice** or **Record payment · ₹… due** until the bill is paid, then **Upload report**. Restore a cancelled booking, undo a completed one.
+- **Under it, in small links:** **Didn’t show up…** (before the sample), **Didn’t pay…** (after the sample, bill not paid) and **Cancel booking** (asks first). See [No-show and unpaid](#no-show-and-unpaid-patients) below.
+- **Confirm…** opens a short check: patient, visit, tests, total and **Referred by**. The same dialog opens from the **Confirm** button in the bookings list and on the dashboard.
 - **Price changed?** If you changed a test's price after the customer booked, a yellow note shows the old and new price. The booking keeps the price the customer saw.
 - **Prescription:** opens the file the customer uploaded. **Attach a photo or PDF** adds one for them (for example a paper prescription brought to the lab); it shows in their **My tests**.
 - **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. **A report can be uploaded only once the bill is fully paid.** Until then a yellow note says what is missing (*Create the invoice…* or *Collect the balance of ₹…*) with the button to fix it.
@@ -71,16 +73,31 @@ Pick the **lab** (Falakata or Jateswar) at the top of the form.
 
 Prices on walk-ins are the current site prices; there is no online payment anywhere.
 
-## Customer ghosted (never paid, never came back)
+## No-show and unpaid patients
 
-Sometimes the blood is drawn but the patient never pays the balance or comes for the report. Open the booking → **Customer ghosted…** (shown while the sample is collected and the bill isn't fully paid).
-- The booking is closed as **Closed – unpaid**. Any advance stays recorded as money received; the rest is **written off**, so it no longer shows as a balance due (the invoices page shows a *Written off* total).
-- **Blacklist** (ticked by default): the phone number can't book online any more, and the walk-in form shows a red warning with what they owe. You can still book them yourself if they pay.
+Two different things go wrong, and the booking page has a link for each:
+
+| What happened | Button | Booking becomes |
+|---|---|---|
+| Nobody was there for the visit; **no sample taken** | **Didn’t show up…** (while *New* or *Confirmed*) | **No-show** |
+| The blood was drawn but they **never paid the balance** or came for the report | **Didn’t pay…** (while *Sample collected* and not fully paid) | **Closed – unpaid** |
+
+**Didn’t show up.** If they paid an advance, choose what happens to it:
+- **Keep it as a no-show charge** (the default): the advance stays as money received.
+- **Refund it**: give the money back first, then choose this; the advance comes off the invoice and the lab notes say *advance ₹… refunded*.
+The rest of the bill is written off either way, since no test was done.
+
+**Didn’t pay.** The dialog shows the bill, what was paid (kept) and what is written off. Any advance stays recorded as money received; the rest is **written off**, so it no longer shows as a balance due (the invoices page shows a *Written off* total). No report goes out.
+
+**Both dialogs show this number's history**: *First time for +91 …*, or *2nd time* with links to the earlier missed or unpaid bookings. Most people miss a visit once for a good reason, so:
+- **Blacklist** is ticked by default only for a **repeat**, or when someone **didn't pay anything at all** after the blood draw. Tick or untick it as you see fit.
+- A blacklisted number can't book online any more, and the walk-in form shows a red warning (what they owe, or *missed a booking*: ask for an advance). You can still book them yourself.
 - Add a note if useful (e.g. "Not answering since 3 Dec"); it goes into the lab notes.
-- The dashboard points out samples over a week old that aren't paid: likely ghosts.
-- **They came back?** Open the booking → **Reopen booking…**: it goes back to *Sample collected*, the balance is due again, and the number comes off the blacklist. Record the payment, then upload the report.
+- The dashboard points out samples over a week old that aren't paid, and past visits still open (collected, or a no-show?).
+- **They came back?** Open the booking → **Reopen booking…**. An unpaid booking goes back to *Sample collected* with the balance due again: record the payment, then upload the report. A no-show goes back to *Confirmed*: change the day with them if needed. A refunded advance isn't put back. The number comes off the blacklist unless you untick it.
+- **Bookings** has a **No-show** and an **Unpaid** filter.
 - **Admin → Customers → Blacklisted numbers** lists everyone on it; **Remove** takes a number off.
-- Nothing is ever deleted: the booking, invoice and advance stay in your records. The patient sees the booking as closed with "please contact the lab".
+- Nothing is ever deleted: the booking, invoice and advance stay in your records. The patient sees an unpaid booking as closed with "please contact the lab", and a no-show as a missed visit they can book again.
 
 ## Reports
 

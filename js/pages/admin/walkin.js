@@ -103,7 +103,7 @@ export default async function walkin(root, { query }) {
     const hint = $('#wk-match', root);
     const listed = validPhone(ph) && blacklist.find((x) => x.phone === ph);
     const warn = $('#wk-black', root); warn.hidden = !listed;
-    if (listed) warn.textContent = `Blacklisted: ${listed.name || 'this patient'} left ₹${Number(listed.amount_due).toLocaleString('en-IN')} unpaid${listed.reason ? ` (${listed.reason})` : ''}. Ask them to clear it first; you can still book if you choose.`;
+    if (listed) warn.textContent = `Blacklisted: ${listed.name || 'this patient'} ${Number(listed.amount_due) > 0 ? `left ₹${Number(listed.amount_due).toLocaleString('en-IN')} unpaid${listed.reason ? ` (${listed.reason})` : ''}. Ask them to clear it first` : `missed a booking${listed.reason ? ` (${listed.reason})` : ''}. Consider asking for an advance`}; you can still book if you choose.`;
     if (st.customer) {
       hint.innerHTML = html`${icon('check')} Account found: <b>${st.customer.name}</b>. The booking will show in their dashboard.`.s;
       hint.classList.add('ok');

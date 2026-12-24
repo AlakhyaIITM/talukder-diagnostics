@@ -14,6 +14,7 @@ import { store, itemById } from '../../store.js';
 import { labsOf, labById, placeOf, mapsSearch } from '../../labs.js';
 import { NEW as NEW_REFERRER } from '../../referrals.js';
 import { referrerForm } from './referrals.js';
+import { confirmDialog } from './confirm.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
 
@@ -33,7 +34,9 @@ export default async function bookingAdmin(root, { id, query }) {
   const inv = invoices.find((i) => i.booking_id === b.id);
   // reports go out only once the bill is fully paid (the database checks this too)
   const lock = b.status === 'cancelled' ? 'Cancelled bookings don’t get a report.'
-    : b.status === 'ghosted' ? 'Closed as unpaid: the patient didn’t pay or come back. Reopen it if they return and pay.' : reportBlock(inv);
+    : b.status === 'ghosted' ? 'Closed as unpaid: the patient didn’t pay or come back. Reopen it if they return and pay.'
+    : b.status === 'no_show' ? 'Closed as a no-show: no sample was taken. Reopen it if they book the visit again.' : reportBlock(inv);
+  const closed = ['ghosted', 'no_show'].includes(b.status);
   const listed = blacklist.find((x) => x.phone === normalizePhone(b.phone));
   setTitle(`${b.booking_no} · Admin`);
   const home = b.collection_type === 'home';
@@ -51,19 +54,28 @@ export default async function bookingAdmin(root, { id, query }) {
         <section class="card card-pad">
           <div class="row-between"><div>${statusBadge(b.status)} ${b.source === 'walkin' ? html`<span class="mini-tag">Walk-in / phone</span>` : html`<span class="mini-tag">Online</span>`}</div>
             <span class="muted small">Booked ${fmtDateTime(b.created_at)}</span></div>
-          ${listed ? html`<p class="notice notice-bad" style="margin:12px 0 0" role="note"><b>Blacklisted number.</b> ${listed.name || 'This patient'} left ${money(listed.amount_due)} unpaid${listed.reason ? ` (${listed.reason})` : ''}. Manage it in <a href="#/admin/customers">Customers</a>.</p>` : ''}
+          ${listed ? html`<p class="notice notice-bad" style="margin:12px 0 0" role="note"><b>Blacklisted number.</b> ${blackText(listed)} Manage it in <a href="#/admin/customers">Customers</a>.</p>` : ''}
           ${b.status === 'cancelled' ? html`<p class="notice" style="margin:16px 0 0">This booking is cancelled.</p>`
-          : b.status === 'ghosted' ? html`<p class="notice notice-bad" style="margin:16px 0 0">Closed as unpaid: the customer ghosted.${inv ? ` ${money(paidOf(inv))} was paid, ${money(unpaidOf(inv))} written off.` : ` ${money(b.total)} not paid.`}</p>` : html`
+          : b.status === 'ghosted' ? html`<p class="notice notice-bad" style="margin:16px 0 0">Closed as unpaid: the patient ghosted after the blood draw.${inv ? ` ${money(paidOf(inv))} was paid, ${money(unpaidOf(inv))} written off.` : ` ${money(b.total)} not paid.`}</p>`
+          : b.status === 'no_show' ? html`<p class="notice notice-bad" style="margin:16px 0 0">Closed as a no-show: the patient didn’t come for the visit.${inv && paidOf(inv) > 0 ? ` The advance of ${money(paidOf(inv))} was kept as a no-show charge.` : ''} See Lab notes for what happened.</p>` : html`
             <ol class="steps" aria-label="Status">${FLOW.map((s, i) => html`<li class="${i < idx ? 'done' : i === idx ? 'current' : ''}">${STATUS[s].label}</li>`)}</ol>`}
           <div class="status-actions">
-            ${next ? html`<button class="btn btn-primary" data-status="${next[0]}">${icon('check')} ${next[1]}</button>` : ''}
-            ${b.status === 'sample_collected' ? html`<span class="up-step">${uploadButton(b, inv, 'btn-primary')}</span>` : ''}
+            ${b.status === 'pending' ? html`<button class="btn btn-primary" data-confirm>${icon('check')} Confirm…</button>`
+            : next ? html`<button class="btn btn-primary" data-status="${next[0]}">${icon('check')} ${next[1]}</button>` : ''}
+            ${b.status === 'sample_collected' ? (!reportBlock(inv) ? html`<span class="up-step">${uploadButton(b, inv, 'btn-primary')}</span>`
+              // the report waits for the money: the next step is the bill, not a greyed-out upload
+              : inv ? html`<button class="btn btn-primary" data-inv-pay>${icon('rupee')} Record payment · ${money(dueOf(inv))} due</button>`
+              : noTests ? (canSetTests ? html`<button class="btn btn-primary" data-set-tests>Set the tests</button>` : '')
+              : html`<button class="btn btn-primary" data-inv-new>${icon('file')} Create invoice</button>`) : ''}
             ${b.status === 'cancelled' ? html`<button class="btn btn-outline" data-status="pending">Restore booking</button>` : ''}
             ${b.status === 'completed' ? html`<button class="btn btn-ghost" data-status="sample_collected">Undo completed</button>` : ''}
-            ${b.status === 'sample_collected' && inv?.payment_status !== 'paid' ? html`<button class="btn btn-ghost danger-text" data-ghost>Customer ghosted…</button>` : ''}
-            ${b.status === 'ghosted' ? html`<button class="btn btn-outline" data-reopen>Reopen booking…</button>` : ''}
-            ${!['completed', 'cancelled', 'ghosted'].includes(b.status) ? html`<button class="btn btn-ghost danger-text" data-status="cancelled">Cancel booking</button>` : ''}
+            ${closed ? html`<button class="btn btn-outline" data-reopen>Reopen booking…</button>` : ''}
           </div>
+          ${['pending', 'confirmed', 'sample_collected'].includes(b.status) ? html`<div class="status-more">
+            ${openStop ? html`<button class="link-btn" data-noshow>Didn’t show up…</button>` : ''}
+            ${b.status === 'sample_collected' && inv?.payment_status !== 'paid' ? html`<button class="link-btn" data-ghost>Didn’t pay…</button>` : ''}
+            <button class="link-btn danger-text" data-status="cancelled">Cancel booking</button>
+          </div>` : ''}
         </section>
 
         ${noTests && b.status !== 'cancelled' ? html`<div class="notice notice-warn rx-todo" role="note">${icon('file')}
@@ -115,7 +127,7 @@ export default async function bookingAdmin(root, { id, query }) {
         <section class="card card-pad" id="report-box">
           <h2 class="side-title">Report</h2>
           ${lock ? html`<div class="notice notice-warn due-notice report-lock" role="note">${icon('rupee')} <span>${lock}${inv && paidOf(inv) > 0 ? ` ${money(paidOf(inv))} was paid earlier.` : ''}</span>
-            ${b.status === 'cancelled' ? '' : b.status === 'ghosted' ? html`<button class="btn btn-outline btn-sm" data-reopen>Reopen booking…</button>` : inv ? html`<button class="btn btn-primary btn-sm" data-inv-pay>Record payment</button>` : html`<button class="btn btn-primary btn-sm" data-inv-new>Create invoice</button>`}</div>` : ''}
+            ${b.status === 'cancelled' ? '' : closed ? html`<button class="btn btn-outline btn-sm" data-reopen>Reopen booking…</button>` : inv ? html`<button class="btn btn-primary btn-sm" data-inv-pay>Record payment</button>` : html`<button class="btn btn-primary btn-sm" data-inv-new>Create invoice</button>`}</div>` : ''}
           ${b.report_path ? html`<div class="report-row"><span>${icon('file')} Uploaded ${fmtDateTime(b.report_uploaded_at)}</span><button class="btn btn-sm btn-outline" data-report>View</button></div>` : html`<p class="muted small" style="margin-top:0">No report uploaded yet.</p>`}
           ${lock ? '' : html`<form id="report-form" class="report-form" novalidate>
             <label class="sr-only" for="rep-file">Report file</label>
@@ -190,6 +202,8 @@ export default async function bookingAdmin(root, { id, query }) {
     if (e.target.closest('[data-upload]')) { e.preventDefault(); goToReport(); return; }
     if (e.target.closest('[data-report]')) openFile(() => api.reportUrl(b));
     if (e.target.closest('[data-rx]')) openFile(() => api.prescriptionUrl(b.prescription_path));
+    if (e.target.closest('[data-confirm]')) { confirmDialog(b).then((saved) => saved && go(`#/admin/booking/${b.id}`)); return; }
+    if (e.target.closest('[data-noshow]')) { noShowDialog(b, inv).then((done) => done && go(`#/admin/booking/${b.id}`)); return; }
     if (e.target.closest('[data-ghost]')) { ghostDialog(b, inv).then((done) => done && go(`#/admin/booking/${b.id}`)); return; }
     if (e.target.closest('[data-reopen]')) { reopenDialog(b, listed).then((done) => done && go(`#/admin/booking/${b.id}`)); return; }
     if (e.target.closest('[data-set-tests]')) { testsDialog(b).then((saved) => { if (saved) go(`#/admin/booking/${b.id}`); }); return; }
@@ -341,21 +355,75 @@ function testsDialog(b) {
   });
 }
 
-/** "Customer ghosted": the blood was drawn but the patient never paid or came back. */
-function ghostDialog(b, inv) {
+/** The blacklist line for a number: money owed, or only missed visits. */
+export const blackText = (x) => `${x.name || 'This patient'} ${Number(x.amount_due) > 0 ? `left ${money(x.amount_due)} unpaid` : 'missed a booking'}${x.reason ? ` (${x.reason})` : ''}.`;
+
+/** Earlier bookings from the same number that were closed as no-show or unpaid. */
+async function missedBefore(b) {
+  const all = await api.listBookings().catch(() => []);
+  return all.filter((x) => x.id !== b.id && x.phone === b.phone && ['no_show', 'ghosted'].includes(x.status))
+    .sort((x, y) => String(y.slot_date).localeCompare(String(x.slot_date)));
+}
+const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
+const historyNote = (b, past) => past.length
+  ? html`<p class="notice notice-warn small" role="note"><b>${ordinal(past.length + 1)} time for +91 ${b.phone}.</b> Also ${past.map((x, i) => html`${i ? ', ' : ''}<a href="#/admin/booking/${x.id}" translate="no">${x.booking_no}</a> (${x.status === 'no_show' ? 'no-show' : 'unpaid'}, ${fmtDate(x.slot_date)})`)}.</p>`
+  : html`<p class="muted small">First time for +91 ${b.phone}: no earlier no-shows or unpaid bookings.</p>`;
+const blacklistBox = (b, checked) => html`<label class="check"><input type="checkbox" name="blacklist" ${checked ? 'checked' : ''}> Blacklist +91 ${b.phone}: they can’t book online until you remove them, and staff see a warning on walk-ins</label>`;
+
+/** "Didn't show up": nobody came for the visit (no sample). An advance is kept as a no-show charge or refunded. */
+async function noShowDialog(b, inv) {
+  const past = await missedBefore(b);
+  return new Promise((resolve) => {
+    let done = false;
+    const paid = inv ? paidOf(inv) : 0;
+    const m = modal(html`<h2>Patient didn’t show up</h2>
+      <p>Use this when <b>${b.patient_name}</b> wasn’t there for the ${b.collection_type === 'home' ? 'home visit' : 'lab visit'} (${whenText(b)}) and no sample was taken. The booking is closed as a <b>no-show</b>; nothing is deleted, and you can reopen it if they want the visit again.</p>
+      ${historyNote(b, past)}
+      <form id="noshow-form" novalidate>
+        <div class="form-error" role="alert" hidden></div>
+        ${paid > 0 ? html`<fieldset class="field noshow-advance"><legend>They paid an advance of ${money(paid)}</legend>
+          <label class="check"><input type="radio" name="advance" value="keep" checked> Keep it as a no-show charge</label>
+          <label class="check"><input type="radio" name="advance" value="refund"> Refund it (give the money back first; it comes off the invoice)</label></fieldset>`
+          : html`<p class="small muted">No advance was paid, so there is nothing to keep or refund.</p>`}
+        ${blacklistBox(b, past.length > 0)}
+        <div class="field" style="margin-top:12px"><label for="ns-reason">Note (optional)</label>
+          <input id="ns-reason" name="reason" maxlength="200" placeholder="e.g. Door locked, phone switched off…"></div>
+        <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button>
+          <button class="btn btn-danger" type="submit">Close as no-show</button></div>
+      </form>`, { onClose: () => resolve(done) });
+    const form = m.el.querySelector('#noshow-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const refund = form.elements.advance?.value === 'refund';
+      const black = form.elements.blacklist.checked;
+      const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Closing…');
+      try {
+        await api.noShowBooking(b.id, { refund, blacklist: black, reason: form.elements.reason.value.trim() });
+        done = true;
+        toast(`Closed as no-show${paid > 0 ? (refund ? `; ${money(paid)} refunded` : `; ${money(paid)} kept`) : ''}${black ? `; +91 ${b.phone} is blacklisted` : ''}`); m.close();
+      } catch (ex) { busy(btn, false); const err = form.querySelector('.form-error'); err.textContent = ex.message; err.hidden = false; }
+    });
+  });
+}
+
+/** "Didn't pay": the blood was drawn but the patient never paid the balance or came back. */
+async function ghostDialog(b, inv) {
+  const past = await missedBefore(b);
   return new Promise((resolve) => {
     let done = false;
     const paid = inv ? paidOf(inv) : 0;
     const unpaid = inv ? unpaidOf(inv) : Number(b.total);
-    const m = modal(html`<h2>Customer ghosted</h2>
-      <p>Use this when the blood was drawn but <b>${b.patient_name}</b> never paid the balance or came for the report. The booking is closed as <b>unpaid</b>; nothing is deleted, and you can reopen it if they come back.</p>
+    const m = modal(html`<h2>Patient didn’t pay</h2>
+      <p>Use this when the blood was drawn but <b>${b.patient_name}</b> stopped answering and never paid the balance. The booking is closed as <b>unpaid</b> and no report goes out; nothing is deleted, and you can reopen it if they come back and pay.</p>
       <div class="summary ghost-sum">
+        <div class="summary-line"><span>Bill</span><span class="num">${money(inv ? inv.total : b.total)}</span></div>
         <div class="summary-line"><span>Paid${paid ? ' (kept)' : ''}</span><span class="num">${money(paid)}</span></div>
         <div class="summary-line total due"><span>Written off</span><span class="num">${money(unpaid)}</span></div>
       </div>
+      ${historyNote(b, past)}
       <form id="ghost-form" novalidate>
         <div class="form-error" role="alert" hidden></div>
-        <label class="check"><input type="checkbox" name="blacklist" checked> Blacklist +91 ${b.phone}: they can’t book online until you remove them, and staff see a warning on walk-ins</label>
+        ${blacklistBox(b, past.length > 0 || paid <= 0)}
         <div class="field" style="margin-top:12px"><label for="gh-reason">Note (optional)</label>
           <input id="gh-reason" name="reason" maxlength="200" placeholder="e.g. Not answering calls since 3 Dec…"></div>
         <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button>
@@ -373,12 +441,14 @@ function ghostDialog(b, inv) {
   });
 }
 
-/** The patient came back: reopen the booking (balance due again) and, usually, take them off the blacklist. */
+/** The patient came back: reopen the booking and, usually, take them off the blacklist. */
 function reopenDialog(b, listed) {
   return new Promise((resolve) => {
     let done = false;
     const m = modal(html`<h2>Reopen booking</h2>
-      <p><b>${b.patient_name}</b> came back? The booking goes back to <b>Sample collected</b> and the unpaid balance is due again. Record their payment, then upload the report.</p>
+      ${b.status === 'no_show'
+        ? html`<p><b>${b.patient_name}</b> wants the visit after all? The booking goes back to <b>Confirmed</b>. Change the day or time with them if needed. A refunded advance isn’t put back: record it again if they pay again.</p>`
+        : html`<p><b>${b.patient_name}</b> came back? The booking goes back to <b>Sample collected</b> and the unpaid balance is due again. Record their payment, then upload the report.</p>`}
       <form id="reopen-form" novalidate>
         <div class="form-error" role="alert" hidden></div>
         ${listed ? html`<label class="check"><input type="checkbox" name="unblacklist" checked> Remove +91 ${b.phone} from the blacklist</label>` : ''}
