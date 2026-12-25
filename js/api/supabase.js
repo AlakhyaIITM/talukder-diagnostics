@@ -164,7 +164,7 @@ export function makeSupabaseApi(sb, CONFIG) {
     },
     async cancelBooking(id) { chk(await sb.rpc('cancel_booking', { bid: id })); },
     async ghostBooking(id, { blacklist = true, reason = '' } = {}) { return chk(await sb.rpc('ghost_booking', { bid: id, add_to_blacklist: blacklist, reason: reason || '' })); },
-    async noShowBooking(id, { refund = false, blacklist = false, reason = '' } = {}) { return chk(await sb.rpc('no_show_booking', { bid: id, refund, add_to_blacklist: blacklist, reason: reason || '' })); },
+    async noShowBooking(id, { blacklist = false, reason = '' } = {}) { return chk(await sb.rpc('no_show_booking', { bid: id, add_to_blacklist: blacklist, reason: reason || '' })); },
     async reopenBooking(id, { unblacklist = true } = {}) { return chk(await sb.rpc('reopen_booking', { bid: id, remove_from_blacklist: unblacklist })); },
     async listBlacklist() { return chk(await sb.from('blacklist').select('*').order('created_at', { ascending: false })); },
     async removeBlacklist(phone) { chk(await sb.from('blacklist').delete().eq('phone', phone)); },
@@ -246,10 +246,10 @@ export function makeSupabaseApi(sb, CONFIG) {
     async addPayment(id, { amount, mode, paid_on, note = '' }) {
       return chk(await sb.rpc('add_invoice_payment', { inv: id, amount: Math.round(Number(amount) * 100) / 100, mode: mode || '', paid_on: paid_on || null, note: note || '' }));
     },
-    /** Only invoices without payments can be deleted (e.g. made by mistake); the booking can then be billed again. */
+    /** Only invoices without payments can be deleted (e.g. made by mistake); payments are final. */
     async deleteInvoice(id) {
       const inv = chk(await sb.from('invoices').select('id, booking_id, amount_paid').eq('id', id).single());
-      if (Number(inv.amount_paid) > 0) throw new Error('This invoice has payments. Remove them first (Edit) if you really need to delete it.');
+      if (Number(inv.amount_paid) > 0) throw new Error('This invoice has payments, so it can’t be deleted. Payments are final.');
       chk(await sb.from('invoices').delete().eq('id', id).select('id').single());
       if (inv.booking_id) await this.updateBooking(inv.booking_id, { invoice_id: null });
     },

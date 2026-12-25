@@ -99,8 +99,7 @@ export function invoiceDialog({ booking, invoice }) {
     };
     const paidBefore = () => st.payments.reduce((sum, x) => sum + Number(x.amount), 0);
     const drawPays = () => render($('#inv-pays'), st.payments.map((x, i) => html`<li>
-      <span><b>${money(x.amount)}</b> · ${x.mode} · ${fmtDate(x.paid_on)}${x.note ? html` <span class="muted">· ${x.note}</span>` : ''}</span>
-      <button type="button" class="icon-btn" data-drop-pay="${i}" aria-label="Remove the ${money(x.amount)} payment of ${fmtDate(x.paid_on)}">${icon('trash')}</button></li>`));
+      <span><b>${money(x.amount)}</b> · ${x.mode} · ${fmtDate(x.paid_on)}${x.note ? html` <span class="muted">· ${x.note}</span>` : ''}</span></li>`));
     let noteTouched = atVisit;
     const autoNote = () => {
       if (noteTouched) return;
@@ -137,8 +136,6 @@ export function invoiceDialog({ booking, invoice }) {
       }
       if (e.target.closest('[data-pay-full]')) { const { t } = totals(); form.elements.paid_now.value = Math.max(0, Math.round(t.total - paidBefore())); autoNote(); drawSum(); form.elements.payment_mode.focus(); return; }
       if (e.target.closest('[data-pay-none]')) { form.elements.paid_now.value = ''; autoNote(); drawSum(); return; }
-      const dropPay = e.target.closest('[data-drop-pay]');
-      if (dropPay) { st.payments.splice(Number(dropPay.dataset.dropPay), 1); drawPays(); drawSum(); return; }
       const drop = e.target.closest('[data-drop]');
       if (drop) { st.lines.splice(Number(drop.dataset.drop), 1); drawLines(); drawSum(); return; }
       const add = e.target.closest('[data-add]');

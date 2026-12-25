@@ -6,6 +6,12 @@ import { reportBlock, completeBlock } from '../invoice.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive, syncPayments } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
 
+// Payments are final (no refunds): saved ones can't be removed or changed (the database checks this too).
+const PAID_NO_DELETE = 'This invoice has payments, so it can’t be deleted. Payments are final.';
+function paymentsFinal(before = [], after = []) {
+  const same = (a, b) => Number(a.amount) === Number(b.amount) && a.mode === b.mode && a.paid_on === b.paid_on && (a.note || '') === (b.note || '');
+  if (!Array.isArray(after) || after.length < before.length || before.some((p, i) => !same(p, after[i]))) throw new Error('A payment already recorded can’t be removed or changed. Payments are final.');
+}
 const KEY = 'td_demo_v5'; // v5: part payments on invoices
 let db = null;
 const listeners = new Set();
@@ -435,19 +441,16 @@ export const demoApi = {
     }
     save(); return clone(b);
   },
-  /** The patient never came for the visit: close it as a no-show; an advance is kept (no-show charge) or refunded. */
-  async noShowBooking(id, { refund = false, blacklist = false, reason = '' } = {}) {
+  /** The patient never came for the visit: close it as a no-show; an advance is kept (no refunds). */
+  async noShowBooking(id, { blacklist = false, reason = '' } = {}) {
     requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
     if (!b) throw new Error('Booking not found');
     if (!['pending', 'confirmed'].includes(b.status)) throw new Error('Only a booking still waiting for its visit can be closed as a no-show');
     const inv = d.invoices.find((i) => i.booking_id === id);
     const paid = inv ? Number(inv.amount_paid || 0) : 0;
-    if (inv) {
-      if (refund && paid > 0) { inv.payments = []; syncPayments(inv); }
-      inv.written_off = true;
-    }
+    if (inv) inv.written_off = true;
     const day = new Date(todayISO() + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const what = paid <= 0 ? 'no advance' : refund ? `advance ₹${paid} refunded` : `advance ₹${paid} kept`;
+    const what = paid <= 0 ? 'no advance' : `advance ₹${paid} kept`;
     Object.assign(b, { status: 'no_show', updated_at: nowISO(), admin_notes: `${b.admin_notes || ''}\nNo-show ${day}: ${what}${reason ? ` – ${String(reason).slice(0, 200)}` : ''}`.trim() });
     if (blacklist) {
       d.blacklist ||= [];
@@ -544,6 +547,7 @@ export const demoApi = {
     const p = { ...patch }; delete p.payment_status; delete p.payment_mode; delete p.amount_paid; // worked out from the payments
     if (p.items) Object.assign(p, invoiceLines(p.items));
     const next = { ...clone(inv), ...p };
+    paymentsFinal(inv.payments, next.payments);
     next.coupon_discount = Math.min(Number(next.coupon_discount) || 0, next.subtotal - next.offer_discount);
     Object.assign(next, invoiceTotals(next));
     syncPayments(next); // throws before anything changes
@@ -563,7 +567,7 @@ export const demoApi = {
     requireAdmin(); const d = load();
     const inv = d.invoices.find((i) => i.id === id);
     if (!inv) throw new Error('Invoice not found');
-    if (Number(inv.amount_paid) > 0) throw new Error('This invoice has payments. Remove them first (Edit) if you really need to delete it.');
+    if (Number(inv.amount_paid) > 0) throw new Error(PAID_NO_DELETE);
     d.invoices = d.invoices.filter((i) => i.id !== id);
     const b = d.bookings.find((x) => x.id === inv.booking_id); if (b) b.invoice_id = null;
     save();

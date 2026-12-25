@@ -1,14 +1,13 @@
 // Admin dashboard: today at a glance, what needs attention, recent bookings.
-import { html, render, money, todayISO, addDays, toast } from '../../ui.js';
+import { html, render, money, todayISO, addDays } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
-import { shell, ACTIVE, bookingTable, statTile, statusPatch } from './shared.js';
-import { confirmDialog } from './confirm.js';
+import { shell, ACTIVE, bookingTable, statTile, wireBookingRows } from './shared.js';
 import { dueOf } from '../../pricing.js';
 
 export default async function dashboard(root) {
-  setTitle('Admin');
+  setTitle('Today · Admin');
   const [bookings, invoices, items] = await Promise.all([api.listBookings(), api.listInvoices().catch(() => []), api.listItems({ includeInactive: true }).catch(() => [])]);
   const today = todayISO();
   const month = today.slice(0, 7);
@@ -31,7 +30,6 @@ export default async function dashboard(root) {
   const emptyPkgs = items.filter((i) => i.type === 'package' && i.active && !(i.includes || []).length);
   // booked with only a prescription: someone has to read it, call the patient and set the tests
   const rxTodo = live.filter((b) => ACTIVE.includes(b.status) && !(b.items || []).length);
-  const recent = [...bookings].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
 
   const attention = [
     [rxTodo.length, `prescription booking${rxTodo.length === 1 ? '' : 's'} to read: call the patient and set the tests`, '#/admin/bookings?status=remaining&when=all&tests=none', 'file'],
@@ -46,37 +44,24 @@ export default async function dashboard(root) {
     [unpaid.length, `invoices with a balance due (${money(unpaid.reduce((s, i) => s + dueOf(i), 0))})`, '#/admin/invoices?period=all&pay=due', 'rupee'],
   ].filter(([n]) => n);
 
-  render(root, shell('', 'Dashboard', html`
+  render(root, shell('', 'Today', html`
     <div class="admin-stats">
       ${statTile('Today’s visits', todays.length, '#/admin/bookings?when=today&status=all')}
-      ${statTile('Home collections today', todays.filter((b) => b.collection_type === 'home').length, `#/admin/routes?date=${today}`)}
       ${statTile('Remaining', remaining.length, '#/admin/bookings', remaining.length ? 'warn' : '')}
       ${statTile('Completed this month', completedMonth.length, '#/admin/bookings?status=completed&when=all')}
       ${statTile('Collected this month', money(revenue), '#/admin/invoices', 'ok')}
     </div>
 
-    ${attention.length ? html`<section class="attention card card-pad" aria-label="Needs attention">
-      <h2 class="side-title">Needs attention</h2>
+    ${attention.length ? html`<section class="attention card card-pad" aria-label="To do">
+      <h2 class="side-title">To do</h2>
       <ul>${attention.map(([n, t, href, ic]) => html`<li><a href="${href}">${icon(ic)}<b class="num">${n}</b> ${t}<span class="go">${icon('chevron')}</span></a></li>`)}</ul>
     </section>` : ''}
 
     <section class="admin-section">
-      <div class="row-between"><h2 class="section-sub">Today · ${todays.length} visit${todays.length === 1 ? '' : 's'}</h2>
-        <a class="btn btn-sm btn-ghost" href="#/admin/bookings?when=today&status=all">See all</a></div>
-      ${todays.length ? bookingTable(todays, invoices) : html`<div class="empty card card-pad"><p>No visits booked for today.</p><a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New walk-in booking</a></div>`}
-    </section>
+      <div class="row-between"><h2 class="section-sub">Today’s visits · ${todays.length}</h2>
+        <a class="btn btn-sm btn-ghost" href="#/admin/bookings?status=all&when=all">All bookings</a></div>
+      ${todays.length ? bookingTable(todays, invoices) : html`<div class="empty card card-pad"><p>No visits booked for today.</p><a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New booking</a></div>`}
+    </section>`));
 
-    <section class="admin-section">
-      <div class="row-between"><h2 class="section-sub">Latest bookings</h2><a class="btn btn-sm btn-ghost" href="#/admin/bookings?status=all&when=all">All bookings</a></div>
-      ${bookingTable(recent, invoices)}
-    </section>`, html`<a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New booking</a>`));
-
-  root.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-next]');
-    if (!btn) return;
-    if (btn.dataset.to === 'confirmed') { if (await confirmDialog(bookings.find((b) => b.id === btn.dataset.next))) go('#/admin'); return; }
-    btn.disabled = true;
-    try { await api.updateBooking(btn.dataset.next, statusPatch(bookings.find((b) => b.id === btn.dataset.next), btn.dataset.to)); toast('Status updated'); go('#/admin'); }
-    catch (ex) { btn.disabled = false; toast(ex.message, 'error'); }
-  });
+  wireBookingRows(root, { bookings, invoices }, () => go('#/admin'));
 }

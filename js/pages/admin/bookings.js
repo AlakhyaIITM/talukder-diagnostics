@@ -1,10 +1,10 @@
 // Admin bookings list: status / date / type filters, search, quick status change.
-import { html, render, $, money, todayISO, addDays, toast, debounce, normalizePhone } from '../../ui.js';
+import { html, render, $, money, todayISO, addDays, debounce, normalizePhone } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
-import { shell, ACTIVE, bookingTable, statusPatch } from './shared.js';
-import { confirmDialog } from './confirm.js';
+import { shell, ACTIVE, bookingTable, wireBookingRows } from './shared.js';
+import { go } from '../../nav.js';
 
 const STATUS_FILTERS = [
   ['remaining', 'Remaining'], ['pending', 'New'], ['confirmed', 'Confirmed'], ['sample_collected', 'Collected'],
@@ -78,7 +78,7 @@ export default async function bookingsPage(root, { query }) {
     ${f.unbilled ? html`<p class="notice" id="bk-unbilled">${icon('file')} <span>Only bookings without an invoice. <button class="link-btn" data-all-invoices>Show all</button></span></p>` : ''}
     ${f.rx ? html`<p class="notice" id="bk-rx">${icon('file')} <span>Only bookings made with a prescription whose tests aren’t set yet. <button class="link-btn" data-all-tests>Show all</button></span></p>` : ''}
     <p class="muted small result-line" id="bk-count" aria-live="polite"></p>
-    <div id="bk-list"></div>`, html`<a class="btn btn-primary btn-sm" href="#/admin/new">${icon('plus')} New booking</a>`));
+    <div id="bk-list"></div>`));
 
   const draw = () => {
     const base = all.filter((b) => matches(b, 'all'));
@@ -103,20 +103,10 @@ export default async function bookingsPage(root, { query }) {
     const ty = e.target.closest('[data-type]'); if (ty) { f.type = ty.dataset.type; draw(); return; }
     if (e.target.closest('[data-all-invoices]')) { f.unbilled = false; $('#bk-unbilled', root)?.remove(); draw(); return; }
     if (e.target.closest('[data-all-tests]')) { f.rx = false; $('#bk-rx', root)?.remove(); draw(); return; }
-    const nx = e.target.closest('[data-next]');
-    if (nx && nx.dataset.to === 'confirmed') { // confirming: check the booking and set who referred them
-      const upd = await confirmDialog(all.find((b) => b.id === nx.dataset.next));
-      if (upd) { Object.assign(all.find((b) => b.id === upd.id), upd); draw(); }
-      return;
-    }
-    if (nx) {
-      nx.disabled = true;
-      try {
-        const upd = await api.updateBooking(nx.dataset.next, statusPatch(all.find((b) => b.id === nx.dataset.next), nx.dataset.to));
-        Object.assign(all.find((b) => b.id === upd.id), upd);
-        toast(`${upd.booking_no}: ${nx.textContent.trim()}`); draw();
-      } catch (ex) { nx.disabled = false; toast(ex.message, 'error'); }
-    }
+  });
+  // Confirm / Sample collected update the row in place; a new invoice or payment redraws the page with fresh totals
+  wireBookingRows(root, { bookings: all, invoices }, (upd) => {
+    if (upd) { Object.assign(all.find((b) => b.id === upd.id), upd); draw(); } else go(location.hash);
   });
   $('#bk-when', root).addEventListener('change', (e) => { f.when = e.target.value; draw(); });
   $('#bk-q', root).addEventListener('input', debounce((e) => { f.q = e.target.value.trim(); draw(); }, 150));

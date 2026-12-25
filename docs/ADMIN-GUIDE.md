@@ -2,7 +2,7 @@
 
 How to run the lab from the website. You need a phone or computer with a browser. Nothing to install.
 
-**Log in:** open the site → **Log in** → your phone number and password. Admins land on the **Admin** dashboard. The menu on the left (or at the top on a phone) has every section.
+**Log in:** open the site → **Log in** → your phone number and password. Admins land on **Today**. The menu on the left (or the tabs at the top on a phone) starts with **New booking**, then the day's work (**Today**, **Bookings**, **Reports**, **Invoices**, **Routes**), then **Setup** (**Customers**, **Referrals**, **Tests & packages**, **Offers**, **Settings**). Admin pages leave out the shop links and the site footer, so only your work is on screen.
 
 > Trying it out? Without Supabase keys the site runs in **demo mode** with fake data. Log in as admin with **9999999999 / admin123**. Nothing you do there reaches real customers.
 
@@ -12,8 +12,8 @@ How to run the lab from the website. You need a phone or computer with a browser
 
 | When | What to do | Where |
 |------|-----------|-------|
-| Morning | Confirm new bookings: **Confirm…** shows the booking and asks **Referred by** (ask on the call); then send the WhatsApp confirmation | Dashboard → **Needs attention → To confirm** |
-| Before leaving for home visits | Open today's visits; tap **Maps** for each address | Dashboard → **Today's visits** |
+| Morning | Confirm new bookings: **Confirm…** shows the booking and asks **Referred by** (ask on the call); then send the WhatsApp confirmation | Today → **To do → new bookings to confirm** |
+| Before leaving for home visits | Open today's visits; tap **Maps** for each address | Today → **Today's visits** |
 | On the way | Send "collector on the way" | Booking → **WhatsApp** → *On the way* |
 | After the blood draw | Tap **Sample collected**. Create the invoice and enter the **advance** the patient paid | Booking → **Create invoice** |
 | Report ready | If a balance is due, send **Report ready** (it tells the patient the balance), collect it and tap **Record payment** | Booking → **WhatsApp**, then **Record payment** |
@@ -40,7 +40,7 @@ The public site works as usual, without shopping: there's no cart, and each test
 
 ### Bookings made with a prescription
 Customers who don't know which tests they need can tap **Have a prescription?** on the home page, attach a photo of the doctor's prescription and pick a time, without choosing any tests. These bookings have **no tests and ₹0** until you set them.
-1. The dashboard shows **"N prescription bookings to read"**. Tap it to see only those bookings.
+1. **Today** shows **"N prescription bookings to read"**. Tap it to see only those bookings.
 2. Open one. A yellow box says *Booked with a prescription*. Tap **Open prescription** and read the tests.
 3. Call the patient with the tests and the price.
 4. Tap **Set the tests**, search and add each test or package, and **Save tests**. The prices, offers and home charge are worked out like an online booking. The confirmation message and the collector's list now show the tests.
@@ -50,10 +50,12 @@ Customers who don't know which tests they need can tap **Have a prescription?** 
 ### Inside a booking
 - **Status buttons:** the big button is always the next real step: **Confirm…**, **Sample collected**, then **Create invoice** or **Record payment · ₹… due** until the bill is paid, then **Upload report**. Restore a cancelled booking, undo a completed one.
 - **Under it, in small links:** **Didn’t show up…** (before the sample), **Didn’t pay…** (after the sample, bill not paid) and **Cancel booking** (asks first). See [No-show and unpaid](#no-show-and-unpaid-patients) below.
-- **Confirm…** opens a short check: patient, visit, tests, total and **Referred by**. The same dialog opens from the **Confirm** button in the bookings list and on the dashboard.
+- **Confirm…** opens a short check: patient, visit, tests, total and **Referred by**. The same dialog opens from the **Confirm** button in the bookings list and on Today.
+- **Every row in a list has its next step as a button:** *Confirm*, *Sample collected*, *Create invoice*, *₹… due* (records the payment there and then), then *Upload report*. There are no greyed-out buttons.
 - **Price changed?** If you changed a test's price after the customer booked, a yellow note shows the old and new price. The booking keeps the price the customer saw.
 - **Prescription:** opens the file the customer uploaded. **Attach a photo or PDF** adds one for them (for example a paper prescription brought to the lab); it shows in their **My tests**.
-- **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. **A report can be uploaded only once the bill is fully paid.** Until then a yellow note says what is missing (*Create the invoice…* or *Collect the balance of ₹…*) with the button to fix it.
+- **Report:** PDF, JPG, PNG or WEBP, up to 10 MB. Uploading again replaces what the customer sees. **A report can be uploaded only once the bill is fully paid.** Until then a yellow note says what is missing (*Create the invoice…* or *Collect the balance of ₹…*); the big button at the top does it.
+- **WhatsApp:** the Contact card shows the message for this step (the confirmation before the visit, *Report ready* after the sample). The other messages are under **Other WhatsApp messages**.
 - **Lab notes:** only staff see these (gate codes, "call before coming", etc.).
 - **Referred by:** the doctor, pharmacy or lab that sent the patient. Customers don't fill this in, so set it here when you know (ask on the confirmation call). **+ Add a new referrer…** adds someone who isn't on the list yet.
 - **Sample drawn by:** who drew the blood. Leave it as **Owner** if you did it yourself; pick a technician or collector if they did, so they earn their per-sample incentive.
@@ -82,10 +84,7 @@ Two different things go wrong, and the booking page has a link for each:
 | Nobody was there for the visit; **no sample taken** | **Didn’t show up…** (while *New* or *Confirmed*) | **No-show** |
 | The blood was drawn but they **never paid the balance** or came for the report | **Didn’t pay…** (while *Sample collected* and not fully paid) | **Closed – unpaid** |
 
-**Didn’t show up.** If they paid an advance, choose what happens to it:
-- **Keep it as a no-show charge** (the default): the advance stays as money received.
-- **Refund it**: give the money back first, then choose this; the advance comes off the invoice and the lab notes say *advance ₹… refunded*.
-The rest of the bill is written off either way, since no test was done.
+**Didn’t show up.** Any advance they paid is **kept as a no-show charge**. The lab doesn't give refunds. The rest of the bill is written off, since no test was done.
 
 **Didn’t pay.** The dialog shows the bill, what was paid (kept) and what is written off. Any advance stays recorded as money received; the rest is **written off**, so it no longer shows as a balance due (the invoices page shows a *Written off* total). No report goes out.
 
@@ -93,8 +92,8 @@ The rest of the bill is written off either way, since no test was done.
 - **Blacklist** is ticked by default only for a **repeat**, or when someone **didn't pay anything at all** after the blood draw. Tick or untick it as you see fit.
 - A blacklisted number can't book online any more, and the walk-in form shows a red warning (what they owe, or *missed a booking*: ask for an advance). You can still book them yourself.
 - Add a note if useful (e.g. "Not answering since 3 Dec"); it goes into the lab notes.
-- The dashboard points out samples over a week old that aren't paid, and past visits still open (collected, or a no-show?).
-- **They came back?** Open the booking → **Reopen booking…**. An unpaid booking goes back to *Sample collected* with the balance due again: record the payment, then upload the report. A no-show goes back to *Confirmed*: change the day with them if needed. A refunded advance isn't put back. The number comes off the blacklist unless you untick it.
+- **Today** points out samples over a week old that aren't paid, and past visits still open (collected, or a no-show?).
+- **They came back?** Open the booking → **Reopen booking…**. An unpaid booking goes back to *Sample collected* with the balance due again: record the payment, then upload the report. A no-show goes back to *Confirmed*: change the day with them if needed. Their advance still counts. The number comes off the blacklist unless you untick it.
 - **Bookings** has a **No-show** and an **Unpaid** filter.
 - **Admin → Customers → Blacklisted numbers** lists everyone on it; **Remove** takes a number off.
 - Nothing is ever deleted: the booking, invoice and advance stay in your records. The patient sees an unpaid booking as closed with "please contact the lab", and a no-show as a missed visit they can book again.
@@ -106,7 +105,7 @@ The rest of the bill is written off either way, since no test was done.
 - **Reports go out only when the bill is fully paid.** A row with money due shows *Collect the balance of ₹…* and a **Record payment** button instead of the upload; once the balance is recorded, the upload appears. A row without an invoice links to the booking to create one.
 - After uploading, tap **Tell patient** to send the "report ready" message on WhatsApp.
 - **Uploaded:** the latest reports, newest first. Search by name, phone or booking number to find older ones. **View** opens the report; **Replace** uploads a corrected one.
-- The dashboard's *samples waiting for a report* opens this page.
+- **Today**'s *samples waiting for a report* opens this page.
 
 Customers see every report under **My tests** in their account, next to its invoice and prescription.
 
@@ -125,11 +124,11 @@ Customers see every report under **My tests** in their account, next to its invo
 - **Send** opens WhatsApp with a summary for the patient (and a link if they have an account).
 - **Record payment** adds the next payment, normally the balance at report pickup. The amount starts at the balance and the note says "Balance at report pickup"; change either if needed. You can't record more than the balance or date a payment in the future.
 - The invoice stamp shows **Unpaid**, **Part paid** or **Paid**. Each payment is printed with its date, method and note, with **Paid** and **Balance due** under the total.
-- **Edit** also lists the payments so you can remove one entered by mistake. Invoices with no payments can be **Deleted** if made by mistake; remove the payments first otherwise. Invoice numbers are never reused.
+- **Payments are final: no refunds.** Once a payment is saved it can't be removed or changed, so check the amount before you press Save. **Edit** shows the payments already received. An invoice with no payments can be **Deleted** if made by mistake; one with payments can't. Invoice numbers are never reused.
 
 **Admin → Invoices** lists every invoice with totals for the period: billed, collected, balance due and discounts given. Filter by this month, last month, last 30 days, all, or your own dates, and by **Balance due** / **Fully paid**. **Record payment** works straight from the list. **Download CSV** gives a spreadsheet for your accountant, with the paid amount and balance of each invoice.
 
-The dashboard's **Collected this month** adds up the payments received this month by the date they came in, so an advance in November and its balance in December count in their own months.
+**Today**'s **Collected this month** adds up the payments received this month by the date they came in, so an advance in November and its balance in December count in their own months.
 
 Customers see their invoice, with each payment and any balance, in **My bookings** and **My tests**, and can print or save it themselves.
 
@@ -141,7 +140,7 @@ Customers see their invoice, with each payment and any balance, in **My bookings
 - **Visible** switch: hide a test from the site without deleting it. **Popular** puts it on the home page.
 - **Bestseller** (the star): only one test or package on the whole site carries the Bestseller label. Tap the star on another item and the site asks before moving the label; tap the lit star to remove it.
 - **Add test / Add package:** name, price, category, sample type, preparation (e.g. "Fasting 10–12 hours"), report time and a short description. A package lists the tests inside it and shows what they would cost separately.
-- **Packages with no tests listed** look empty on the website. The dashboard says how many there are under **Needs attention**; tap it to see just those packages, then open each one and tick the tests it includes. Tests already in a package appear at the top of its list.
+- **Packages with no tests listed** look empty on the website. **Today** says how many there are under **To do**; tap it to see just those packages, then open each one and tick the tests it includes. Tests already in a package appear at the top of its list.
 - **Delete:** blocked while a test is inside a package. Remove it from the package first, or just hide it.
 - **Bulk price change:** raise or lower prices by a % for the current list, all tests, all packages or one category, rounded to ₹1, ₹10 or ₹50. Tick **Also change MRP by the same %** to move the crossed-out prices too.
 
@@ -169,7 +168,7 @@ A customer's phone number is their login, so only you can change it (ask the dev
 - **Not assigned:** home visits with no collector. Choose a collector in the box next to each one.
 - Each collector's list is their **route order**. Use the up/down arrows to reorder and **×** to take a visit off.
 - **Open in Google Maps** opens the whole route, starting from the collector's lab. Long routes are split into parts of up to 10 stops.
-- You can also pick the collector inside a booking (**Sample collector** card). The dashboard warns you about home visits today or tomorrow that have no collector.
+- You can also pick the collector inside a booking (**Sample collector** card). **Today** warns you about home visits today or tomorrow that have no collector.
 
 **The collector's phone:** collectors log in and land on **My route**. For each visit they see the address, tests, fasting warning and amount due, with **Call**, **On my way** (WhatsApp) and **Navigate** buttons. After drawing blood they press **Sample collected** and enter the amount and how it was paid (Cash, UPI, Card or Not paid). The booking then shows "Sample collected" with the amount, so you can check the cash at the end of the day.
 
@@ -228,7 +227,7 @@ Collectors only see visits assigned to them, and the only thing they can change 
 
 ## Good to know
 
-- **Lists update by themselves.** The dashboard, Bookings, Reports, Invoices and Routes pages, and an open booking, redraw when a booking or invoice changes, for example when a customer books online or another staff member records a payment. A new online booking pops up as **New booking: name**. If you're typing or have a dialog open, a **New changes · Refresh** button appears at the top instead, so nothing moves under your fingers.
+- **Lists update by themselves.** Today, Bookings, Reports, Invoices and Routes pages, and an open booking, redraw when a booking or invoice changes, for example when a customer books online or another staff member records a payment. A new online booking pops up as **New booking: name**. If you're typing or have a dialog open, a **New changes · Refresh** button appears at the top instead, so nothing moves under your fingers.
 - Customers never pay online. They pay at the visit or at the lab.
 - Prices are checked by the database when a customer books, so nobody can change a price in their browser.
 - Only admins can see other people's bookings, reports and prescriptions.

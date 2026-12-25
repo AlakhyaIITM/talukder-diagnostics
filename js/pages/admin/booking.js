@@ -126,8 +126,7 @@ export default async function bookingAdmin(root, { id, query }) {
 
         <section class="card card-pad" id="report-box">
           <h2 class="side-title">Report</h2>
-          ${lock ? html`<div class="notice notice-warn due-notice report-lock" role="note">${icon('rupee')} <span>${lock}${inv && paidOf(inv) > 0 ? ` ${money(paidOf(inv))} was paid earlier.` : ''}</span>
-            ${b.status === 'cancelled' ? '' : closed ? html`<button class="btn btn-outline btn-sm" data-reopen>Reopen booking…</button>` : inv ? html`<button class="btn btn-primary btn-sm" data-inv-pay>Record payment</button>` : html`<button class="btn btn-primary btn-sm" data-inv-new>Create invoice</button>`}</div>` : ''}
+          ${lock ? html`<div class="notice notice-warn due-notice report-lock" role="note">${icon('rupee')} <span>${lock}${inv && paidOf(inv) > 0 ? ` ${money(paidOf(inv))} was paid earlier.` : ''}</span></div>` : ''}
           ${b.report_path ? html`<div class="report-row"><span>${icon('file')} Uploaded ${fmtDateTime(b.report_uploaded_at)}</span><button class="btn btn-sm btn-outline" data-report>View</button></div>` : html`<p class="muted small" style="margin-top:0">No report uploaded yet.</p>`}
           ${lock ? '' : html`<form id="report-form" class="report-form" novalidate>
             <label class="sr-only" for="rep-file">Report file</label>
@@ -150,7 +149,15 @@ export default async function bookingAdmin(root, { id, query }) {
           <h2 class="side-title">Contact</h2>
           <div class="stack">
             <a class="btn btn-outline btn-block" href="tel:+91${b.phone}">${icon('phone')} Call ${b.patient_name.split(' ')[0]}</a>
-            ${waTemplates(b, inv).map((t) => html`<a class="btn btn-wa btn-block" href="${t.href}" target="_blank" rel="noopener" data-wa="${t.k}">${icon('whatsapp')} ${t.label}</a>`)}
+            ${(() => {
+              // the message for this step first; the others stay one tap away
+              const now = ['sample_collected', 'completed'].includes(b.status) ? ['report', 'review'] : ['pending', 'confirmed'].includes(b.status) ? ['confirm', ...(home ? ['onway'] : [])] : [];
+              const all = waTemplates(b, inv);
+              const btn = (t, cls) => html`<a class="btn ${cls} btn-block" href="${t.href}" target="_blank" rel="noopener" data-wa="${t.k}">${icon('whatsapp')} ${t.label}</a>`;
+              const rest = all.filter((t) => !now.includes(t.k));
+              return html`${all.filter((t) => now.includes(t.k)).map((t) => btn(t, 'btn-wa'))}
+                ${rest.length ? html`<details class="wa-more"><summary>Other WhatsApp messages</summary><div class="stack">${rest.map((t) => btn(t, 'btn-outline'))}</div></details>` : ''}`;
+            })()}
           </div>
         </section>
         <section class="card card-pad">
@@ -183,7 +190,7 @@ export default async function bookingAdmin(root, { id, query }) {
     </div>`));
 
   const setStatus = async (to, btn) => {
-    if (to === 'cancelled' && !(await confirmBox(`Cancel booking ${b.booking_no} for ${b.patient_name}?`, { okText: 'Cancel booking', danger: true }))) return;
+    if (to === 'cancelled' && !(await confirmBox(`Cancel booking ${b.booking_no} for ${b.patient_name}?${inv && paidOf(inv) > 0 ? ` The ${money(paidOf(inv))} already paid stays as received: payments are final.` : ''}`, { okText: 'Cancel booking', danger: true }))) return;
     busy(btn, true, 'Saving…');
     try { await api.updateBooking(b.id, statusPatch(b, to)); toast(`Status: ${STATUS[to].label}`); go(`#/admin/booking/${b.id}`); }
     catch (ex) { busy(btn, false); toast(ex.message, 'error'); }
@@ -370,7 +377,7 @@ const historyNote = (b, past) => past.length
   : html`<p class="muted small">First time for +91 ${b.phone}: no earlier no-shows or unpaid bookings.</p>`;
 const blacklistBox = (b, checked) => html`<label class="check"><input type="checkbox" name="blacklist" ${checked ? 'checked' : ''}> Blacklist +91 ${b.phone}: they can’t book online until you remove them, and staff see a warning on walk-ins</label>`;
 
-/** "Didn't show up": nobody came for the visit (no sample). An advance is kept as a no-show charge or refunded. */
+/** "Didn't show up": nobody came for the visit (no sample). An advance is kept as a no-show charge: no refunds. */
 async function noShowDialog(b, inv) {
   const past = await missedBefore(b);
   return new Promise((resolve) => {
@@ -381,10 +388,7 @@ async function noShowDialog(b, inv) {
       ${historyNote(b, past)}
       <form id="noshow-form" novalidate>
         <div class="form-error" role="alert" hidden></div>
-        ${paid > 0 ? html`<fieldset class="field noshow-advance"><legend>They paid an advance of ${money(paid)}</legend>
-          <label class="check"><input type="radio" name="advance" value="keep" checked> Keep it as a no-show charge</label>
-          <label class="check"><input type="radio" name="advance" value="refund"> Refund it (give the money back first; it comes off the invoice)</label></fieldset>`
-          : html`<p class="small muted">No advance was paid, so there is nothing to keep or refund.</p>`}
+        ${paid > 0 ? html`<p class="notice small noshow-advance" role="note">${icon('rupee')} <span>The advance of <b>${money(paid)}</b> is kept as a no-show charge. Payments are final.</span></p>` : ''}
         ${blacklistBox(b, past.length > 0)}
         <div class="field" style="margin-top:12px"><label for="ns-reason">Note (optional)</label>
           <input id="ns-reason" name="reason" maxlength="200" placeholder="e.g. Door locked, phone switched off…"></div>
@@ -394,13 +398,12 @@ async function noShowDialog(b, inv) {
     const form = m.el.querySelector('#noshow-form');
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const refund = form.elements.advance?.value === 'refund';
       const black = form.elements.blacklist.checked;
       const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Closing…');
       try {
-        await api.noShowBooking(b.id, { refund, blacklist: black, reason: form.elements.reason.value.trim() });
+        await api.noShowBooking(b.id, { blacklist: black, reason: form.elements.reason.value.trim() });
         done = true;
-        toast(`Closed as no-show${paid > 0 ? (refund ? `; ${money(paid)} refunded` : `; ${money(paid)} kept`) : ''}${black ? `; +91 ${b.phone} is blacklisted` : ''}`); m.close();
+        toast(`Closed as no-show${paid > 0 ? `; ${money(paid)} kept` : ''}${black ? `; +91 ${b.phone} is blacklisted` : ''}`); m.close();
       } catch (ex) { busy(btn, false); const err = form.querySelector('.form-error'); err.textContent = ex.message; err.hidden = false; }
     });
   });
@@ -447,7 +450,7 @@ function reopenDialog(b, listed) {
     let done = false;
     const m = modal(html`<h2>Reopen booking</h2>
       ${b.status === 'no_show'
-        ? html`<p><b>${b.patient_name}</b> wants the visit after all? The booking goes back to <b>Confirmed</b>. Change the day or time with them if needed. A refunded advance isn’t put back: record it again if they pay again.</p>`
+        ? html`<p><b>${b.patient_name}</b> wants the visit after all? The booking goes back to <b>Confirmed</b>. Change the day or time with them if needed. Any advance they paid still counts.</p>`
         : html`<p><b>${b.patient_name}</b> came back? The booking goes back to <b>Sample collected</b> and the unpaid balance is due again. Record their payment, then upload the report.</p>`}
       <form id="reopen-form" novalidate>
         <div class="form-error" role="alert" hidden></div>

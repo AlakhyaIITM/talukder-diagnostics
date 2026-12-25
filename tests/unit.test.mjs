@@ -184,10 +184,7 @@ await test('invoice keeps its own lines: edited prices and an added test leave t
   // editing lines later recomputes
   const up = await api.updateInvoice(inv.id, { items: [{ id: cbc.id, name: cbc.name, price: cbc.price, final: cbc.price }] });
   assert.equal(up.subtotal, cbc.price); assert.equal(up.offer_discount, 0);
-  // invoices with payments can't be deleted; once the payments are removed they can, and the booking can be billed again
-  await api.addPayment(inv.id, { amount: 50, mode: 'Cash' });
-  await assert.rejects(api.deleteInvoice(inv.id), /payments/);
-  await api.updateInvoice(inv.id, { payments: [] });
+  // an invoice without payments can be deleted and the booking billed again
   await api.deleteInvoice(inv.id);
   assert.equal((await api.getBooking(b.id)).invoice_id, null);
   const again = await api.createInvoice(b.id, {});
@@ -295,7 +292,20 @@ await test('customer ghosted: closed unpaid, balance written off, number blackli
   await api.addPayment(inv.id, { amount: inv.total - 100, mode: 'UPI' });
   await assert.rejects(api.ghostBooking(b.id), /fully paid/);
 });
-await test('no-show: closes a booking before the visit; an advance is kept or refunded; reopen goes back to confirmed', async () => {
+await test('payments are final: a recorded payment cannot be removed or changed; a paid invoice cannot be deleted', async () => {
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const items = (await api.listItems()).slice(0, 1);
+  const t = cartTotals(items, [], null, await api.getSettings(), 'lab');
+  const b = await api.createBooking({ patient_name: 'Paid Once', phone: '9123450009', collection_type: 'lab', slot_date: T, slot_time: '', items: t.lines, subtotal: t.subtotal, offer_discount: 0, home_charge: 0, total: t.total, status: 'confirmed' });
+  const inv = await api.createInvoice(b.id, {});
+  const p1 = await api.addPayment(inv.id, { amount: 50, mode: 'Cash', note: 'Advance' });
+  await assert.rejects(api.updateInvoice(inv.id, { payments: [] }), /Payments are final/);
+  await assert.rejects(api.updateInvoice(inv.id, { payments: [{ ...p1.payments[0], amount: 40 }] }), /Payments are final/);
+  await assert.rejects(api.deleteInvoice(inv.id), /Payments are final/);
+  const more = await api.updateInvoice(inv.id, { payments: [...p1.payments, { amount: 20, mode: 'UPI', paid_on: T, note: '' }] });
+  assert.equal(more.amount_paid, 70, 'adding a payment still works');
+});
+await test('no-show: closes a booking before the visit; an advance is always kept; reopen goes back to confirmed', async () => {
   const { dueOf, writtenOffOf } = await import('../js/pricing.js');
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   const items = (await api.listItems()).slice(0, 1);
@@ -313,13 +323,13 @@ await test('no-show: closes a booking before the visit; an advance is kept or re
   await assert.rejects(api.uploadReport(n, new Blob(['%PDF'])));
   const r = await api.reopenBooking(b.id, { unblacklist: true });
   assert.equal(r.status, 'confirmed'); assert.equal((await api.getInvoice(inv.id)).written_off, false);
-  // advance refunded, number blacklisted with nothing owed
+  // no refunds: the advance stays even if a refund is asked for; number blacklisted with nothing owed
   const b2 = await mk();
   const inv2 = await api.createInvoice(b2.id, { payments: [{ amount: 200, mode: 'Cash', paid_on: T, note: 'Advance' }] });
   const n2 = await api.noShowBooking(b2.id, { refund: true, blacklist: true });
-  assert.match(n2.admin_notes, /advance ₹200 refunded/);
+  assert.match(n2.admin_notes, /advance ₹200 kept/);
   w = await api.getInvoice(inv2.id);
-  assert.equal(w.amount_paid, 0); assert.deepEqual(w.payments, []); assert.equal(writtenOffOf(w), w.total);
+  assert.equal(w.amount_paid, 200); assert.equal(writtenOffOf(w), w.total - 200);
   assert.ok((await api.listBlacklist()).some((x) => x.phone === '9123450001' && Number(x.amount_due) === 0));
   // no invoice at all; a collected sample can't be a no-show
   const b3 = await mk();

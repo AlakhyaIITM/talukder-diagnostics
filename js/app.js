@@ -100,6 +100,7 @@ async function router() {
     done();
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     highlightNav(path);
+    document.body.classList.toggle('in-admin', path.startsWith('/admin')); // staff tool: slim header, no site footer
     renderFloating();
     renderFooter(); // the "Not sure which test?" band shows on customer pages only
   }

@@ -263,10 +263,7 @@ await test('invoices keep their own lines; delete rules; customers cannot delete
   const up = await admin.updateInvoice(walkInv.id, { items: [{ id: 'cbc', name: 'CBC', price: 350, final: 200 }, { id: 'esr', name: 'ESR', price: 200, final: 200 }] });
   assert.equal(Number(up.subtotal), 550); assert.equal(Number(up.offer_discount), 150); assert.equal(Number(up.total), 400);
   await rejects(A.deleteInvoice(walkInv.id));
-  await admin.addPayment(walkInv.id, { amount: 100, mode: 'Cash' });
-  await rejects(admin.deleteInvoice(walkInv.id), /payments/);
-  assert.equal((await admin.updateInvoice(walkInv.id, { payments: [] })).payment_status, 'unpaid');
-  await admin.deleteInvoice(walkInv.id);
+  await admin.deleteInvoice(walkInv.id); // no payments yet: can be deleted
   assert.equal((await admin.getBooking(ctx.walk.id)).invoice_id, null);
   const again = await admin.createInvoice(ctx.walk.id, {});
   assert.notEqual(again.invoice_no, walkInv.invoice_no, 'invoice numbers are never reused');
@@ -679,7 +676,7 @@ await test('ghosted: closed unpaid, balance written off, number blacklisted (onl
   await denied(rawA.from('blacklist').insert({ phone: '9000000077', name: 'x' }).select(), 'customer adds to blacklist');
 });
 
-await test('no-show: closes a booking before the visit; the advance is kept or refunded; optional blacklist; reopen goes back to confirmed', async () => {
+await test('no-show: closes a booking before the visit; the advance is always kept; optional blacklist; reopen goes back to confirmed', async () => {
   const bk = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
   await admin.updateBooking(bk.id, { status: 'confirmed' });
   const inv = await admin.createInvoice(bk.id, {});
@@ -696,11 +693,17 @@ await test('no-show: closes a booking before the visit; the advance is kept or r
   await rejects(admin.uploadReport(n, pdf()));
   const r = await admin.reopenBooking(bk.id, { unblacklist: true });
   assert.equal(r.status, 'confirmed'); assert.equal((await admin.getInvoice(inv.id)).written_off, false);
-  // refunded and blacklisted with nothing owed; online booking refused until removed
-  const n2 = await admin.noShowBooking(bk.id, { refund: true, blacklist: true });
-  assert.match(n2.admin_notes, /advance ₹60 refunded/);
+  // no refunds; blacklisted with nothing owed; online booking refused until removed
+  const n2 = await admin.noShowBooking(bk.id, { blacklist: true });
+  assert.match(n2.admin_notes, /advance ₹60 kept/);
   w = await admin.getInvoice(inv.id);
-  assert.equal(Number(w.amount_paid), 0); assert.deepEqual(w.payments, []);
+  assert.equal(Number(w.amount_paid), 60);
+  await rejects(admin.updateInvoice(inv.id, { payments: [] }), /Payments are final/);
+  await rejects(admin.deleteInvoice(inv.id), /Payments are final/);
+  // even straight to the database
+  const rawAdmin = await rawClient(phones.admin, 'adminX1');
+  const { error: rmErr } = await rawAdmin.from('invoices').update({ payments: [] }).eq('id', inv.id).select();
+  assert.match(rmErr?.message || '', /Payments are final/);
   assert.ok((await admin.listBlacklist()).some((x) => x.phone === phones.A && Number(x.amount_due) === 0));
   await rejects(A.createBooking(homeBooking({ lab_id: 'falakata' })), /call the lab/);
   await admin.removeBlacklist(phones.A);

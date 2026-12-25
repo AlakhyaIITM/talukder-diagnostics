@@ -1014,6 +1014,26 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .admin-nav a[aria-current="page"] .icon { color: var(--brand); }
 @media (hover: hover) and (pointer: fine) { .admin-nav a:not([aria-current]):hover { background: var(--fill-2); color: var(--ink); } }
 @media (min-width: 1000px) { .admin-nav { flex-direction: column; position: sticky; top: calc(var(--header-h) + 16px); margin: 0; } }
+/* New booking: the one thing staff start from anywhere */
+.admin-nav a.nav-new { background: var(--brand); color: #fff; font-weight: var(--w-semibold); }
+.admin-nav a.nav-new .icon { color: #fff; }
+@media (hover: hover) and (pointer: fine) { .admin-nav a.nav-new:not([aria-current]):hover { background: var(--brand-ink); color: #fff; } }
+.admin-nav a.nav-new[aria-current="page"] { background: var(--brand-ink); color: #fff; }
+.admin-nav a.nav-new[aria-current="page"] .icon { color: #fff; }
+/* the setup pages: a quiet divider on phones, a small heading on the side menu */
+.admin-nav .nav-group { flex: none; align-self: center; width: 1px; height: 24px; margin: 0 6px; background: var(--line); font-size: 0; }
+@media (min-width: 1000px) {
+  .admin-nav a.nav-new { margin-bottom: 10px; justify-content: center; }
+  .admin-nav .nav-group { align-self: stretch; width: auto; height: auto; margin: 16px 0 4px; padding: 0 14px; background: none; font-size: .8rem; color: var(--muted); font-weight: var(--w-semibold); }
+}
+/* booking page: the WhatsApp messages for other steps stay folded */
+.wa-more summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--brand); font-weight: var(--w-medium); font-size: .92rem; list-style: none; }
+.wa-more summary::-webkit-details-marker { display: none; }
+.wa-more summary::after { content: '+'; margin-left: auto; color: var(--muted); }
+.wa-more[open] summary::after { content: '−'; }
+/* Admin pages are a work tool: no shop links, phone number or site footer around them */
+body.in-admin #site-header .nav, body.in-admin .header-call, body.in-admin .header-admin, body.in-admin #site-footer { display: none; }
+body.in-admin .header-actions { margin-left: auto; }
 .admin-main { min-width: 0; }
 .admin-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .admin-head h1 { font-size: clamp(1.6rem, 3.5vw, 2.1rem); margin: 0; }
