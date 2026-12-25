@@ -713,5 +713,21 @@ await test('no-show: closes a booking before the visit; the advance is always ke
   await rejects(admin.noShowBooking(c.id), /still waiting for its visit/);
 });
 
+await test('report sent: a customer can\'t set it on a new booking; the admin marks it, and uploading again clears it', async () => {
+  const rawA2 = await rawClient(phones.A, 'resetA9');
+  const { data: me } = await rawA2.auth.getUser();
+  const { data, error } = await rawA2.from('bookings').insert({ patient_name: 'Sent test', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: me.user.id, report_sent_at: new Date().toISOString() }).select().single();
+  if (!error) assert.equal(data.report_sent_at, null, 'the database clears it for customers');
+  const bk = await A.createBooking({ patient_name: 'Sent test 2', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: T, slot_time: settings.slots[3], items: [{ id: 'cbc' }] });
+  assert.equal(bk.report_sent_at ?? null, null);
+  const when = new Date().toISOString();
+  const u = await admin.updateBooking(bk.id, { report_sent_at: when });
+  assert.ok(u.report_sent_at, 'admin marks the report as sent');
+  const v = await admin.updateBooking(bk.id, { report_sent_at: null });
+  assert.equal(v.report_sent_at, null);
+  if (data?.id) await admin.updateBooking(data.id, { status: 'cancelled' });
+  await admin.updateBooking(bk.id, { status: 'cancelled' });
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

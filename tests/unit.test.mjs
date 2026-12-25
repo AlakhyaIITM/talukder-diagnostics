@@ -292,6 +292,32 @@ await test('customer ghosted: closed unpaid, balance written off, number blackli
   await api.addPayment(inv.id, { amount: inv.total - 100, mode: 'UPI' });
   await assert.rejects(api.ghostBooking(b.id), /fully paid/);
 });
+await test('stage: every booking has one next step, from new to report sent', async () => {
+  const { stageOf, billOf, collectorPayment } = await import('../js/stage.js');
+  const bk = (o = {}) => ({ status: 'pending', slot_date: T, total: 1000, items: [{ id: 'cbc', name: 'CBC', price: 1000, final: 1000 }], ...o });
+  const inv = (paid, total = 1000, o = {}) => ({ total, payments: paid ? [{ amount: paid }] : [], amount_paid: paid, payment_status: paid >= total ? 'paid' : paid ? 'partial' : 'unpaid', ...o });
+  assert.equal(stageOf(bk()).key, 'confirm');
+  assert.equal(stageOf(bk({ slot_date: addDays(T, -1) })).late, true, 'a visit day that passed is late');
+  assert.equal(stageOf(bk({ status: 'confirmed' })).key, 'collect');
+  // after the draw: prescription only → set the tests; then payment; then upload
+  assert.equal(stageOf(bk({ status: 'sample_collected', items: [], total: 0 })).key, 'set_tests');
+  const due = stageOf(bk({ status: 'sample_collected' }));
+  assert.equal(due.key, 'pay'); assert.equal(due.due, 1000); assert.match(due.label, /Take ₹1,000/);
+  assert.equal(stageOf(bk({ status: 'sample_collected' }), inv(400)).due, 600, 'an advance counts');
+  assert.equal(stageOf(bk({ status: 'sample_collected' }), inv(1000)).key, 'upload');
+  // money the collector took at the visit counts before there is a bill, and becomes its first payment
+  const col = bk({ status: 'sample_collected', amount_collected: 1000, collected_mode: 'Cash', collected_at: `${T}T05:00:00Z` });
+  assert.equal(stageOf(col).key, 'upload'); assert.equal(billOf(col).paid, 1000);
+  assert.deepEqual(collectorPayment(col, 1000).map((p) => [p.amount, p.mode]), [[1000, 'Cash']]);
+  assert.equal(billOf(bk({ status: 'sample_collected', amount_collected: 500, collected_mode: 'Not paid' })).paid, 0, '"Not paid" is not money');
+  assert.equal(collectorPayment({ ...col, amount_collected: 5000 }, 1000)[0].amount, 1000, 'never more than the bill');
+  // report uploaded → send once; old reports count as sent
+  const done = bk({ status: 'completed', report_path: 'x', report_uploaded_at: new Date().toISOString() });
+  assert.equal(stageOf(done, inv(1000)).key, 'send');
+  assert.equal(stageOf({ ...done, report_sent_at: new Date().toISOString() }, inv(1000)).key, 'done');
+  assert.equal(stageOf({ ...done, report_uploaded_at: `${addDays(T, -30)}T10:00:00Z` }, inv(1000)).key, 'done');
+  for (const st of ['cancelled', 'no_show', 'ghosted']) assert.equal(stageOf(bk({ status: st })).key, 'closed');
+});
 await test('payments are final: a recorded payment cannot be removed or changed; a paid invoice cannot be deleted', async () => {
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   const items = (await api.listItems()).slice(0, 1);

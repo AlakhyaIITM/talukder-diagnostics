@@ -103,7 +103,7 @@ function buildSeed() {
       created_at: (created > new Date() ? new Date() : created).toISOString(), updated_at: nowISO(),
     };
     if (status === 'completed') {
-      b.report_path = 'demo:sample'; b.report_uploaded_at = new Date(date + 'T18:00:00').toISOString();
+      b.report_path = 'demo:sample'; b.report_uploaded_at = new Date(date + 'T18:00:00').toISOString(); b.report_sent_at = b.report_uploaded_at;
       const extra = r() < 0.25 ? { type: 'flat', value: [50, 100, 150][Math.floor(r() * 3)], note: 'Regular patient' } : null;
       // a report goes out only once the bill is paid: about a third paid an advance at the
       // blood draw and the balance when collecting the report, the rest paid in full
@@ -347,7 +347,7 @@ export const demoApi = {
     const isAdmin = u.role === 'admin';
     const b = {
       id: uid(), booking_no: 'TD' + (++d.seq.booking), status: 'pending', admin_notes: '', report_path: null,
-      report_uploaded_at: null, invoice_id: null, created_at: nowISO(), updated_at: nowISO(),
+      report_uploaded_at: null, report_sent_at: null, invoice_id: null, created_at: nowISO(), updated_at: nowISO(),
       coupon_code: null, coupon_discount: 0, prescription_path: null, notes: '', referred_by: '', referrer_id: null, drawn_by: null,
       lab_id: '', collector_id: null, route_order: null, lat: null, lng: null, collected_at: null, amount_collected: null, collected_mode: '',
       ...payload,

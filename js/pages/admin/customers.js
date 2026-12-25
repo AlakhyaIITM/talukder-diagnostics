@@ -28,7 +28,7 @@ export default async function customersPage(root) {
   }
   let q = '';
 
-  render(root, shell('customers', 'Customers', html`
+  render(root, shell('customers', 'Patients', html`
     <div class="filter-bar card card-pad"><div class="search-input"><span aria-hidden="true">${icon('search')}</span>
       <input id="cu-q" type="search" placeholder="Name or phone…" aria-label="Search customers" autocomplete="off" spellcheck="false"></div></div>
     <section id="cu-black"></section>

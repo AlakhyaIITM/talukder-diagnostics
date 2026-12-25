@@ -95,34 +95,37 @@ try {
   await p.goto(B + '#/account/profile'); await p.click('.profile-grid [data-logout]'); await p.waitForSelector('.header-login');
   await p.goto(B + '#/login'); await p.waitForSelector('#f-phone');
   await p.fill('#f-phone', adminPhone); await p.fill('#f-pass', 'adminX1'); await p.click('#auth-form [type=submit]');
-  await hash('admin$'); await p.waitForSelector('.admin-stats');
-  step('admin login → dashboard');
+  await hash('admin$'); await p.waitForSelector('#td-list');
+  step('admin login → Today');
 
   // walk-in for the smoke customer → linked to their account; then move it along
   await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
   await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
   await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');
   await p.click('#walkin [type=submit]'); await hash('admin/booking/');
-  await p.click('[data-status="sample_collected"]'); await p.waitForFunction(() => /Sample/i.test(document.querySelector('.steps li.current')?.textContent || ''), null, { polling: 100, timeout: 15000 });
+  await p.click('.sheet-step [data-act="collect"]'); await p.waitForSelector('#collect-form');
+  await p.click('#collect-form .pay-chip:has-text("Nothing yet")'); await p.click('#collect-form [type=submit]');
+  await p.waitForSelector('.sheet-step [data-act="pay"]', { timeout: 15000 });
   const wk = await service.from('bookings').select('*').eq('id', decodeURIComponent((await p.evaluate(() => location.hash)).split('/').pop())).single();
   if (wk.error || wk.data.status !== 'sample_collected' || wk.data.source !== 'walkin' || !wk.data.user_id) throw new Error('walk-in not saved as expected: ' + JSON.stringify(wk.data || wk.error));
   step(`walk-in ${wk.data.booking_no} linked to the customer, marked sample collected`);
 
   // invoice for the walk-in: ₹20 extra discount, paid by UPI; the customer can read it, nobody else
   await p.waitForLoadState('networkidle'); // the booking page has finished re-rendering after the status change
-  await p.click('[data-inv-new]'); await p.waitForSelector('#invoice-form');
+  await p.click('[data-act="edit_bill"]'); await p.waitForSelector('#invoice-form');
   await p.fill('#inv-disc', '20'); await p.fill('#inv-note', 'Smoke test');
   await p.click('[data-pay-full]'); await p.selectOption('#inv-mode', 'UPI');
-  await p.click('#invoice-form [type=submit]'); await hash('invoice/'); await p.waitForSelector('.invoice-sheet');
+  await p.click('#invoice-form [type=submit]'); await p.waitForSelector('#invoice-form', { state: 'detached' });
+  await p.click('#bill-box a[href^="#/invoice/"]'); await hash('invoice/'); await p.waitForSelector('.invoice-sheet');
   const invRow = await service.from('invoices').select('*').eq('booking_id', wk.data.id).single();
   if (invRow.error || Number(invRow.data.total) !== Number(wk.data.total) - 20 || invRow.data.payment_mode !== 'UPI' || invRow.data.payment_status !== 'paid' || Number(invRow.data.amount_paid) !== Number(invRow.data.total)) throw new Error('invoice not saved as expected: ' + JSON.stringify(invRow.data || invRow.error));
   if (!/Rupees .* Only/.test(await p.textContent('.invoice-sheet'))) throw new Error('amount in words missing');
   step(`invoice ${invRow.data.invoice_no} created (${invRow.data.total}), printable page shown`);
 
   // bookings list sees both bookings (paged fetch)
-  await p.goto(B + '#/admin/bookings?status=all'); await p.waitForSelector('#bk-q');
-  await p.fill('#bk-q', phone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 2, null, { polling: 100, timeout: 15000 });
-  step('bookings list + search');
+  await p.goto(B + '#/admin?tab=all'); await p.waitForSelector('#td-q');
+  await p.fill('#td-q', phone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 2, null, { polling: 100, timeout: 15000 });
+  step('Today list (All) + search');
 
   // catalogue price edit goes through RLS and back
   await p.goto(B + '#/admin/tests'); await p.waitForSelector('#ct-q');
@@ -152,7 +155,7 @@ try {
   const cs = await anonSb.auth.signUp({ email: `91${colPhone}@phone.talukderdiagnostics.in`, password: 'collect1', options: { data: { name: 'Smoke Collector', phone: colPhone } } });
   if (cs.error) throw cs.error;
   await p.keyboard.press('Escape'); // close the password dialog
-  await p.goto(B + '#/admin'); await p.waitForSelector('.admin-stats');
+  await p.goto(B + '#/admin'); await p.waitForSelector('#td-list');
   await p.goto(B + '#/admin/customers'); await p.waitForSelector('#cu-q');
   await p.fill('#cu-q', colPhone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 1, null, { polling: 100, timeout: 15000 });
   await p.click('[data-role]'); await p.selectOption('#rl-lab', 'falakata'); await p.click('.modal [data-promote]');

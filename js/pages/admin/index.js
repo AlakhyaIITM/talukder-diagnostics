@@ -3,10 +3,10 @@ import { api } from '../../api/index.js';
 import { html, render, toast } from '../../ui.js';
 
 const SECTIONS = {
-  '': () => import('./dashboard.js'),
-  bookings: () => import('./bookings.js'),
+  '': () => import('./today.js'),
+  bookings: () => import('./today.js'), // old links: the Today queue
+  reports: () => import('./today.js'), // old links: its Upload tab
   booking: () => import('./booking.js'),
-  reports: () => import('./reports.js'),
   invoices: () => import('./invoices.js'),
   routes: () => import('./routes.js'),
   new: () => import('./walkin.js'),

@@ -12,10 +12,10 @@ Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: custom
 ## Features
 | Customers | Admin |
 |-----------|-------|
-| Search the lab's ~400 tests in 22 categories, each with a short description | Dashboard: today's bookings, pending work, revenue |
+| Search the lab's ~400 tests in 22 categories, each with a short description | **Today**: every booking sorted by its one next step (confirm, sample taken, take payment, upload, send) |
 | Health packages showing the savings | Add, edit or hide tests and packages; bulk price change |
 | Automatic offers and coupon codes | Offers (%, flat, by item) and coupons (min order, cap, expiry) |
-| Phone + password login | Bookings: status flow, call/WhatsApp; **Reports** page to upload from a waiting list |
+| Phone + password login | Booking page: the next-step button, the bill (made automatically), the report and WhatsApp in one place |
 | Book for self or family, home or lab (Falakata or Jateswar), choose a slot | Walk-in / phone bookings |
 | Prescription upload, at checkout or later | Invoices with extra discount; **advance + balance payments**; print/PDF; WhatsApp share |
 | **My tests**: every past test with its report, invoice and prescription; book again | Customers list, password reset, lab settings |

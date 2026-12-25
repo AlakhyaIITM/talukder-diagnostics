@@ -704,14 +704,14 @@ await test('book with a prescription: hero link → login → no tests chosen �
   // the lab: the dashboard asks, the booking explains, Set the tests prices it
   await p.evaluate(() => document.querySelector('[data-logout]')?.click());
   await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9999999999'); await p.fill('#f-pass', 'admin123'); await p.click('#auth-form [type=submit]');
-  await hashIs(p, /#\/admin/); await p.waitForSelector('.attention');
-  const ask = p.locator('.attention a', { hasText: 'prescription booking' });
+  await hashIs(p, /#\/admin/); await p.waitForSelector('.today-notes');
+  const ask = p.locator('.today-notes a', { hasText: 'prescription booking' });
   assert.match(await ask.textContent(), /1\s*prescription booking to read/);
   await ask.click();
-  await hashIs(p, /tests=none/); await p.waitForSelector('#bk-rx');
+  await hashIs(p, /tests=none/); await p.waitForSelector('#td-rx');
   await go(p, `#/admin/booking/${id}`);
   await p.waitForSelector('.rx-todo');
-  await p.click('.rx-todo [data-set-tests]');
+  await p.click('.rx-todo [data-act="set_tests"]');
   await p.waitForSelector('#tests-form');
   await p.click('#tests-form [type=submit]');
   assert.match(await p.textContent('#tests-form .form-error'), /at least one test/);

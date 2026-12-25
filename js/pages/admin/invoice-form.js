@@ -25,7 +25,7 @@ export function invoiceDialog({ booking, invoice }) {
   const isHome = src.collection_type === 'home';
   return new Promise((resolve) => {
     let saved = null;
-    const m = modal(html`<h2>${invoice ? `Edit invoice ${invoice.invoice_no}` : 'Create invoice'}</h2>
+    const m = modal(html`<h2>${invoice ? `Edit bill ${invoice.invoice_no}` : 'Bill'}</h2>
       <p class="muted small" style="margin-top:-6px">${src.patient_name} · Booking ${src.booking_no}</p>
       <form id="invoice-form" novalidate>
         <div class="form-error" role="alert" hidden></div>

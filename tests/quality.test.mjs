@@ -66,17 +66,14 @@ await test('register → book → admin collects, uploads report, bills → pati
   assert.equal(booking.status, 'pending');
   await logout(p);
 
-  // the lab: confirm, collect, bill it as paid, then upload the report (reports go out only once paid)
+  // the lab: confirm, sample taken and paid in full (the bill makes itself), then upload the report
   await login(p, '9999999999', 'admin123');
   await nav(p, `#/admin/booking/${booking.id}`);
-  await p.click('[data-confirm]'); await p.waitForSelector('#confirm-form');
+  await p.click('.sheet-step [data-act="confirm"]'); await p.waitForSelector('#confirm-form');
   await p.click('#confirm-form [type=submit]'); await toastHas(p, /Confirmed/);
-  await p.click('[data-status="sample_collected"]'); await toastHas(p, /Sample collected/);
-  await p.waitForSelector('.report-lock');
-  await p.click('[data-inv-new] >> nth=0'); await p.waitForSelector('#invoice-form');
-  await p.click('[data-pay-full]'); await p.selectOption('#inv-mode', 'Cash');
-  await p.click('#invoice-form [type=submit]'); await hashIs(p, /#\/invoice\//); await p.waitForSelector('.invoice-sheet');
-  await nav(p, `#/admin/booking/${booking.id}`); await p.waitForSelector('#report-form');
+  await p.click('.sheet-step [data-act="collect"]'); await p.waitForSelector('#collect-form');
+  await p.click('#collect-form [type=submit]'); await toastHas(p, /Sample taken · ₹/);
+  await p.click('.sheet-step [data-act="upload"]'); await p.waitForSelector('#report-form');
   await p.setInputFiles('#rep-file', { name: 'lipid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await p.click('#report-form [type=submit]'); await toastHas(p, /Report uploaded/);
   await p.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.report_path, booking.id);
@@ -109,7 +106,7 @@ const PAGES = {
   guest: ['#/', '#/tests', '#/packages', '#/test/vitd', '#/test/pkg-full', '#/offers', '#/contact', '#/cart', '#/login', '#/register', '#/nope'],
   customer: ['#/account', '#/account?tab=past', '#/account/tests', '#/account/family', '#/account/profile', '#/checkout',
     ...(custBooking ? [`#/account/booking/${custBooking.id}`] : [])],
-  admin: ['#/admin', '#/admin/bookings', `#/admin/booking/${someBooking.id}`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin/reports', '#/admin/reports?tab=uploaded', '#/admin/invoices', '#/admin/routes',
+  admin: ['#/admin', '#/admin?tab=all', `#/admin/booking/${someBooking.id}`, `#/admin/booking/${someBooking.id}?details=1`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin?tab=upload', '#/admin/invoices', '#/admin/routes',
     '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals', '#/admin/referrals?tab=staff', '#/admin/referrals?tab=list', '#/admin/settings'],
   collector: ['#/collector'],
 };

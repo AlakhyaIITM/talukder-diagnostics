@@ -22,7 +22,7 @@ export default async function routesPage(root, ctx) {
 
   let [bookings, collectors] = await Promise.all([api.listBookings(), api.listCollectors()]);
 
-  render(root, shell('routes', 'Home collection routes', html`
+  render(root, shell('routes', 'Home visits', html`
     <div class="filter-bar card card-pad routes-bar">
       <div class="chips" role="group" aria-label="Day">
         <button type="button" class="chip" data-day="${today}">Today</button>
