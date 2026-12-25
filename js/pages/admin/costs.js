@@ -1,12 +1,15 @@
 // The costs window, opened after a report is uploaded (and from the booking page):
-// who took the sample, the materials it used, and what another lab charged for this patient.
-// Partners are paid per sample through Service fees. Doctors and referrers are never paid.
+// who took the sample (me, a phlebotomist or a pharmacy collection point) and their fee for this
+// booking, the materials it used, and what another lab charged. The fee is typed each time (it
+// differs per booking), with this booking's profit shown above it; Service fees adds them up.
+// Doctors and referrers are never paid.
 import { html, money, toast, busy, modal, formData } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store, itemById } from '../../store.js';
 import { labsOf, labName } from '../../labs.js';
-import { FEE_KINDS, categoryName } from '../../money.js';
+import { SAMPLE_POINT_KINDS, categoryName } from '../../money.js';
+import { billOf } from '../../stage.js';
 import { suggestUse, stockOf, lowStock } from '../../inventory.js';
 
 const who = (b, me) => b.sample_partner_id ? `partner:${b.sample_partner_id}` : b.drawn_by && b.drawn_by !== me ? `staff:${b.drawn_by}` : !b.drawn_by && b.collector_id ? `staff:${b.collector_id}` : 'me';
@@ -14,11 +17,17 @@ const who = (b, me) => b.sample_partner_id ? `partner:${b.sample_partner_id}` : 
 /** Resolves to the saved booking, or null if closed without saving. */
 export async function costsDialog(b) {
   const me = store.profile?.id || null;
-  const [stock, collectors, referrers, expenses] = await Promise.all([
+  const [stock, collectors, referrers, expenses, invoices] = await Promise.all([
     api.listStock().catch(() => ({ items: [], moves: [] })), api.listCollectors().catch(() => []),
-    api.listReferrers().catch(() => []), api.listExpenses().catch(() => []),
+    api.listReferrers().catch(() => []), api.listExpenses().catch(() => []), api.listInvoices().catch(() => []),
   ]);
-  const partners = referrers.filter((r) => FEE_KINDS.includes(r.kind) && (r.active || r.id === b.sample_partner_id));
+  const partners = referrers.filter((r) => r.id === b.sample_partner_id || (SAMPLE_POINT_KINDS.includes(r.kind) && r.active));
+  // someone who drew it but is no longer a phlebotomist still shows
+  if (b.drawn_by && b.drawn_by !== me && !collectors.some((c) => c.id === b.drawn_by)) {
+    const p = (await api.listCustomers().catch(() => [])).find((x) => x.id === b.drawn_by);
+    if (p) collectors.push(p);
+  }
+  const billTotal = Number(billOf(b, invoices.find((i) => i.booking_id === b.id)).total) || 0;
   const items = stock.items.filter((i) => i.active !== false);
   const before = stock.moves.filter((m) => m.booking_id === b.id && m.reason === 'used');
   // reopened: what was saved; first time: the suggestion from the booked tests
@@ -29,12 +38,8 @@ export async function costsDialog(b) {
   const left = (id) => stockOf(stock.moves.filter((m) => !(m.booking_id === b.id && m.reason === 'used')), id, lab);
   const nameOf = (id) => stock.items.find((i) => i.id === id)?.name || 'Item';
   const unitOf = (id) => stock.items.find((i) => i.id === id)?.unit || 'pcs';
-  const fee = (v) => {
-    const [k, id] = v.split(':');
-    if (k === 'partner') { const r = partners.find((x) => x.id === id); return r && Number(r.fee_per_sample) > 0 ? `${r.name} is paid ${money(r.fee_per_sample)} for this sample, under Service fees.` : ''; }
-    if (k === 'staff') { const c = collectors.find((x) => x.id === id); return c && Number(c.incentive_per_sample) > 0 ? `${c.name} gets ${money(c.incentive_per_sample)} for this sample, under Service fees.` : ''; }
-    return '';
-  };
+  const nameOfWho = (v) => { const [k, id] = v.split(':'); return k === 'partner' ? partners.find((x) => x.id === id)?.name : k === 'staff' ? collectors.find((x) => x.id === id)?.name : ''; };
+  const outsideBefore = outside.reduce((s, e) => s + Number(e.amount || 0), 0);
   const current = who(b, me);
   const row = (l) => html`<li data-use="${l.item_id}">
       <span class="use-name">${nameOf(l.item_id)}<span class="muted small">${left(l.item_id)} ${unitOf(l.item_id)} left</span></span>
@@ -50,11 +55,15 @@ export async function costsDialog(b) {
         <div class="form-error" role="alert" hidden></div>
         <div class="field"><label for="co-who">Who took the sample?</label>
           <select id="co-who" name="who" class="input">
-            <optgroup label="Lab staff"><option value="me" ${current === 'me' ? 'selected' : ''}>Me</option>
-              ${collectors.map((c) => html`<option value="staff:${c.id}" ${current === `staff:${c.id}` ? 'selected' : ''}>${c.name}</option>`)}</optgroup>
-            ${partners.length ? html`<optgroup label="Partners, paid per sample">${partners.map((r) => html`<option value="partner:${r.id}" ${current === `partner:${r.id}` ? 'selected' : ''}>${r.name} · ${r.kind === 'pharmacy' ? 'pharmacy collection point' : 'phlebotomist'}</option>`)}</optgroup>` : ''}
-          </select>
-          <p class="small muted" id="co-fee" aria-live="polite">${fee(current)}</p></div>
+            <option value="me" ${current === 'me' ? 'selected' : ''}>Me</option>
+            ${collectors.length ? html`<optgroup label="Phlebotomists">${collectors.map((c) => html`<option value="staff:${c.id}" ${current === `staff:${c.id}` ? 'selected' : ''}>${c.name}</option>`)}</optgroup>` : ''}
+            ${partners.length ? html`<optgroup label="Pharmacy collection points">${partners.map((r) => html`<option value="partner:${r.id}" ${current === `partner:${r.id}` ? 'selected' : ''}>${r.name}</option>`)}</optgroup>` : ''}
+          </select></div>
+        <div class="field fee-field" id="co-fee-f" ${current === 'me' ? 'hidden' : ''}>
+          <p class="small co-profit" id="co-profit" aria-live="polite"></p>
+          <label for="co-fee"><span id="co-fee-who">${nameOfWho(current) || 'Their'}</span>’s fee for this booking (₹)</label>
+          <input id="co-fee" name="fee" type="number" inputmode="decimal" min="0" step="any" value="${b.sample_fee ?? ''}" placeholder="0">
+          <p class="hint">Goes to Service fees, where you pay it. They see only this amount, not the bill.</p></div>
         <fieldset class="field"><legend class="label">Materials used</legend>
           ${items.length ? html`<ul class="use-list" id="co-used">${used.map(row)}</ul>
             <div class="use-add"><label class="sr-only" for="co-add">Add another item</label>
@@ -75,13 +84,25 @@ export async function costsDialog(b) {
     const form = m.el.querySelector('#costs-form');
     const err = form.querySelector('.form-error');
     const list = form.querySelector('#co-used');
+    // this booking's profit before the fee: bill − other lab (already recorded + typed now)
+    const showProfit = () => {
+      const typed = Math.max(0, Number(form.elements.outside.value) || 0);
+      const out = outsideBefore + typed;
+      form.querySelector('#co-profit').innerHTML = String(html`This booking: bill <b class="num">${money(billTotal)}</b>${out ? html` − other lab <b class="num">${money(out)}</b>` : ''} = profit <b class="num">${money(billTotal - out)}</b>`);
+    };
+    showProfit();
+    form.addEventListener('input', (e) => { if (e.target.name === 'outside') showProfit(); });
     form.addEventListener('click', (e) => {
       const st = e.target.closest('[data-step]'); if (!st) return;
       const inp = st.closest('li').querySelector('input');
       inp.value = Math.max(0, (Number(inp.value) || 0) + Number(st.dataset.step));
     });
     form.addEventListener('change', (e) => {
-      if (e.target.id === 'co-who') form.querySelector('#co-fee').textContent = fee(e.target.value);
+      if (e.target.id === 'co-who') {
+        const v = e.target.value;
+        form.querySelector('#co-fee-f').hidden = v === 'me';
+        form.querySelector('#co-fee-who').textContent = nameOfWho(v) || 'Their';
+      }
       if (e.target.id === 'co-add' && e.target.value) {
         const id = e.target.value; e.target.value = '';
         const have = list.querySelector(`[data-use="${CSS.escape(id)}"] input`);
@@ -102,11 +123,13 @@ export async function costsDialog(b) {
       const amount = Number(d.outside || 0);
       if (!(amount >= 0)) return bad('Enter the amount paid to the other lab.', form.elements.outside);
       const [k, id] = d.who.split(':');
+      const fee = k === 'me' ? null : String(d.fee ?? '').trim();
+      if (k !== 'me' && (fee === '' || !(Number(fee) >= 0))) return bad(`Enter ${nameOfWho(d.who) || 'their'}’s fee for this booking (0 if none).`, form.elements.fee);
       const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
       try {
         saved = await api.saveBookingCosts(b.id, {
           drawn_by: k === 'staff' ? id : k === 'me' ? me : null, sample_partner_id: k === 'partner' ? id : null,
-          used: used.filter((l) => l.qty > 0), outside: amount, outside_note: d.outside_note,
+          used: used.filter((l) => l.qty > 0), outside: amount, outside_note: d.outside_note, fee: fee === null ? null : Number(fee),
         });
         // a reminder when this took something below its mark
         const after = await api.listStock().catch(() => null);

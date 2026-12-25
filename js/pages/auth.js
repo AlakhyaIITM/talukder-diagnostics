@@ -27,12 +27,12 @@ export default function authPage(root, { path, query }) {
       <form id="auth-form" novalidate>
         <div class="form-error" id="auth-error" role="alert" hidden></div>
         ${isLogin ? '' : html`<div class="field"><label for="f-name">Full name</label>
-          <input id="f-name" name="name" autocomplete="name" required minlength="2" placeholder="e.g. Ananya Das…"></div>`}
+          <input id="f-name" name="name" autocomplete="name" required minlength="2" placeholder="e.g. Alakhya Sarkar…"></div>`}
         <div class="field"><label for="f-phone">Mobile number</label>
           <div class="phone-input"><span>+91</span><input id="f-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" required placeholder="10-digit number…"></div></div>
         <div class="field"><label for="f-pass">Password</label>
           <div class="pass-input">
-            <input id="f-pass" name="password" type="password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" required minlength="6" placeholder="${isLogin ? 'Your password…' : 'At least 6 characters…'}">
+            <input id="f-pass" name="password" type="password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" required ${isLogin ? '' : 'minlength="8"'} placeholder="${isLogin ? 'Your password…' : 'At least 8 characters…'}">
             <button type="button" class="pass-toggle" data-toggle-pass aria-label="Show password" aria-pressed="false">Show</button>
           </div></div>
         <button class="btn btn-primary btn-lg btn-block" type="submit">${isLogin ? 'Log in' : 'Create account'}</button>
@@ -67,7 +67,7 @@ export default function authPage(root, { path, query }) {
     const d = formData(form);
     if (!isLogin && d.name.length < 2) return showError('Please enter your full name.', 'name');
     if (!validPhone(d.phone)) return showError('Please enter a valid 10-digit Indian mobile number.', 'phone');
-    if ((d.password || '').length < 6) return showError('Password must be at least 6 characters.', 'password');
+    if (isLogin ? !d.password : (d.password || '').length < 8) return showError(isLogin ? 'Please enter your password.' : 'Password must be at least 8 characters.', 'password');
     const btn = form.querySelector('[type=submit]');
     busy(btn, true, isLogin ? 'Logging in…' : 'Creating account…');
     try {

@@ -382,6 +382,13 @@ Bugs found and fixed during this phase:
 - [x] Money → Stock: count per item per lab (a ledger of purchases, uses and corrections), Low badge and a reminder on Today, Buy stock records a Materials & kits expense, corrections can be undone, items can be added and edited
 - [x] Database: `inventory_items`, `inventory_moves`, `bookings.costs_checked_at`, RPCs `save_booking_costs` and `restock`; admin only (RLS), customers can't call them (live tests)
 
+### Phase 8B: Phlebotomists ✅
+- [x] The admin adds phlebotomists (Home visits → Add phlebotomist): each gets a login, shown with their name
+- [x] At confirm: **Who will take the sample?** Me, a phlebotomist (sees it in their app) or a pharmacy collection point (no login)
+- [x] The fee for whoever took the sample is typed on each booking in the costs window, with the booking's profit shown; Service fees adds them up and pays them
+- [x] Phlebotomist app: **My visits** and **My earnings** (samples, fee for each, paid, due). They see only their assigned visits, through `my_visits()` and `my_earnings()`: no lab notes, referrer, prescription, report or bills
+- [x] Passwords need at least 8 characters (sign-up, change password, admin reset, database)
+
 ### Phase 9: Go-live & handover
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:

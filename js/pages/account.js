@@ -363,7 +363,7 @@ function memberForm(f = null) {
   const m = modal(html`<h2>${f ? 'Edit family member' : 'Add family member'}</h2>
     <form id="member-form" novalidate>
       <div class="form-error" role="alert" hidden></div>
-      <div class="field"><label for="m-name">Full name</label><input id="m-name" name="name" required autocomplete="off" value="${f?.name || ''}" placeholder="e.g. Ananya Das…"></div>
+      <div class="field"><label for="m-name">Full name</label><input id="m-name" name="name" required autocomplete="off" value="${f?.name || ''}" placeholder="e.g. Alakhya Sarkar…"></div>
       <div class="field-row three">
         <div class="field"><label for="m-rel">Relation</label><select id="m-rel" name="relation">${RELATIONS.map((r) => html`<option ${f?.relation === r ? 'selected' : ''}>${r}</option>`)}</select></div>
         <div class="field"><label for="m-age">Age</label><input id="m-age" name="age" type="number" inputmode="numeric" min="0" max="120" value="${f?.age ?? ''}" placeholder="Years…"></div>
@@ -419,7 +419,7 @@ async function profileView(root, shell) {
         <div class="form-error" role="alert" hidden></div>
         <input type="text" name="username" autocomplete="username" value="${p.phone}" hidden>
         <div class="field"><label for="pw-cur">Current password</label><input id="pw-cur" name="current" type="password" autocomplete="current-password" required></div>
-        <div class="field"><label for="pw-new">New password</label><input id="pw-new" name="next" type="password" autocomplete="new-password" required minlength="6" placeholder="At least 6 characters…"></div>
+        <div class="field"><label for="pw-new">New password</label><input id="pw-new" name="next" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters…"></div>
         <button class="btn btn-outline" type="submit">Update password</button>
       </form>
       <div class="card card-pad"><h2 class="side-title">Signed in</h2>
@@ -451,7 +451,7 @@ async function profileView(root, shell) {
     const form = e.target; form.querySelector('.form-error').hidden = true;
     const d = formData(form);
     if (!d.current) return showErr(form, 'Please enter your current password.', 'current');
-    if ((d.next || '').length < 6) return showErr(form, 'New password must be at least 6 characters.', 'next');
+    if ((d.next || '').length < 8) return showErr(form, 'New password must be at least 8 characters.', 'next');
     if (d.next === d.current) return showErr(form, 'The new password is the same as the current one.', 'next');
     const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Updating…');
     try {

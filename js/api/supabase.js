@@ -1,5 +1,7 @@
 // LIVE backend — Supabase (free tier). Database rules live in supabase/migrations/.
-// makeSupabaseApi(client, config) builds the API around a supabase-js client.
+// makeSupabaseApi(client, config, { newClient }) builds the API around a supabase-js client.
+// newClient() makes a separate client with no stored session, used to sign up a phlebotomist
+// without signing the admin out.
 import { normalizePhone, todayISO } from '../ui.js';
 import { invoiceTotals, invoiceLines } from '../pricing.js';
 import { reportBlock } from '../invoice.js';
@@ -31,7 +33,7 @@ export async function fetchAll(build, page = PAGE) {
 }
 const clean = (o) => { const c = { ...o }; for (const k in c) if (c[k] === undefined) delete c[k]; return c; };
 
-export function makeSupabaseApi(sb, CONFIG) {
+export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
   // PHONE_LOGIN_EMAIL ('name+{phone}@domain') or, in older configs and tests, PHONE_LOGIN_DOMAIN
   const phoneEmail = (phone) => {
     const id = `${CONFIG.COUNTRY_CODE}${normalizePhone(phone)}`;
@@ -330,26 +332,42 @@ export function makeSupabaseApi(sb, CONFIG) {
       if (lines.some((l) => !Number.isInteger(Number(l.qty || 0)))) throw new Error('Quantities must be whole numbers');
       return chk(await sb.rpc('restock', { lab: lab_id, lines: lines.map((l) => ({ item_id: l.item_id, qty: Number(l.qty || 0) })), cost: Number(cost) || 0, spent: spent_on, pay_mode: mode, note }));
     },
-    async saveBookingCosts(id, { drawn_by = null, sample_partner_id = null, used = [], outside = 0, outside_note = '' } = {}) {
+    async saveBookingCosts(id, { drawn_by = null, sample_partner_id = null, used = [], outside = 0, outside_note = '', fee = null } = {}) {
       if (used.some((l) => !Number.isInteger(Number(l.qty || 0)))) throw new Error('Quantities must be whole numbers');
       if (Number(outside) < 0) throw new Error('Amount can’t be negative');
-      chk(await sb.rpc('save_booking_costs', { bid: id, drawn: drawn_by || null, partner: sample_partner_id || null, used: used.map((l) => ({ item_id: l.item_id, qty: Number(l.qty || 0) })), outside: Number(outside) || 0, outside_note }));
+      chk(await sb.rpc('save_booking_costs', { bid: id, drawn: drawn_by || null, partner: sample_partner_id || null, used: used.map((l) => ({ item_id: l.item_id, qty: Number(l.qty || 0) })), outside: Number(outside) || 0, outside_note, fee: fee === '' || fee == null ? null : Number(fee) }));
       return this.getBooking(id);
     },
 
     async listCustomers() { return fetchAll(() => sb.from('profiles').select('*').in('role', ['customer', 'collector']).order('created_at', { ascending: false }).order('id')); },
     async listCollectors() { return chk(await sb.from('profiles').select('*').eq('role', 'collector').order('name')); },
     async setRole(userId, role, labId = '') { chk(await sb.rpc('admin_set_role', { target_user: userId, new_role: role, lab: labId || '' })); },
+    /** Admin: a new phlebotomist account. Signed up on a separate client, so the admin stays signed in. */
+    async createPhlebotomist({ name, phone, password, lab_id = '' }) {
+      phone = normalizePhone(phone);
+      if (!String(name || '').trim()) throw new Error('Enter the name');
+      if (!/^[0-9]{10}$/.test(phone)) throw new Error('Enter a 10-digit mobile number');
+      if (String(password || '').length < 8) throw new Error('The password needs at least 8 characters');
+      if (!newClient) throw new Error('Not available here');
+      const other = newClient();
+      const { data, error } = await other.auth.signUp({ email: phoneEmail(phone), password, options: { data: { name: String(name).trim(), phone } } });
+      if (error) {
+        if (/already registered|already been registered|already exists/i.test(error.message)) throw new Error('This phone number already has an account. Open Patients and choose “Make phlebotomist”.');
+        chk({ error });
+      }
+      await other.auth.signOut().catch(() => {});
+      if (!data?.user?.id) throw new Error('The account could not be made. Try again.');
+      await this.setRole(data.user.id, 'collector', lab_id);
+      return chk(await sb.from('profiles').select('*').eq('id', data.user.id).single());
+    },
 
     // ---------- collector routes ----------
     /** Admin: these bookings go to the collector in this order (collectorId null = unassign). */
     async setRoute(ids, collectorId) { chk(await sb.rpc('set_route', { ids, collector: collectorId || null })); },
-    /** Collector: own assigned visits between two dates (inclusive). */
-    async listMyStops(from, to = from) {
-      const id = await requireUid();
-      return chk(await sb.from('bookings').select('*').eq('collector_id', id).gte('slot_date', from).lte('slot_date', to)
-        .order('slot_date').order('route_order', { nullsFirst: false }).order('slot_time'));
-    },
+    /** Phlebotomist: own assigned visits between two dates (inclusive), only what a visit needs. */
+    async listMyStops(from, to = from) { return chk(await sb.rpc('my_visits', { day_from: from, day_to: to })) || []; },
+    /** Phlebotomist: own samples (with the fee for each) and the lab's payments, for a period. */
+    async myEarnings(from, to) { return chk(await sb.rpc('my_earnings', { day_from: from, day_to: to })) || { samples: [], payouts: [] }; },
     async markCollected(bookingId, { amount = null, mode = '' } = {}) {
       chk(await sb.rpc('collector_mark_collected', { bid: bookingId, amount: amount === '' ? null : amount, mode: mode || '' }));
     },

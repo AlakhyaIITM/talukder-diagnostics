@@ -472,7 +472,7 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   await hashIs(p, /#\/login\?next=/);
   await p.click('.auth-switch a'); await hashIs(p, /#\/register\?next=/);
   const phone = '7' + String(Date.now()).slice(-9);
-  await p.fill('#f-name', 'Ananya Das'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret1');
+  await p.fill('#f-name', 'Ananya Das'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret12');
   await p.click('#auth-form [type=submit]');
   await hashIs(p, /#\/checkout$/); await p.waitForSelector('#checkout');
   assert.ok(await p.isVisible('.coupon-applied, #co-summary'), 'coupon survived the login detour');

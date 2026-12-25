@@ -118,7 +118,8 @@ await test('admin-only actions blocked for guests/customers', async () => {
 await test('register → book → cancel', async () => {
   await api.signOut();
   await assert.rejects(api.signUp({ name: 'Dup', phone: '9876543210', password: 'x12345' }), /already/);
-  const me = await api.signUp({ name: 'Test User', phone: '+91 91234 56789', password: 'pass123' });
+  await assert.rejects(api.signUp({ name: 'Short', phone: '9876500077', password: 'seven77' }), /at least 8/);
+  const me = await api.signUp({ name: 'Test User', phone: '+91 91234 56789', password: 'pass1234' });
   assert.equal(me.phone, '9123456789');
   const items = (await api.listItems()).slice(0, 2);
   const t = cartTotals(items, await api.listOffers(), null, await api.getSettings(), 'home');
@@ -144,11 +145,11 @@ await test('demo mirrors server rules: price recompute, coupon, date, address', 
 });
 await test('customer cannot read others\' bookings', async () => {
   await api.signIn({ phone: '9999999999', password: 'admin123' });
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   const myId = (await api.getProfile()).id;
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   const other = (await api.listBookings()).find((b) => b.user_id && b.user_id !== myId);
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   await assert.rejects(api.getBooking(other.id), /not found/);
 });
 await test('admin: walk-in booking → complete → invoice with discount', async () => {
@@ -189,7 +190,7 @@ await test('invoice keeps its own lines: edited prices and an added test leave t
   assert.equal((await api.getBooking(b.id)).invoice_id, null);
   const again = await api.createInvoice(b.id, {});
   assert.notEqual(again.invoice_no, inv.invoice_no, 'invoice numbers are never reused');
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   await assert.rejects(api.deleteInvoice(again.id));
   await api.signIn({ phone: '9999999999', password: 'admin123' });
 });
@@ -226,7 +227,7 @@ await test('part payments: advance at the blood draw, balance at report pickup',
   assert.equal(after.payment_status, 'paid'); assert.equal(after.payments.length, 2); assert.equal(after.amount_paid, Number(after.total));
   const forged = await api.updateInvoice(created.id, { payment_status: 'unpaid', amount_paid: 0 });
   assert.equal(forged.payment_status, 'paid', 'status is always derived from the payments');
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   await assert.rejects(api.addPayment(created.id, { amount: 1, mode: 'Cash' }));
   await api.signIn({ phone: '9999999999', password: 'admin123' });
 });
@@ -280,7 +281,7 @@ await test('customer ghosted: closed unpaid, balance written off, number blackli
   assert.ok(bl.some((x) => x.phone === '9123456789' && x.amount_due === inv.total - 100));
   await assert.rejects(api.uploadReport(g, new Blob(['%PDF'])), /Closed as unpaid/);
   // the blacklisted customer can't book online; admins still can
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   await assert.rejects(api.createBooking({ patient_name: 'Again', phone: '9123456789', collection_type: 'lab', slot_date: T, slot_time: '07:30 – 08:30 AM', items: t.lines }), /Please call the lab/);
   await assert.rejects(api.ghostBooking(b.id), /Admin access only/);
   await api.signIn({ phone: '9999999999', password: 'admin123' });
@@ -362,12 +363,12 @@ await test('no-show: closes a booking before the visit; an advance is always kep
   assert.match((await api.noShowBooking(b3.id)).admin_notes, /no advance/);
   const b4 = await mk(); await api.updateBooking(b4.id, { status: 'sample_collected' });
   await assert.rejects(api.noShowBooking(b4.id), /still waiting for its visit/);
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   await assert.rejects(api.noShowBooking(b4.id), /Admin access only/);
 });
 await test('a customer can attach a prescription to their own booking only', async () => {
   globalThis.FileReader ??= class { readAsDataURL(b) { b.arrayBuffer().then((buf) => { this.result = `data:${b.type};base64,${Buffer.from(buf).toString('base64')}`; this.onload(); }); } };
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   const mine = (await api.listMyBookings()).find((x) => x.status !== 'cancelled');
   const file = new Blob(['rx'], { type: 'image/png' }); file.name = 'rx.png';
   const path = await api.uploadPrescription(file, mine);
@@ -376,7 +377,7 @@ await test('a customer can attach a prescription to their own booking only', asy
   await assert.rejects(api.attachPrescription(mine.id, 'someone-else/x.png'), /again/);
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   const other = (await api.listBookings()).find((x) => x.user_id && x.user_id !== mine.user_id && x.status !== 'cancelled');
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   await assert.rejects(api.attachPrescription(other.id, path), /not found/);
   await api.signIn({ phone: '9999999999', password: 'admin123' });
 });
@@ -555,7 +556,7 @@ await test('demo seed: collectors per lab, today\'s home visits are routed', asy
   assert.ok((await api.listCustomers()).some((c) => c.role === 'collector'));
 });
 await test('customers: lab must be one of ours, collector fields are ignored', async () => {
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   const it = (await api.listItems()).find((i) => i.active);
   const base = { patient_name: 'Lab Test', phone: '9123456789', collection_type: 'lab', slot_date: T, slot_time: '07:00 – 08:00 AM', items: [{ id: it.id, name: it.name, price: 1, final: 1 }], subtotal: 1, total: 1 };
   await assert.rejects(api.createBooking({ ...base, lab_id: 'kolkata' }), /choose one of our labs/);
@@ -581,10 +582,12 @@ await test('collector: role, route order, sees only own stops, marks collected o
   const [a, b, c] = [await mk(1), await mk(2), await mk(3)];
   await assert.rejects(api.setRoute([a.id], admin.id), /not a collector/);
   await api.setRoute([c.id, a.id, b.id], cust.id);
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   let mine = (await api.listMyStops(T)).filter((x) => x.patient_name.startsWith('Stop '));
   assert.deepEqual(mine.map((x) => x.patient_name), ['Stop 3', 'Stop 1', 'Stop 2']);
-  assert.ok((await api.listMyStops(T)).every((x) => x.collector_id === cust.id));
+  const one = (await api.listMyStops(T))[0];
+  for (const k of ['admin_notes', 'referrer_id', 'referred_by', 'prescription_path', 'report_path', 'user_id', 'invoice_id', 'subtotal', 'sample_fee']) assert.ok(!(k in one), `a phlebotomist doesn’t get ${k}`);
+  assert.deepEqual(Object.keys(one.items[0]).sort(), ['id', 'name']);
   assert.equal((await api.getBooking(a.id)).id, a.id); // assigned stop opens
   await assert.rejects(api.markCollected(a.id, { amount: -5, mode: 'Cash' }), /negative/);
   await api.markCollected(a.id, { amount: 100, mode: 'UPI' });
@@ -593,14 +596,14 @@ await test('collector: role, route order, sees only own stops, marks collected o
   await assert.rejects(api.listBookings(), /Admin access only/);
   mine = await api.listMyStops(T);
   const got = mine.find((x) => x.id === a.id);
-  assert.equal(got.status, 'sample_collected'); assert.equal(got.drawn_by, cust.id, 'counts for the collector’s incentive'); assert.equal(got.amount_collected, 100); assert.equal(got.collected_mode, 'UPI'); assert.ok(got.collected_at);
+  assert.equal(got.status, 'sample_collected'); assert.ok((await api.myEarnings(T, T)).samples.some((x) => x.id === a.id && x.fee === null), 'counts as their sample, fee not set yet'); assert.equal(got.amount_collected, 100); assert.equal(got.collected_mode, 'UPI'); assert.ok(got.collected_at);
   // back to customer: open stops are unassigned, done ones keep their history
   await api.signIn({ phone: '9999999999', password: 'admin123' });
   await api.setRole(cust.id, 'customer');
   const after = await api.listBookings();
   assert.equal(after.find((x) => x.id === b.id).collector_id, null);
   assert.equal(after.find((x) => x.id === a.id).collector_id, cust.id);
-  await api.signIn({ phone: '9123456789', password: 'pass123' });
+  await api.signIn({ phone: '9123456789', password: 'pass1234' });
   await assert.rejects(api.markCollected(c.id, {}), /Collectors only/);
 });
 
@@ -812,14 +815,16 @@ await test('months: add, last day, a rent line paid in parts, overdue only after
   rows = money.recurringMonth(lines, ex, '2026-12-01', '2026-12-06');
   assert.equal(rows[0].overdue, true, 'rent past the 5th');
 });
-await test('service fees: per sample taken, by staff or a partner; never a share of the bill; due never below 0', () => {
-  const staff = [{ id: 'u1', name: 'Ratan', incentive_per_sample: 30 }];
-  const referrers = [{ id: 'p1', kind: 'pharmacy', name: 'Radha Rani', fee_per_sample: 20, active: true }, { id: 'd1', kind: 'doctor', name: 'Dr X', active: true }];
+await test('service fees: the fee typed on each booking, for a phlebotomist or a pharmacy; due never below 0', () => {
+  const staff = [{ id: 'u1', name: 'Ratan' }];
+  const referrers = [{ id: 'p1', kind: 'pharmacy', name: 'Radha Rani', active: true }, { id: 'd1', kind: 'doctor', name: 'Dr X', active: true }];
   const B = (o) => ({ status: 'completed', slot_date: '2026-12-10', ...o });
-  const bookings = [B({ drawn_by: 'u1' }), B({ drawn_by: 'u1', status: 'pending' }), B({ sample_partner_id: 'p1' }), B({ sample_partner_id: 'p1', status: 'ghosted' }), B({ referrer_id: 'd1' }), B({})];
+  const bookings = [B({ drawn_by: 'u1', sample_fee: 30 }), B({ drawn_by: 'u1', sample_fee: null }), B({ drawn_by: 'u1', status: 'pending', sample_fee: 99 }),
+    B({ sample_partner_id: 'p1', sample_fee: 15 }), B({ sample_partner_id: 'p1', status: 'ghosted', sample_fee: 25 }), B({ referrer_id: 'd1' }), B({})];
   const rep = money.feesReport({ staff, referrers, bookings, payouts: [{ staff_id: 'u1', amount: 50, period_from: '2026-12-01', period_to: '2026-12-31' }], from: '2026-12-01', to: '2026-12-31' });
-  const by = Object.fromEntries(rep.rows.map((r) => [r.id, [r.samples, r.earned, r.paid, r.due]]));
-  assert.deepEqual(by, { u1: [1, 30, 50, 0], p1: [2, 40, 0, 40] }, 'doctors never appear');
+  const by = Object.fromEntries(rep.rows.map((r) => [r.id, [r.samples, r.unpriced, r.earned, r.paid, r.due]]));
+  assert.deepEqual(by, { u1: [2, 1, 30, 50, 0], p1: [2, 0, 40, 0, 40] }, 'doctors never appear');
+  assert.equal(rep.totals.unpriced, 1);
   assert.equal(rep.byOwner, 2);
   assert.equal(money.workNote(rep.rows.find((r) => r.id === 'p1')), '2 samples collected');
 });
@@ -917,6 +922,27 @@ console.log('stock');
     const it = await api.saveStockItem({ name: 'Test strips', kind: 'kit', unit: 'strips', low_at: 5 });
     assert.equal((await api.saveStockItem({ ...it, low_at: 10 })).low_at, 10);
     await assert.rejects(api.saveStockItem({ name: 'Bad', kind: 'spaceship' }), /kind of item/);
+  });
+  await test('demo: admin adds a phlebotomist; the fee is typed per booking; they see only their own samples and fees', async () => {
+    await api.signOut(); await api.signIn({ phone: '9999999999', password: 'admin123' });
+    await assert.rejects(api.createPhlebotomist({ name: 'X', phone: '9876543210', password: 'abcdefgh' }), /already has an account/);
+    await assert.rejects(api.createPhlebotomist({ name: 'X', phone: '12', password: 'abcdefgh' }), /10-digit/);
+    const ph = await api.createPhlebotomist({ name: 'Sourav Test', phone: '9123400001', password: 'sourav12', lab_id: 'falakata' });
+    assert.equal(ph.role, 'collector');
+    assert.ok((await api.listCollectors()).some((c) => c.id === ph.id));
+    const b = (await api.listBookings()).find((x) => x.status === 'completed' && x.lab_id && !x.sample_partner_id);
+    await api.saveBookingCosts(b.id, { drawn_by: ph.id, fee: 120 });
+    assert.equal((await api.getBooking(b.id)).sample_fee, 120);
+    const mine = (await api.listCollectors()).find((c) => c.id === ph.id);
+    await api.saveBookingCosts(b.id, { drawn_by: (await api.getProfile()).id, fee: 50 }); // the owner: no fee
+    assert.equal((await api.getBooking(b.id)).sample_fee, null);
+    await api.saveBookingCosts(b.id, { drawn_by: mine.id, fee: 140 });
+    await assert.rejects(api.saveBookingCosts(b.id, { drawn_by: mine.id, fee: -1 }), /negative/);
+    await api.signOut(); await api.signIn({ phone: '9123400001', password: 'sourav12' });
+    const e = await api.myEarnings('2000-01-01', '2099-12-31');
+    assert.deepEqual(e.samples.map((x) => [x.id, x.fee]), [[b.id, 140]]);
+    assert.ok(!('total' in e.samples[0]) && !('patient_name' in e.samples[0]), 'no bill, first name only');
+    await api.signOut(); await api.signIn({ phone: '9999999999', password: 'admin123' });
   });
 }
 

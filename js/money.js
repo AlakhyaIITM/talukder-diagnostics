@@ -21,6 +21,8 @@ export const categoryName = (k) => (CATEGORIES.find(([c]) => c === k) || [k, 'Ot
 export const DAY_TO_DAY = CATEGORIES.filter(([k]) => k !== 'rent' && k !== 'salaries');
 /** Who a service fee can go to: work the lab pays for. */
 export const FEE_KINDS = ['pharmacy', 'phlebotomist'];
+/** Who can be picked as taking a sample without a login: pharmacy collection points. Phlebotomists have accounts. */
+export const SAMPLE_POINT_KINDS = ['pharmacy'];
 export const DRAWN = ['sample_collected', 'completed', 'ghosted']; // the sample was taken either way
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -76,28 +78,30 @@ export function recurringMonth(lines, expenses, month, today) {
 }
 
 /**
- * Service fees for [from, to]: everyone who can be paid for taking samples.
- *   staff: collectors/technicians, samples with drawn_by = them, at profiles.incentive_per_sample
- *   partners: phlebotomists and pharmacy collection points, samples with sample_partner_id = them, at fee_per_sample
- * earned = samples × rate (0 with no rate: the admin types the amount); due = earned − paid, never below 0.
+ * Service fees for a period: for each phlebotomist (an account) and each pharmacy collection point,
+ * the samples they took and the fee the admin typed for each booking (bookings.sample_fee, typed in
+ * the costs window after the report: it differs per booking). due = earned − paid, never below 0.
+ *   staff: phlebotomists, samples with drawn_by = them
+ *   partners: pharmacy collection points (and older phlebotomist records), samples with sample_partner_id = them
+ * `unpriced` counts samples whose fee hasn't been typed yet.
  */
 export function feesReport({ staff = [], referrers = [], bookings = [], payouts = [], from, to }) {
   const taken = bookings.filter((b) => DRAWN.includes(b.status) && inRange(b.slot_date, from, to));
   const paidTo = (key, id) => sum(payouts.filter((p) => p[key] === id && p.period_from >= from && p.period_to <= to), (p) => p.amount);
-  const row = (who, samples, rate, paid) => {
-    const earned = round2(samples * rate);
-    return { ...who, samples, rate, earned, paid, due: Math.max(0, round2(earned - paid)) };
+  const row = (who, list, paid) => {
+    const earned = sum(list, (b) => b.sample_fee);
+    return { ...who, samples: list.length, unpriced: list.filter((b) => b.sample_fee == null).length, earned, paid, due: Math.max(0, round2(earned - paid)) };
   };
   const staffRows = staff.map((p) => row({ type: 'staff', key: 'staff_id', id: p.id, name: p.name, person: p },
-    taken.filter((b) => b.drawn_by === p.id).length, Number(p.incentive_per_sample || 0), paidTo('staff_id', p.id)));
+    taken.filter((b) => b.drawn_by === p.id && !b.sample_partner_id), paidTo('staff_id', p.id)));
   const partnerRows = referrers.filter((r) => FEE_KINDS.includes(r.kind)).map((r) => row({ type: 'partner', key: 'referrer_id', id: r.id, name: r.name, person: r },
-    taken.filter((b) => b.sample_partner_id === r.id).length, Number(r.fee_per_sample || 0), paidTo('referrer_id', r.id)))
-    .filter((x) => x.samples || x.paid || x.rate || x.person.active);
+    taken.filter((b) => b.sample_partner_id === r.id), paidTo('referrer_id', r.id)))
+    .filter((x) => x.samples || x.paid || x.person.active);
   const rows = [...staffRows, ...partnerRows].sort((a, b) => b.samples - a.samples || a.name.localeCompare(b.name));
   return {
     rows,
-    byOwner: taken.filter((b) => !b.drawn_by && !b.sample_partner_id).length,
-    totals: { samples: sum(rows, (r) => r.samples), earned: sum(rows, (r) => r.earned), paid: sum(rows, (r) => r.paid), due: sum(rows, (r) => r.due) },
+    byOwner: taken.filter((b) => !rows.some((r) => (r.type === 'staff' ? b.drawn_by === r.id : b.sample_partner_id === r.id))).length,
+    totals: { samples: sum(rows, (r) => r.samples), unpriced: sum(rows, (r) => r.unpriced), earned: sum(rows, (r) => r.earned), paid: sum(rows, (r) => r.paid), due: sum(rows, (r) => r.due) },
   };
 }
 

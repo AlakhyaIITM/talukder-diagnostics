@@ -56,18 +56,18 @@ await test('cannot write catalogue / settings / read bookings or profiles', asyn
 
 console.log('\nAuth');
 await test('sign up creates profile with name + phone, role customer', async () => {
-  const p = await A.signUp({ name: 'Cust A', phone: '+91 ' + phones.A, password: 'passA1' });
+  const p = await A.signUp({ name: 'Cust A', phone: '+91 ' + phones.A, password: 'passA123' });
   assert.equal(p.name, 'Cust A'); assert.equal(p.phone, phones.A); assert.equal(p.role, 'customer');
   ctx.A = p;
-  ctx.B = await B.signUp({ name: 'Cust B', phone: phones.B, password: 'passB1' });
-  ctx.admin = await admin.signUp({ name: 'Admin', phone: phones.admin, password: 'adminX1' });
+  ctx.B = await B.signUp({ name: 'Cust B', phone: phones.B, password: 'passB123' });
+  ctx.admin = await admin.signUp({ name: 'Admin', phone: phones.admin, password: 'adminX12' });
 });
 await test('duplicate phone rejected with friendly message', async () => {
   await rejects(newApi().signUp({ name: 'Dup', phone: phones.A, password: 'whatever1' }), /already registered/);
 });
 await test('wrong password rejected; correct password logs in', async () => {
   await rejects(newApi().signIn({ phone: phones.A, password: 'nope123' }), /Wrong phone number or password/);
-  const p = await newApi().signIn({ phone: phones.A, password: 'passA1' });
+  const p = await newApi().signIn({ phone: phones.A, password: 'passA123' });
   assert.equal(p.id, ctx.A.id);
 });
 await test('customer cannot make self admin or change phone; can edit name/address/dob', async () => {
@@ -77,9 +77,9 @@ await test('customer cannot make self admin or change phone; can edit name/addre
 await test('promote admin via service role (simulates the SQL step)', async () => {
   const { error } = await service.from('profiles').update({ role: 'admin' }).eq('id', ctx.admin.id);
   assert.ifError(error);
-  const a2 = newApi(); const p = await a2.signIn({ phone: phones.admin, password: 'adminX1' });
+  const a2 = newApi(); const p = await a2.signIn({ phone: phones.admin, password: 'adminX12' });
   assert.equal(p.role, 'admin');
-  await admin.signIn({ phone: phones.admin, password: 'adminX1' });
+  await admin.signIn({ phone: phones.admin, password: 'adminX12' });
   assert.equal((await admin.getProfile()).role, 'admin');
 });
 
@@ -336,15 +336,15 @@ await test('book with only a prescription: priced at zero until the lab sets the
 
 console.log('\nPasswords');
 await test('customer changes own password', async () => {
-  await B.changePassword('passB2');
-  await newApi().signIn({ phone: phones.B, password: 'passB2' });
+  await B.changePassword('passB234');
+  await newApi().signIn({ phone: phones.B, password: 'passB234' });
 });
 await test('admin resets customer password; customers cannot', async () => {
-  await rejects(B.adminResetPassword(ctx.A.id, 'hacked1'), /Admin access only/);
-  await rejects(admin.adminResetPassword(ctx.A.id, '123'), /at least 6/);
-  await admin.adminResetPassword(ctx.A.id, 'resetA9');
-  await newApi().signIn({ phone: phones.A, password: 'resetA9' });
-  await rejects(newApi().signIn({ phone: phones.A, password: 'passA1' }), /Wrong/);
+  await rejects(B.adminResetPassword(ctx.A.id, 'hacked12'), /Admin access only/);
+  await rejects(admin.adminResetPassword(ctx.A.id, '123'), /at least 8/);
+  await admin.adminResetPassword(ctx.A.id, 'resetA99');
+  await newApi().signIn({ phone: phones.A, password: 'resetA99' });
+  await rejects(newApi().signIn({ phone: phones.A, password: 'passA123' }), /Wrong/);
 });
 await test('sign out clears session', async () => {
   await B.signOut();
@@ -358,7 +358,7 @@ const rawClient = async (phone, password) => {
   if (phone) { const { error } = await c.auth.signInWithPassword({ email: `91${phone}@${CFG.PHONE_LOGIN_DOMAIN}`, password }); assert.ifError(error); }
   return c;
 };
-const rawA = await rawClient(phones.A, 'resetA9');
+const rawA = await rawClient(phones.A, 'resetA99');
 const rawAnon = await rawClient();
 const denied = async (q, label) => {
   const { data, error } = await q;
@@ -398,9 +398,9 @@ await test('cannot see hidden coupons, inactive offers or hidden items via raw s
   await denied(rawAnon.from('items').select('*').eq('active', false), 'inactive items');
 });
 await test('anon/customer cannot call admin password reset', async () => {
-  const { error: e1 } = await rawAnon.rpc('admin_reset_password', { target_user: ctx.A.id, new_password: 'hacked1' });
+  const { error: e1 } = await rawAnon.rpc('admin_reset_password', { target_user: ctx.A.id, new_password: 'hacked12' });
   assert.ok(e1, 'anon allowed');
-  const { error: e2 } = await rawA.rpc('admin_reset_password', { target_user: ctx.B.id, new_password: 'hacked1' });
+  const { error: e2 } = await rawA.rpc('admin_reset_password', { target_user: ctx.B.id, new_password: 'hacked12' });
   assert.ok(e2, 'customer allowed');
 });
 await test('storage: cannot upload into another user’s folder or list their files', async () => {
@@ -441,12 +441,12 @@ await test('settings have both labs; customer booking defaults to the first lab,
   await denied(rawA.from('bookings').insert({ ...homeBooking(), user_id: ctx.A.id, lat: 26.5 }).select(), 'half a location');
 });
 await test('admin makes an account a collector; customers cannot; admins cannot be demoted here', async () => {
-  ctx.C = await C.signUp({ name: 'Collector C', phone: phones.C, password: 'collC1' });
+  ctx.C = await C.signUp({ name: 'Collector C', phone: phones.C, password: 'collC123' });
   await rejects(A.setRole(ctx.C.id, 'collector', 'falakata'), /Admin access only/);
   await rejects(admin.setRole(ctx.C.id, 'admin'), /customer or collector/);
   await rejects(admin.setRole(ctx.admin.id, 'customer'), /admin accounts/);
   await admin.setRole(ctx.C.id, 'collector', 'falakata');
-  const p = await C.signIn({ phone: phones.C, password: 'collC1' }); assert.equal(p.role, 'collector'); assert.equal(p.lab_id, 'falakata');
+  const p = await C.signIn({ phone: phones.C, password: 'collC123' }); assert.equal(p.role, 'collector'); assert.equal(p.lab_id, 'falakata');
   assert.ok((await admin.listCollectors()).some((c) => c.id === ctx.C.id));
   assert.ok((await admin.listCustomers()).some((c) => c.id === ctx.C.id), 'collectors still listed under customers');
   const back = await C.updateProfile({ lab_id: 'jateswar', role: 'admin' });
@@ -461,9 +461,15 @@ await test('set_route orders stops; only admins; only real collectors', async ()
   assert.deepEqual(stops.map((b) => b.route_order), [1, 2]);
 });
 await test('collector reads only assigned visits; cannot update, see others or reach admin data', async () => {
-  const rawC = await rawClient(phones.C, 'collC1');
+  const rawC = await rawClient(phones.C, 'collC123');
   const { data: seen } = await rawC.from('bookings').select('id');
-  assert.deepEqual(seen.map((b) => b.id).sort(), [ctx.h1.id, ctx.h2.id].sort());
+  assert.deepEqual(seen, [], 'no whole booking rows: visits come from my_visits()');
+  const visits = await C.listMyStops('2000-01-01', '2099-12-31');
+  assert.deepEqual(visits.map((b) => b.id).sort(), [ctx.h1.id, ctx.h2.id].sort());
+  for (const k of ['admin_notes', 'referrer_id', 'referred_by', 'prescription_path', 'report_path', 'user_id', 'invoice_id', 'subtotal', 'sample_fee', 'drawn_by']) assert.ok(!(k in visits[0]), `a phlebotomist doesn’t get ${k}`);
+  assert.deepEqual(await A.listMyStops('2000-01-01', '2099-12-31'), [], 'a customer gets nothing');
+  const { data: earnA } = await rawA.rpc('my_earnings', { day_from: '2000-01-01', day_to: '2099-12-31' });
+  assert.equal(earnA, null, 'a customer has no earnings');
   await rejects(C.getBooking(ctx.b1.id), /not found/i);
   await denied(rawC.from('bookings').update({ status: 'completed', total: 1 }).eq('id', ctx.h1.id).select(), 'collector update');
   await denied(rawC.from('bookings').update({ collector_id: null }).eq('id', ctx.h1.id).select(), 'collector unassign');
@@ -471,7 +477,7 @@ await test('collector reads only assigned visits; cannot update, see others or r
   const { data: profs } = await rawC.from('profiles').select('id');
   assert.deepEqual(profs.map((p) => p.id), [ctx.C.id], 'collector sees other profiles');
   await rejects(C.setRoute([ctx.h1.id], ctx.C.id), /Admin access only/);
-  await rejects(C.adminResetPassword(ctx.A.id, 'hacked1'));
+  await rejects(C.adminResetPassword(ctx.A.id, 'hacked12'));
 });
 await test('collector marks own stop collected once with payment; not others’; customers cannot', async () => {
   await rejects(A.markCollected(ctx.h1.id, { amount: 10, mode: 'Cash' }), /Collectors only/);
@@ -482,6 +488,21 @@ await test('collector marks own stop collected once with payment; not others’;
   const b = await admin.getBooking(ctx.h1.id);
   assert.equal(b.status, 'sample_collected'); assert.equal(Number(b.amount_collected), 250); assert.equal(b.collected_mode, 'UPI'); assert.ok(b.collected_at);
   const mine = await A.getBooking(ctx.h1.id); assert.equal(mine.status, 'sample_collected', 'customer sees the progress');
+});
+await test('the fee typed for a booking shows in the phlebotomist’s earnings, with no bill; only the admin sets it', async () => {
+  const lab = (await admin.getBooking(ctx.h1.id)).lab_id;
+  if (!lab) await admin.updateBooking(ctx.h1.id, { lab_id: 'falakata' });
+  await admin.saveBookingCosts(ctx.h1.id, { drawn_by: ctx.C.id, fee: 75 });
+  assert.equal(Number((await admin.getBooking(ctx.h1.id)).sample_fee), 75);
+  const e = await C.myEarnings('2000-01-01', '2099-12-31');
+  const row = e.samples.find((x) => x.id === ctx.h1.id);
+  assert.equal(Number(row.fee), 75); assert.ok(!('total' in row) && !('patient_name' in row));
+  await rejects(C.saveBookingCosts(ctx.h1.id, { drawn_by: ctx.C.id, fee: 9999 }), /not allowed/i);
+  await rejects(admin.saveBookingCosts(ctx.h1.id, { drawn_by: ctx.C.id, fee: -5 }), /negative/);
+  // the owner took it: no fee
+  await admin.saveBookingCosts(ctx.h1.id, { drawn_by: ctx.admin.id, fee: 40 });
+  assert.equal((await admin.getBooking(ctx.h1.id)).sample_fee, null);
+  await admin.saveBookingCosts(ctx.h1.id, { drawn_by: ctx.C.id, fee: 75 });
 });
 await test('back to customer: open stops unassigned, done stops keep history, no more collector access', async () => {
   await admin.setRole(ctx.C.id, 'customer');
@@ -594,12 +615,12 @@ await test('referral report from live data: paid invoices without home charge, 1
 });
 await test('staff incentive: collector draws are recorded, staff can’t change their own profile fields, report counts samples', async () => {
   const S = newApi(); const sp = rnd();
-  const st = await S.signUp({ name: 'Tech S', phone: sp, password: 'techS1' });
+  const st = await S.signUp({ name: 'Tech S', phone: sp, password: 'techS123' });
   await admin.setRole(st.id, 'collector', 'falakata');
-  await S.signIn({ phone: sp, password: 'techS1' });
+  await S.signIn({ phone: sp, password: 'techS123' });
   const self = await S.updateProfile({ incentive_per_sample: 999 });
   assert.equal(Number(self.incentive_per_sample), 0, 'staff can’t set their own rate');
-  const rawS = await rawClient(sp, 'techS1');
+  const rawS = await rawClient(sp, 'techS123');
   const { data: hacked } = await rawS.from('profiles').update({ incentive_per_sample: 999, lab_id: 'jateswar', role: 'admin' }).eq('id', st.id).select().single();
   assert.deepEqual([Number(hacked.incentive_per_sample), hacked.lab_id, hacked.role], [0, 'falakata', 'collector'], 'the database trigger protects them too');
   await rejects(A.setStaffRate(st.id, 50));
@@ -701,7 +722,7 @@ await test('no-show: closes a booking before the visit; the advance is always ke
   await rejects(admin.updateInvoice(inv.id, { payments: [] }), /Payments are final/);
   await rejects(admin.deleteInvoice(inv.id), /Payments are final/);
   // even straight to the database
-  const rawAdmin = await rawClient(phones.admin, 'adminX1');
+  const rawAdmin = await rawClient(phones.admin, 'adminX12');
   const { error: rmErr } = await rawAdmin.from('invoices').update({ payments: [] }).eq('id', inv.id).select();
   assert.match(rmErr?.message || '', /Payments are final/);
   assert.ok((await admin.listBlacklist()).some((x) => x.phone === phones.A && Number(x.amount_due) === 0));
@@ -714,7 +735,7 @@ await test('no-show: closes a booking before the visit; the advance is always ke
 });
 
 await test('report sent: a customer can\'t set it on a new booking; the admin marks it, and uploading again clears it', async () => {
-  const rawA2 = await rawClient(phones.A, 'resetA9');
+  const rawA2 = await rawClient(phones.A, 'resetA99');
   const { data: me } = await rawA2.auth.getUser();
   const { data, error } = await rawA2.from('bookings').insert({ patient_name: 'Sent test', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: me.user.id, report_sent_at: new Date().toISOString() }).select().single();
   if (!error) assert.equal(data.report_sent_at, null, 'the database clears it for customers');
@@ -735,17 +756,17 @@ await test('money: expenses and rent & salaries are admin-only; rent payments ar
   const line = await admin.saveRecurring({ kind: 'rent', name: 'Live test rent', amount: 8000, due_day: 5 });
   const pay = await admin.saveExpense({ recurring_id: line.id, for_month: `${T.slice(0, 7)}-01`, amount: 3000, spent_on: T, category: 'kits' });
   assert.equal(pay.category, 'rent', 'the database files a rent payment as rent');
-  const rawA2 = await rawClient(phones.A, 'resetA9');
+  const rawA2 = await rawClient(phones.A, 'resetA99');
   await denied(rawA2.from('expenses').select('*'), 'customer reads expenses');
   await denied(rawA2.from('recurring_costs').select('*'), 'customer reads salaries');
   await denied(rawA2.from('expenses').insert({ category: 'kits', amount: 1 }).select(), 'customer adds an expense');
-  const rawC2 = await rawClient(phones.C, 'collC1');
+  const rawC2 = await rawClient(phones.C, 'collC123');
   await denied(rawC2.from('expenses').select('*'), 'collector reads expenses');
   await denied(rawC2.from('recurring_costs').select('*'), 'collector reads salaries');
   // fees: only phlebotomists and collection points, per sample
   await rejects(admin.saveReferrer({ kind: 'doctor', name: 'Dr Live Fee', fee_per_sample: 50 }), /doctors and labs can’t be paid/);
   await rejects(admin.saveReferrer({ kind: 'lab', name: 'Live Other Lab', fee_per_sample: 50 }), /doctors and labs can’t be paid/);
-  const rawAdmin2 = await rawClient(phones.admin, 'adminX1');
+  const rawAdmin2 = await rawClient(phones.admin, 'adminX12');
   const { error: pctErr } = await rawAdmin2.from('referrers').insert({ kind: 'pharmacy', name: 'Live Pct Pharmacy', incentive_pct: 10 }).select();
   assert.match(pctErr?.message || '', /referrers_no_pct/);
   const doc = await admin.saveReferrer({ kind: 'doctor', name: 'Dr Live Count Only' });
@@ -792,12 +813,12 @@ await test('stock: admin-only; buying adds stock and a Materials expense; the co
   const out = (await admin.listExpenses()).find((e) => e.booking_id === bk.id && e.category === 'outsourced');
   assert.equal(Number(out.amount), 300);
   // nobody else sees or changes stock, or calls the window
-  const rawA3 = await rawClient(phones.A, 'resetA9');
+  const rawA3 = await rawClient(phones.A, 'resetA99');
   await denied(rawA3.from('inventory_items').select('*'), 'customer reads stock');
   await denied(rawA3.from('inventory_moves').select('*'), 'customer reads stock moves');
   assert.match((await rawA3.rpc('save_booking_costs', { bid: bk.id, drawn: null, partner: null, used: [], outside: 0, outside_note: '' })).error?.message || '', /not allowed/);
   assert.match((await rawA3.rpc('restock', { lab: 'falakata', lines: [{ item_id: edta.id, qty: 5 }], cost: 0, spent: T, pay_mode: '', note: '' })).error?.message || '', /not allowed/);
-  const rawC3 = await rawClient(phones.C, 'collC1');
+  const rawC3 = await rawClient(phones.C, 'collC123');
   await denied(rawC3.from('inventory_moves').select('*'), 'collector reads stock moves');
   // a customer can't mark their own booking's costs done
   const { data: rb, error: rbErr } = await rawA3.from('bookings').insert({ patient_name: 'Costs raw', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: (await rawA3.auth.getUser()).data.user.id, costs_checked_at: new Date().toISOString() }).select().single();

@@ -34,7 +34,7 @@ try {
   const phone = '8' + String(Date.now()).slice(-9);
   await p.goto(B + '#/register'); await p.waitForSelector('#f-name');
   if (!(await p.$eval('#demo-banner', (e) => e.hidden))) throw new Error('still in demo mode');
-  await p.fill('#f-name', 'Smoke Tester'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret1');
+  await p.fill('#f-name', 'Smoke Tester'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret12');
   await p.click('#auth-form [type=submit]'); await hash('account$'); await text('No upcoming bookings');
   step('register → empty dashboard');
 
@@ -72,13 +72,13 @@ try {
   await p.fill('#p-dob', '1995-03-10'); await p.click('#profile-form [type=submit]');
   await p.waitForFunction(() => document.querySelector('#p-dob')?.value === '1995-03-10' && /Profile saved/.test(document.body.textContent));
   expectBadLogin = true;
-  await p.fill('#pw-cur', 'nope123'); await p.fill('#pw-new', 'secret2'); await p.click('#pass-form [type=submit]');
+  await p.fill('#pw-cur', 'nope123'); await p.fill('#pw-new', 'secret23'); await p.click('#pass-form [type=submit]');
   await p.waitForSelector('#pass-form .form-error:not([hidden])');
   expectBadLogin = false;
-  await p.fill('#pw-cur', 'secret1'); await p.fill('#pw-new', 'secret2'); await p.click('#pass-form [type=submit]');
+  await p.fill('#pw-cur', 'secret12'); await p.fill('#pw-new', 'secret23'); await p.click('#pass-form [type=submit]');
   await p.waitForFunction(() => /Password updated/.test(document.body.textContent), null, { timeout: 15000 });
   await p.click('.profile-grid [data-logout]'); await p.waitForSelector('.header-login');
-  await p.goto(B + '#/login'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret2'); await p.click('#auth-form [type=submit]');
+  await p.goto(B + '#/login'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret23'); await p.click('#auth-form [type=submit]');
   await p.waitForSelector('.user-chip');
   step('profile save, wrong-password check, password change, login with the new one');
 
@@ -87,14 +87,14 @@ try {
   const { createClient } = await import('@supabase/supabase-js');
   const adminPhone = '7' + String(Date.now()).slice(-9);
   const anonSb = createClient(env.API_URL, env.ANON_KEY, { auth: { persistSession: false } });
-  const su = await anonSb.auth.signUp({ email: `91${adminPhone}@phone.talukderdiagnostics.in`, password: 'adminX1', options: { data: { name: 'Smoke Admin', phone: adminPhone } } });
+  const su = await anonSb.auth.signUp({ email: `91${adminPhone}@phone.talukderdiagnostics.in`, password: 'adminX12', options: { data: { name: 'Smoke Admin', phone: adminPhone } } });
   if (su.error) throw su.error;
   const service = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const pr = await service.from('profiles').update({ role: 'admin' }).eq('id', su.data.user.id);
   if (pr.error) throw pr.error;
   await p.goto(B + '#/account/profile'); await p.click('.profile-grid [data-logout]'); await p.waitForSelector('.header-login');
   await p.goto(B + '#/login'); await p.waitForSelector('#f-phone');
-  await p.fill('#f-phone', adminPhone); await p.fill('#f-pass', 'adminX1'); await p.click('#auth-form [type=submit]');
+  await p.fill('#f-phone', adminPhone); await p.fill('#f-pass', 'adminX12'); await p.click('#auth-form [type=submit]');
   await hash('admin$'); await p.waitForSelector('#td-list');
   step('admin login → Today');
 

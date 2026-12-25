@@ -204,46 +204,47 @@ Customers see their bill, with each payment and any balance, in **My bookings** 
 
 A customer's phone number is their login, so only you can change it (ask the developer).
 
-## Sample collectors & routes
+## Phlebotomists & home visits
 
-**Make a collector:** the collector signs up on the site with their own phone number. Then **Patients** → find them → **Make collector**, and pick their lab. To undo, open the same button and press **Make customer again**.
+**Add a phlebotomist: Home visits → Add phlebotomist.** Type their name, mobile number, a first password (8 characters or more) and the lab they work from. They log in on this website with that phone and password, and can change the password themselves. Someone who already has a customer account: **Patients** → find them → **Make phlebotomist**. To undo, open the same button and press **Make customer again**.
+
+**Who takes the sample, chosen when you confirm.** The confirm window asks **Who will take the sample?**: **Me**, one of your phlebotomists, or a pharmacy collection point (e.g. Radha Rani Medical, which has no login). A phlebotomist then sees the visit in their app. You can change it later inside the booking (**Details**).
 
 **Plan the day: Home visits.** Pick **Today** or **Tomorrow** (or a date) and a lab.
-- **Not assigned:** home visits with no collector. Choose a collector in the box next to each one.
-- Each collector's list is their **route order**. Use the up/down arrows to reorder and **×** to take a visit off.
-- **Open in Google Maps** opens the whole route, starting from the collector's lab. Long routes are split into parts of up to 10 stops.
-- You can also pick the collector inside a booking (**Sample collector** card). **Today** warns you about home visits today or tomorrow that have no collector.
+- **Not assigned:** home visits with no phlebotomist. Choose one in the box next to each.
+- Each phlebotomist's list is their **route order**. Use the up/down arrows to reorder and **×** to take a visit off.
+- **Open in Google Maps** opens the whole route, starting from their lab. Long routes are split into parts of up to 10 stops.
+- **Today** warns you about home visits today or tomorrow that have nobody assigned.
 
-**The collector's phone:** collectors log in and land on **My route**. For each visit they see the address, tests, fasting warning and amount due, with **Call**, **On my way** (WhatsApp) and **Navigate** buttons. After drawing blood they press **Sample collected** and enter the amount and how it was paid (Cash, UPI, Card or Not paid). The booking then shows "Sample collected" with the amount, so you can check the cash at the end of the day.
+**The phlebotomist's phone.** Their name is at the top, with two tabs:
+- **My visits:** for each visit the address, tests, fasting warning and amount to collect, with **Call**, **On my way** (WhatsApp) and **Navigate**. After drawing blood they press **Sample collected** and enter the amount and how it was paid (Cash, UPI, Card or Not paid).
+- **My earnings:** for each month, the samples they took with **their fee for each**, what you've paid them and what's still due.
 
-Collectors only see visits assigned to them, and the only thing they can change is marking a visit collected. When they do, they are recorded as the one who drew the blood (see **Staff incentives** below).
+**What they can't see:** other patients' bookings, reports, your lab notes, who referred a patient, bills, prices of other bookings, or any money page. The only thing they can change is marking a visit collected.
 
 ## Service fees and referrals
 
 **Money → Service fees** has three tabs: **Fees**, **Referral report** and **People**.
 
-**The rule: you pay for work done, never for sending patients.** India's NMC rules don't allow doctors to take any fee, gift or commission for referring patients, and paying anyone a share of a bill for sending patients is a commission. So the site only pays:
+**Who is paid:**
 
 | Who | For what | How much |
 |---|---|---|
-| **Staff** (collectors, technicians with a login) | each sample they drew | ₹ per sample, on top of any salary |
-| **Phlebotomist** without a login (e.g. Sourav Shil) | each sample they drew | ₹ per sample |
-| **Pharmacy that works as a collection point** (e.g. Radha Rani Medical) | each sample collected at their shop | ₹ per sample. Keep a **written agreement** saying what they do: space, collecting, keeping samples cold. |
-| **Doctors** and **other labs** | nothing | the site won't let you set a fee or record a payment |
+| **Phlebotomists** (with a login) | each sample they took | the fee you type on that booking |
+| **Pharmacy that works as a collection point** (e.g. Radha Rani Medical) | each sample collected at their shop | the fee you type on that booking. Keep a **written agreement** saying what they do: space, collecting, keeping samples cold. |
+| **Doctors** and **other labs** | nothing | India's NMC rules don't allow doctors to take any fee for sending patients, so the site never pays them |
 
-There's no "% of the bill" anywhere, by design.
+**The fee is typed on each booking**, because it differs every time. In the **costs window** after the report, when a phlebotomist or a pharmacy took the sample, the window shows *This booking: bill ₹… − other lab ₹… = profit ₹…* and asks for **their fee for this booking**. It's required (type 0 if none). They see only that amount, never the bill. Change it later with **Change costs & materials** on the booking.
 
-**Fees tab:** for the period, each person's **samples**, **rate**, **earned** (samples × rate), **paid** and **due**.
-- **Set** / **Change** the rate next to each person: for staff it's a small box; for a phlebotomist or pharmacy it's their form (*Fee per sample*).
+**Fees tab:** for the period, each person's **samples**, **earned** (the fees typed), **paid** and **due**. *N without a fee* means the costs window hasn't been filled in for those yet.
 - **Pay ₹…** opens with what's due filled in, and saves what it was for (*12 samples drawn*). You can change the amount. Pick a month or dates first: *All time* can't be paid.
-- Payments are listed under the table; the bin removes a mistake.
-- **Which samples count:** a home visit counts for the collector who marks it collected. At the lab, set **Sample drawn by** on the booking (leave it as Owner when you drew it yourself). When a phlebotomist or a collection point took the sample, choose them under **Taken by a partner** in the booking's **Details**.
+- Payments are listed under the table; the bin removes a mistake. The phlebotomist sees each payment under **My earnings**.
 
 **Referral report:** who sends you patients: bookings, patients and the amount billed per doctor, pharmacy, lab or phlebotomist, for a period and type. **It's a count only: nobody is paid from it.** Useful to know who to thank.
 - **Names typed in, not on your list:** bookings that name someone who isn't on your list. **Link to…** an existing person, or **Add to list**.
 - **Print** or **CSV** for your records.
 
-**People:** the doctors, pharmacies, labs and phlebotomists on your list. **Add person**: type, name, place, phone, and for a phlebotomist or pharmacy, the fee per sample. The switch hides someone from the **Referred by** list without losing their history.
+**People:** the doctors, pharmacies and labs on your list. **Add person**: type, name, place and phone. Phlebotomists aren't added here: they get a login under **Home visits**. The switch hides someone from the **Referred by** list without losing their history.
 
 **Only you and your staff record who referred a patient.** Customers don't see or choose it. Set it on the walk-in form (**Referred by**) or inside a booking (pick from the list, type a name with **Someone else**, or **+ Add a new referrer…**).
 

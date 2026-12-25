@@ -150,7 +150,7 @@ function buildSeed() {
   for (const b of d.bookings) {
     if (b.drawn_by || !['sample_collected', 'completed'].includes(b.status) || b.slot_date >= today) continue;
     const c = collectors.find((x) => x.lab_id === b.lab_id);
-    if (c && (b.collection_type === 'home' || rd() < 0.35)) b.drawn_by = c.id;
+    if (c && (b.collection_type === 'home' || rd() < 0.35)) { b.drawn_by = c.id; if (b.status === 'completed') b.sample_fee = 30 + 10 * Math.floor(rd() * 5); } // typed per booking
   }
   d.bookings.sort((a, b) => a.created_at.localeCompare(b.created_at));
   // renumber in creation order
@@ -301,6 +301,7 @@ export const demoApi = {
   async signUp({ name, phone, password }) {
     const d = load(); phone = normalizePhone(phone);
     if (d.users.some((u) => u.phone === phone)) throw new Error('This phone number is already registered. Please log in.');
+    if (String(password || '').length < 8) throw new Error('Password must be at least 8 characters');
     const u = { id: uid(), name, phone, password, role: 'customer', gender: '', dob: '', address: '', email: '', created_at: nowISO() };
     d.users.push(u); d.session = u.id; save(); emit();
     return profileOf(u);
@@ -313,7 +314,7 @@ export const demoApi = {
     return profileOf(u);
   },
   async signOut() { load().session = null; save(); emit(); },
-  async changePassword(newPassword) { const u = requireUser(); u.password = newPassword; save(); },
+  async changePassword(newPassword) { const u = requireUser(); if (String(newPassword || '').length < 8) throw new Error('Password must be at least 8 characters'); u.password = newPassword; save(); },
   async updateProfile(patch) {
     const u = requireUser(); const { role, id, phone, lab_id, incentive_per_sample, ...safe } = patch;
     Object.assign(u, safe); save(); emit(); return profileOf(u);
@@ -411,7 +412,7 @@ export const demoApi = {
       user_id: isAdmin ? (payload.user_id || null) : u.id,
       source: isAdmin ? (payload.source || 'walkin') : 'online',
     };
-    if (!isAdmin) { b.referrer_id = null; b.referred_by = ''; b.sample_partner_id = null; b.report_sent_at = null; } // only the lab records who referred a patient
+    if (!isAdmin) { b.referrer_id = null; b.referred_by = ''; b.sample_partner_id = null; b.report_sent_at = null; b.sample_fee = null; } // only the lab records who referred a patient
     checkPartner(d, b);
     linkReferrer(d, b, isAdmin);
     if (isAdmin && (b.status === 'completed' || b.report_path)) throw new Error('A booking is completed by uploading its report, once the bill is fully paid.');
@@ -726,7 +727,7 @@ export const demoApi = {
     save(); return ex ? ex.id : null;
   },
   /** The costs window after a report: who took the sample, what it used (replaces earlier), another lab's charge. */
-  async saveBookingCosts(id, { drawn_by = null, sample_partner_id = null, used = [], outside = 0, outside_note = '' } = {}) {
+  async saveBookingCosts(id, { drawn_by = null, sample_partner_id = null, used = [], outside = 0, outside_note = '', fee = null } = {}) {
     const u = requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
     if (!b) throw new Error('Booking not found');
     if (!b.lab_id) throw new Error('This booking has no lab');
@@ -735,7 +736,9 @@ export const demoApi = {
     const take = used.map((l) => ({ ...l, qty: wholeQty(l.qty || 0) })).filter((l) => l.qty > 0);
     if (take.some((l) => !d.inventory_items.some((i) => i.id === l.item_id))) throw new Error('Item not found');
     if (Number(outside) < 0) throw new Error('Amount can’t be negative');
-    Object.assign(b, next, { costs_checked_at: nowISO(), updated_at: nowISO() });
+    if (fee != null && fee !== '' && !(Number(fee) >= 0)) throw new Error('The fee can’t be negative');
+    const someoneElse = !!next.sample_partner_id || (!!next.drawn_by && d.users.find((x) => x.id === next.drawn_by)?.role !== 'admin');
+    Object.assign(b, next, { sample_fee: someoneElse ? Math.round(Number(fee || 0) * 100) / 100 : null, costs_checked_at: nowISO(), updated_at: nowISO() });
     d.inventory_moves = d.inventory_moves.filter((m) => !(m.booking_id === id && m.reason === 'used'));
     take.forEach((l) => d.inventory_moves.push({ id: uid(), item_id: l.item_id, lab_id: b.lab_id, qty: -l.qty, reason: 'used', booking_id: id, expense_id: null, moved_on: todayISO(), note: `Booking ${b.booking_no}`, created_by: u.id, created_at: nowISO() }));
     if (Number(outside) > 0) d.expenses.push({ ...checkExpense({ spent_on: todayISO(), amount: outside, category: 'outsourced', mode: '', note: String(outside_note || '').trim() || 'Sent to another lab', booking_id: id }, d), id: uid(), created_by: u.id, created_at: nowISO() });
@@ -765,9 +768,13 @@ export const demoApi = {
     });
     save();
   },
+  /** A phlebotomist's visits, with only what a visit needs (as my_visits() in the database). */
   async listMyStops(from, to = from) {
     const u = requireUser();
-    return clone(load().bookings.filter((b) => b.collector_id === u.id && b.slot_date >= from && b.slot_date <= to))
+    if (u.role !== 'collector') return [];
+    const keep = ['id', 'booking_no', 'status', 'lab_id', 'slot_date', 'slot_time', 'route_order', 'collection_type', 'patient_name', 'patient_age', 'patient_gender', 'phone', 'address', 'lat', 'lng', 'notes', 'total', 'collected_at', 'amount_collected', 'collected_mode'];
+    return load().bookings.filter((b) => b.collector_id === u.id && b.slot_date >= from && b.slot_date <= to && b.status !== 'cancelled')
+      .map((b) => ({ ...Object.fromEntries(keep.map((k) => [k, clone(b[k] ?? null)])), items: b.items.map((l) => ({ id: l.id, name: l.name })) }))
       .sort((a, b) => a.slot_date.localeCompare(b.slot_date) || (a.route_order ?? 1e9) - (b.route_order ?? 1e9) || (a.slot_time || '').localeCompare(b.slot_time || ''));
   },
   async markCollected(bookingId, { amount = null, mode = '' } = {}) {
@@ -778,9 +785,32 @@ export const demoApi = {
     Object.assign(b, { status: 'sample_collected', drawn_by: u.role === 'collector' ? u.id : b.drawn_by || b.collector_id, collected_at: nowISO(), amount_collected: amount === '' || amount == null ? null : Number(amount), collected_mode: mode || '', updated_at: nowISO() });
     save();
   },
+  /** A phlebotomist's own samples (with the fee typed for each) and the lab's payments to them. */
+  async myEarnings(from, to) {
+    const u = requireUser(); const d = load();
+    if (u.role !== 'collector') return { samples: [], payouts: [] };
+    const samples = d.bookings.filter((b) => b.drawn_by === u.id && ['sample_collected', 'completed'].includes(b.status) && b.slot_date >= from && b.slot_date <= to)
+      .sort((a, b) => b.slot_date.localeCompare(a.slot_date) || b.booking_no.localeCompare(a.booking_no))
+      .map((b) => ({ id: b.id, booking_no: b.booking_no, slot_date: b.slot_date, patient: b.patient_name.split(' ')[0], collection_type: b.collection_type, amount_collected: b.amount_collected, collected_mode: b.collected_mode, fee: b.sample_fee ?? null }));
+    const payouts = d.payouts.filter((p) => p.staff_id === u.id && p.period_from >= from && p.period_to <= to)
+      .sort((a, b) => b.paid_on.localeCompare(a.paid_on)).map(({ id, amount, paid_on, mode, period_from, period_to }) => ({ id, amount, paid_on, mode, period_from, period_to }));
+    return clone({ samples, payouts });
+  },
+  /** Admin: a new phlebotomist account (they log in with this phone and password). */
+  async createPhlebotomist({ name, phone, password, lab_id = '' }) {
+    requireAdmin(); const d = load(); phone = normalizePhone(phone);
+    if (!String(name || '').trim()) throw new Error('Enter the name');
+    if (!/^[0-9]{10}$/.test(phone)) throw new Error('Enter a 10-digit mobile number');
+    if (String(password || '').length < 8) throw new Error('The password needs at least 8 characters');
+    if (d.users.some((u) => u.phone === phone)) throw new Error('This phone number already has an account. Open Patients and choose “Make phlebotomist”.');
+    const u = { id: uid(), name: String(name).trim(), phone, password, role: 'collector', lab_id: lab_id || '', gender: '', dob: '', address: '', email: '', created_at: nowISO() };
+    d.users.push(u); save(); return profileOf(u);
+  },
   async adminResetPassword(userId, newPassword) {
     requireAdmin(); const u = load().users.find((x) => x.id === userId);
-    if (!u) throw new Error('Customer not found'); u.password = newPassword; save();
+    if (!u) throw new Error('Customer not found');
+    if (String(newPassword || '').length < 8) throw new Error('Password must be at least 8 characters');
+    u.password = newPassword; save();
   },
 
   // ---------- demo only ----------

@@ -29,7 +29,9 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    16. `supabase/migrations/20270106000000_money.sql`: expenses, rent & salaries, and service fees (per sample only; never for doctors or labs)
    17. `supabase/migrations/20270107000000_hardening.sql`: fixes from Supabase's security and performance advisors (no visible change)
    18. `supabase/migrations/20270108000000_inventory.sql`: stock of tubes, containers, needles and kits at each lab, and the costs window after each report
-   19. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+   19. `supabase/migrations/20270109000000_phlebotomists.sql`: phlebotomist logins see only their visits and their own fees; the fee is typed per booking
+   20. `supabase/migrations/20270110000000_password_length.sql`: passwords need at least 8 characters
+   21. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)

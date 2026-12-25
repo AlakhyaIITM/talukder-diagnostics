@@ -1,7 +1,7 @@
 // App shell: router, header, footer, floating buttons.
 import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
-import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone, swapFx } from './ui.js';
+import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone, swapFx, raw } from './ui.js';
 import { icon } from './icons.js';
 import { labsOf, labPlace, mapsDirections, labsOpenState } from './labs.js';
 import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
@@ -79,7 +79,7 @@ async function router() {
   const done = () => { document.body.dataset.nav = `${Date.now()}-${token}`; }; // lets automated tests know the page finished rendering
   if (!m) { render(root, notFound()); setTitle('Page not found'); done(); return; }
   if (m.route.guard && !store.profile) { go(`#/login?next=${encodeURIComponent('#' + path + (query.toString() ? `?${query}` : ''))}`); return; }
-  if (m.route.guard === 'collector' && !isAdmin() && !isCollector()) { render(root, html`<div class="container empty"><h2>For sample collectors</h2><p>This page shows the home visits assigned to our collectors.</p><a class="btn btn-primary" href="#/account">My bookings</a></div>`); done(); return; }
+  if (m.route.guard === 'collector' && !isAdmin() && !isCollector()) { render(root, html`<div class="container empty"><h2>For our phlebotomists</h2><p>This page shows the visits given to our phlebotomists.</p><a class="btn btn-primary" href="#/account">My bookings</a></div>`); done(); return; }
   // admins don't shop or keep customer bookings: cart/checkout go to the walk-in form, account pages (except Profile) to the panel
   if (isAdmin() && /^\/(cart|checkout)$/.test(path)) { go('#/admin/new'); return; }
   if (isAdmin() && /^\/account(\/(?!profile)|$)/.test(path)) { go('#/admin'); return; }
@@ -121,7 +121,7 @@ function renderHeader() {
         <button class="user-chip" data-toggle-user aria-expanded="false"><span class="avatar" aria-hidden="true">${initials(p.name)}</span><span class="user-first">${p.name.split(' ')[0] || 'Account'}</span><span class="sr-only"> – account menu</span></button>
         <div class="user-dropdown">
           ${isAdmin() ? html`<a href="#/admin">${icon('grid')} Admin panel</a><a href="#/admin/new">${icon('plus')} New booking</a>` : ''}
-          ${isCollector() ? html`<a href="#/collector">${icon('pin')} My route</a>` : ''}
+          ${isCollector() ? html`<a href="#/collector">${icon('pin')} My visits</a>` : ''}
           ${isAdmin() ? '' : html`<a href="#/account">${icon('calendar')} My bookings</a>
           <a href="#/account/tests">${icon('file')} My tests & reports</a>
           <a href="#/account/family">${icon('users')} Family members</a>`}
@@ -157,7 +157,7 @@ function renderHeader() {
           <span class="mnav-label">${p ? `Signed in as ${p.name.split(' ')[0] || 'you'}` : 'Your account'}</span>
           ${p ? html`
             ${isAdmin() ? html`<a href="#/admin">Admin panel</a><a href="#/admin/new">New booking</a>` : ''}
-            ${isCollector() ? html`<a href="#/collector">My route</a>` : ''}
+            ${isCollector() ? html`<a href="#/collector">My visits</a>` : ''}
             ${isAdmin() ? '' : html`<a href="#/account">My bookings</a>
             <a href="#/account/tests">My tests & reports</a>
             <a href="#/account/family">Family members</a>`}
@@ -243,8 +243,26 @@ function renderFooter() {
         ${s.reg_no ? html`<span>${s.reg_no}</span>` : ''}
         <span>Pay at visit · No online payment needed</span>
       </div>
+      ${maker()}
     </div>`);
   applyJsonLd(s); // schema.org data for Google, kept in step with the settings
+}
+
+// the site's maker, at the foot of every page
+const MAKER = { name: 'Alakhya Sarkar', github: 'https://github.com/alakhyaiitm', linkedin: 'https://www.linkedin.com/in/alakhya-sarkar/' };
+const GH = '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>';
+const IN = '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05a3.74 3.74 0 0 1 3.37-1.85c3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z"/></svg>';
+function maker() {
+  return html`<div class="maker" translate="no">
+    <a class="maker-card" href="${MAKER.linkedin}" target="_blank" rel="noopener">
+      <span class="maker-mark" aria-hidden="true">AS</span>
+      <span class="maker-text"><span class="maker-label">Designed &amp; built by</span><span class="maker-name">${MAKER.name}</span></span>
+    </a>
+    <span class="maker-links">
+      <a class="maker-link" href="${MAKER.github}" target="_blank" rel="noopener" aria-label="${MAKER.name} on GitHub">${raw(GH)}</a>
+      <a class="maker-link" href="${MAKER.linkedin}" target="_blank" rel="noopener" aria-label="${MAKER.name} on LinkedIn">${raw(IN)}</a>
+    </span>
+  </div>`;
 }
 
 function renderFloating() {

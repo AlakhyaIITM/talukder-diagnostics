@@ -1,4 +1,8 @@
-// Collector app: today's / tomorrow's home visits in route order, with call, WhatsApp, navigation and "mark collected".
+// Phlebotomist app: today's / tomorrow's visits in route order, with call, WhatsApp, navigation and
+// "sample collected"; and My earnings: the samples they took each month, the fee the lab set for each,
+// what's been paid and what's still due. They see nothing else of the lab's.
+//   #/collector              visits
+//   #/collector?tab=earnings&month=2026-12-01
 import { html, render, $, money, todayISO, addDays, fmtDate, fmtDateTime, toast, busy, modal, waLink, statusBadge } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
@@ -12,13 +16,18 @@ import { PAYMENT_MODES } from '../invoice.js';
 const OPEN = ['pending', 'confirmed'];
 const NOT_PAID = 'Not paid';
 
-export default async function collectorPage(root) {
-  setTitle('My route');
+const monthOf = (d) => `${d.slice(0, 7)}-01`;
+const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mo - 1 + n, 1)); return t.toISOString().slice(0, 10); };
+const lastDay = (m) => { const [y, mo] = m.split('-').map(Number); return `${m.slice(0, 8)}${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`; };
+
+export default async function collectorPage(root, ctx = {}) {
+  const q = ctx.query || new URLSearchParams();
+  setTitle('My visits');
   const s = store.settings;
   const me = store.profile;
   const today = todayISO();
   const tomorrow = addDays(today, 1);
-  const st = { day: today };
+  const st = { day: today, tab: q.get('tab') === 'earnings' ? 'earnings' : 'visits', month: /^\d{4}-\d{2}-01$/.test(q.get('month') || '') ? q.get('month') : monthOf(today) };
   let stops = [];
 
   const load = async () => { stops = await api.listMyStops(today, tomorrow); };
@@ -29,12 +38,14 @@ export default async function collectorPage(root) {
 
   render(root, html`<div class="container collector">
     <header class="collector-head">
-      <div><h1>My route</h1><p class="muted">${me.name}${lab ? ` · ${lab.name}` : ''}</p></div>
-      <div class="chips" role="group" aria-label="Day">
-        <button type="button" class="chip" data-day="${today}">Today</button>
-        <button type="button" class="chip" data-day="${tomorrow}">Tomorrow</button>
-      </div>
+      <div><h1>${me.name}</h1><p class="muted">Phlebotomist${lab ? ` · ${lab.name}` : ''}</p></div>
+      <div class="segmented" role="tablist" aria-label="Section">
+        <button role="tab" data-tab="visits">My visits</button><button role="tab" data-tab="earnings">My earnings</button></div>
     </header>
+    <div class="chips" role="group" aria-label="Day" id="cl-days">
+      <button type="button" class="chip" data-day="${today}">Today</button>
+      <button type="button" class="chip" data-day="${tomorrow}">Tomorrow</button>
+    </div>
     <div id="cl-body"></div>
   </div>`);
   const body = $('#cl-body', root);
@@ -67,6 +78,51 @@ export default async function collectorPage(root) {
     </li>`;
   };
 
+  const drawEarnings = async () => {
+    const from = st.month; const to = lastDay(st.month);
+    render(body, html`<p class="muted small">Loading…</p>`);
+    let e;
+    try { e = await api.myEarnings(from, to); } catch (ex) { render(body, html`<p class="notice notice-warn">${ex.message}</p>`); return; }
+    if (st.tab !== 'earnings') return;
+    const earned = e.samples.reduce((s2, x) => s2 + Number(x.fee || 0), 0);
+    const paid = e.payouts.reduce((s2, x) => s2 + Number(x.amount || 0), 0);
+    const unset = e.samples.filter((x) => x.fee == null).length;
+    const cash = e.samples.reduce((s2, x) => s2 + (x.collected_mode && x.collected_mode !== NOT_PAID ? Number(x.amount_collected || 0) : 0), 0);
+    const label = fmtDate(from, { month: 'long', year: 'numeric' });
+    render(body, html`
+      <div class="month-nav card card-pad">
+        <button class="icon-btn" data-month="-1" aria-label="Previous month">${icon('chevron')}</button>
+        <h2 class="side-title" id="cl-month" aria-live="polite">${label}</h2>
+        <button class="icon-btn" data-month="1" aria-label="Next month" ${st.month >= monthOf(today) ? 'disabled' : ''}>${icon('chevron')}</button>
+      </div>
+      <div class="collector-stats" id="cl-earn">
+        <div class="stat-tile"><b class="num">${e.samples.length}</b><span>Samples</span></div>
+        <div class="stat-tile"><b class="num">${money(earned)}</b><span>Earned</span></div>
+        <div class="stat-tile"><b class="num">${money(paid)}</b><span>Paid to you</span></div>
+        <div class="stat-tile"><b class="num">${money(Math.max(0, earned - paid))}</b><span>Still to get</span></div>
+      </div>
+      ${unset ? html`<p class="small muted">${unset} sample${unset === 1 ? '' : 's'} without a fee yet: the lab adds it after the report.</p>` : ''}
+      ${cash ? html`<p class="small muted">Money you collected from patients this month: <b class="num">${money(cash)}</b>.</p>` : ''}
+      ${e.samples.length ? html`<ul class="earn-list" id="cl-samples" aria-label="Samples in ${label}">${e.samples.map((x) => html`<li data-sample="${x.id}">
+          <span class="earn-day">${fmtDate(x.slot_date, { day: 'numeric', month: 'short' })}</span>
+          <span class="earn-who"><b>${x.patient}</b><span class="muted small"><span translate="no">${x.booking_no}</span> · ${x.collection_type === 'home' ? 'Home visit' : 'At the lab'}</span></span>
+          <span class="num earn-fee">${x.fee == null ? html`<span class="muted small">Not set yet</span>` : money(x.fee)}</span></li>`)}</ul>`
+        : html`<div class="empty card card-pad"><h2>No samples in ${label}</h2><p>Samples you mark as collected show here with your fee.</p></div>`}
+      ${e.payouts.length ? html`<h2 class="section-sub">Payments from the lab</h2><ul class="earn-list" id="cl-payouts">${e.payouts.map((p) => html`<li>
+          <span class="earn-day">${fmtDate(p.paid_on, { day: 'numeric', month: 'short' })}</span>
+          <span class="earn-who">${p.mode || 'Paid'}<span class="muted small">For ${fmtDate(p.period_from, { day: 'numeric', month: 'short' })} – ${fmtDate(p.period_to, { day: 'numeric', month: 'short' })}</span></span>
+          <span class="num earn-fee in">${money(p.amount)}</span></li>`)}</ul>` : ''}`);
+  };
+
+  const sync = () => {
+    root.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === st.tab)));
+    $('#cl-days', root).hidden = st.tab !== 'visits';
+    const p = new URLSearchParams();
+    if (st.tab === 'earnings') { p.set('tab', 'earnings'); if (st.month !== monthOf(today)) p.set('month', st.month); }
+    history.replaceState(null, '', `#/collector${p.toString() ? `?${p}` : ''}`);
+    if (st.tab === 'earnings') drawEarnings(); else draw();
+  };
+
   const draw = () => {
     root.querySelectorAll('[data-day]').forEach((b) => { b.classList.toggle('active', b.dataset.day === st.day); b.setAttribute('aria-pressed', String(b.dataset.day === st.day)); });
     const day = stops.filter((b) => b.slot_date === st.day && b.status !== 'cancelled');
@@ -84,9 +140,9 @@ export default async function collectorPage(root) {
       ${links.length ? html`<div class="route-links">${links.map((l) => html`<a class="btn btn-primary btn-block" href="${l.url}" target="_blank" rel="noopener">${icon('pin')} ${links.length > 1 ? `Open route: stops ${l.from}–${l.to}` : 'Open full route in Google Maps'}</a>`)}
         <p class="small muted">Starts from ${lab?.name || 'the lab'} and visits the stops in this order.</p></div>` : ''}
       ${day.length ? html`<ol class="visit-list" aria-label="Visits ${label}">${open.map(stopCard)}${done.map((b) => stopCard(b, 0))}</ol>`
-        : html`<div class="empty card card-pad"><h2>No visits ${label}</h2><p>${isAdmin() ? html`This page shows a collector’s own visits. Assign visits on the <a href="#/admin/routes">Routes</a> page.` : 'The lab will add your home visits here. Pull down or reopen this page to refresh.'}</p></div>`}`);
+        : html`<div class="empty card card-pad"><h2>No visits ${label}</h2><p>${isAdmin() ? html`This page shows a phlebotomist’s own visits. Give visits to them when you confirm a booking, or on <a href="#/admin/routes">Home visits</a>.` : 'The lab will add your visits here. Pull down or reopen this page to refresh.'}</p></div>`}`);
   };
-  draw();
+  sync();
 
   const collectDialog = (b) => {
     const modes = [...PAYMENT_MODES.filter((m) => ['Cash', 'UPI', 'Card'].includes(m)), NOT_PAID];
@@ -121,6 +177,8 @@ export default async function collectorPage(root) {
   };
 
   root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) { st.tab = t.dataset.tab; sync(); return; }
+    const mo = e.target.closest('[data-month]'); if (mo) { st.month = shiftMonth(st.month, Number(mo.dataset.month)); sync(); return; }
     const d = e.target.closest('[data-day]'); if (d) { st.day = d.dataset.day; draw(); return; }
     const c = e.target.closest('[data-collect]'); if (c) collectDialog(stops.find((b) => b.id === c.dataset.collect));
   });

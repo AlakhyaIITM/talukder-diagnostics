@@ -1,15 +1,34 @@
-// "Confirm booking": one look at the booking before it's confirmed, with the Referred by picker
-// (customers don't choose it; the lab sets it here, or adds a new referrer on the spot).
+// "Confirm booking": one look at the booking before it's confirmed, with who will take the sample
+// (me, a phlebotomist, who then sees it in their app, or a pharmacy collection point) and the
+// Referred by picker (customers don't choose it; the lab sets it here, or adds a new referrer on the spot).
 import { html, money, toast, busy, modal } from '../../ui.js';
 import { api } from '../../api/index.js';
 import { testNames } from '../../items.js';
 import { referrerOptions, wireReferrerField, readReferrer } from '../../referrals.js';
 import { referrerForm } from './referrals.js';
 import { statusPatch, whenText } from './shared.js';
+import { SAMPLE_POINT_KINDS } from '../../money.js';
+
+/** Who takes the sample: 'me', 'staff:<id>' (a phlebotomist) or 'partner:<id>' (a pharmacy). */
+export const takerOf = (b) => (b.sample_partner_id ? `partner:${b.sample_partner_id}` : b.collector_id ? `staff:${b.collector_id}` : 'me');
+export function takerOptions(current, phlebs, points) {
+  return html`<option value="me" ${current === 'me' ? 'selected' : ''}>Me</option>
+    ${phlebs.length ? html`<optgroup label="Phlebotomists">${phlebs.map((c) => html`<option value="staff:${c.id}" ${current === `staff:${c.id}` ? 'selected' : ''}>${c.name}</option>`)}</optgroup>` : ''}
+    ${points.length ? html`<optgroup label="Pharmacy collection points">${points.map((r) => html`<option value="partner:${r.id}" ${current === `partner:${r.id}` ? 'selected' : ''}>${r.name}</option>`)}</optgroup>` : ''}`;
+}
+/** The booking fields for a choice from takerOptions(). */
+export function takerPatch(b, value) {
+  const [k, id] = String(value || 'me').split(':');
+  const collector = k === 'staff' ? id : null;
+  return { collector_id: collector, sample_partner_id: k === 'partner' ? id : null, ...(collector !== b.collector_id ? { route_order: null } : {}) };
+}
 
 /** Resolves to the updated booking, or null if closed without confirming. */
 export async function confirmDialog(b) {
-  const referrers = (await api.listReferrers().catch(() => [])).filter((r) => r.active !== false || r.id === b.referrer_id);
+  const [allRefs, phlebs] = await Promise.all([api.listReferrers().catch(() => []), api.listCollectors().catch(() => [])]);
+  const referrers = allRefs.filter((r) => r.active !== false || r.id === b.referrer_id);
+  const points = allRefs.filter((r) => SAMPLE_POINT_KINDS.includes(r.kind) && (r.active !== false || r.id === b.sample_partner_id));
+  const taker = takerOf(b);
   const typed = !b.referrer_id && b.referred_by ? b.referred_by : '';
   return new Promise((resolve) => {
     let saved = null;
@@ -23,6 +42,9 @@ export async function confirmDialog(b) {
       </dl>
       <form id="confirm-form" novalidate>
         <div class="form-error" role="alert" hidden></div>
+        <div class="field"><label for="cf-taker">Who will take the sample?</label>
+          <select id="cf-taker" class="input" name="taker">${takerOptions(taker, phlebs, points)}</select>
+          <p class="hint">${phlebs.length ? 'A phlebotomist sees this visit in their app.' : html`Add phlebotomists under <a href="#/admin/routes">Home visits</a>.`}</p></div>
         <div class="field"><label for="cf-ref">Referred by</label>
           <select id="cf-ref" class="input" name="referrer_choice" data-referrer-select>${referrerOptions(referrers, b.referrer_id || '', { canAdd: true })}</select>
           <p class="hint">Ask who sent them if you don’t know. It counts for that doctor or pharmacy in Referrals.</p></div>
@@ -43,8 +65,10 @@ export async function confirmDialog(b) {
       const same = (ref.referrer_id || null) === (b.referrer_id || null) && (ref.referrer_id || ref.referred_by === (b.referred_by || ''));
       const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Confirming…');
       try {
-        saved = await api.updateBooking(b.id, { ...statusPatch(b, 'confirmed'), ...(same ? {} : ref) });
-        toast(`Confirmed${saved.referred_by ? ` · referred by ${saved.referred_by}` : ''}`); m.close();
+        const who = form.elements.taker.value;
+        saved = await api.updateBooking(b.id, { ...statusPatch(b, 'confirmed'), ...(same ? {} : ref), ...(who === taker ? {} : takerPatch(b, who)) });
+        const name = who.startsWith('staff:') ? phlebs.find((c) => `staff:${c.id}` === who)?.name : who.startsWith('partner:') ? points.find((r) => `partner:${r.id}` === who)?.name : '';
+        toast(`Confirmed${name ? ` · ${name} takes the sample` : ''}${saved.referred_by ? ` · referred by ${saved.referred_by}` : ''}`); m.close();
       } catch (ex) { busy(btn, false); const err = form.querySelector('.form-error'); err.textContent = ex.message; err.hidden = false; }
     });
   });

@@ -85,7 +85,7 @@ export default async function checkoutPage(app, { query } = {}) {
         <div class="field"><label for="c-gender">Gender</label>${genderSelect(me.gender)}</div></div>`;
     }
     if (st.patient === 'new') {
-      return html`<div class="field"><label for="c-pname">Patient’s full name</label><input id="c-pname" name="patient_name" required autocomplete="off" placeholder="e.g. Ananya Das…"></div>
+      return html`<div class="field"><label for="c-pname">Patient’s full name</label><input id="c-pname" name="patient_name" required autocomplete="off" placeholder="e.g. Alakhya Sarkar…"></div>
         <div class="field-row three">
           <div class="field"><label for="c-age">Age</label><input id="c-age" name="age" type="number" inputmode="numeric" min="0" max="120" required placeholder="Years…"></div>
           <div class="field"><label for="c-gender">Gender</label>${genderSelect('')}</div>

@@ -1,5 +1,6 @@
-// Admin: home-collection routes — pick a day and lab, give each home visit to a collector, set the order, open it in Google Maps.
-import { html, render, $, money, todayISO, addDays, fmtDate, toast, statusBadge } from '../../ui.js';
+// Admin: home-collection routes — pick a day and lab, give each home visit to a phlebotomist, set the order, open it in Google Maps.
+// Also where phlebotomists are added: each gets a login and sees only the visits given to them.
+import { html, render, $, money, todayISO, addDays, fmtDate, toast, statusBadge, modal, busy, formData } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store } from '../../store.js';
@@ -32,7 +33,41 @@ export default async function routesPage(root, ctx) {
       ${labs.length > 1 ? html`<label class="sr-only" for="rt-lab">Lab</label><select id="rt-lab" class="input">
         <option value="">All labs</option>${labs.map((l) => html`<option value="${l.id}" ${l.id === st.lab ? 'selected' : ''}>${l.name}</option>`)}</select>` : ''}
     </div>
-    <div id="rt-body"></div>`));
+    <div id="rt-body"></div>
+    <section class="admin-section" aria-labelledby="h-phlebs"><h2 class="section-sub" id="h-phlebs">Phlebotomists</h2><div id="rt-phlebs"></div></section>`,
+  html`<button class="btn btn-primary btn-sm" data-add-phleb>${icon('plus')} Add phlebotomist</button>`));
+
+  const drawPhlebs = () => render($('#rt-phlebs', root), collectors.length ? html`<ul class="phleb-list" id="phleb-list">${collectors.map((c) => html`<li data-phleb="${c.id}">
+      <b>${c.name}</b> <span class="muted small">+91 ${c.phone}${labById(s, c.lab_id) ? ` · ${labById(s, c.lab_id).name}` : ''}</span></li>`)}</ul>
+    <p class="muted small">They log in on this website with their phone and password, and see only the visits you give them, plus their own samples and fees. To change one, open <a href="#/admin/customers">Patients</a>.</p>`
+    : html`<p class="muted small">None yet. <b>Add phlebotomist</b> gives them a login.</p>`);
+  drawPhlebs();
+  const addPhleb = () => new Promise((resolve) => {
+    let made = null;
+    const m = modal(html`<h2>Add a phlebotomist</h2>
+      <form id="phleb-form" novalidate>
+        <div class="form-error" role="alert" hidden></div>
+        <div class="field"><label for="ph-name">Name</label><input id="ph-name" name="name" required autocomplete="off" maxlength="80" placeholder="e.g. Alakhya Sarkar"></div>
+        <div class="field-row">
+          <div class="field"><label for="ph-phone">Mobile number</label><input id="ph-phone" name="phone" type="tel" inputmode="numeric" autocomplete="off" required></div>
+          <div class="field"><label for="ph-pass">First password</label><input id="ph-pass" name="password" type="text" autocomplete="off" minlength="8" required>
+            <p class="hint">Give it to them; they can change it after logging in.</p></div>
+        </div>
+        ${labs.length > 1 ? html`<div class="field"><label for="ph-lab">Works from</label><select id="ph-lab" name="lab_id" class="input">${labs.map((l) => html`<option value="${l.id}">${l.name}</option>`)}</select></div>` : ''}
+        <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">${icon('check')} Add</button></div>
+      </form>`, { onClose: () => resolve(made) });
+    const form = m.el.querySelector('#phleb-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const d = formData(form);
+      const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Adding…');
+      try { made = await api.createPhlebotomist({ name: d.name, phone: d.phone, password: d.password, lab_id: d.lab_id || labs[0]?.id || '' }); toast(`${made.name} added. They log in with +91 ${made.phone}`); m.close(); }
+      catch (ex) { busy(btn, false); const err = form.querySelector('.form-error'); err.textContent = ex.message; err.hidden = false; }
+    });
+  });
+  root.querySelector('[data-add-phleb]').addEventListener('click', async () => {
+    if (await addPhleb()) { collectors = await api.listCollectors(); drawPhlebs(); draw(); }
+  });
 
   const body = $('#rt-body', root);
 
@@ -69,12 +104,12 @@ export default async function routesPage(root, ctx) {
 
     render(body, html`
       <p class="muted small result-line" aria-live="polite">${dayLabel}: ${visits.length} home visit${visits.length === 1 ? '' : 's'}${unassigned.length ? `, ${unassigned.length} not assigned` : ''}.</p>
-      ${!collectors.length ? html`<div class="notice">${icon('users')} No collectors yet. Ask your collector to create an account on the website, then open <a href="#/admin/customers">Customers</a> and choose <b>Make collector</b>.</div>` : ''}
+      ${!collectors.length ? html`<div class="notice">${icon('users')} No phlebotomists yet. <b>Add phlebotomist</b> (top right) gives them a login.</div>` : ''}
 
       <section class="admin-section" aria-labelledby="h-unassigned">
         <h2 class="section-sub" id="h-unassigned">Not assigned · ${unassigned.length}</h2>
         ${unassigned.length ? html`<ul class="stop-list">${unassigned.map((b, i, l) => stopCard(b, i, l, null))}</ul>`
-          : html`<p class="muted small">${visits.length ? 'Every home visit has a collector.' : 'No home visits for this day.'}</p>`}
+          : html`<p class="muted small">${visits.length ? 'Every home visit has a phlebotomist.' : 'No home visits for this day.'}</p>`}
       </section>
 
       ${crew.map((c) => {

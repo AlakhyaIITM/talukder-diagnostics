@@ -14,7 +14,7 @@ const errors = [];
 const test = async (name, fn) => {
   const before = errors.length;
   try { await fn(); assert.equal(errors.length, before, `JS errors: ${errors.slice(before).join(' | ')}`); passed++; console.log('  ✓', name); }
-  catch (e) { failed++; console.error('  ✗', name, '\n     ', e.message.split('\n').slice(0, 10).join('\n      ')); }
+  catch (e) { failed++; console.error('  ✗', name, '\n     ', e.message.split('\n').slice(0, 10).join('\n      '), (e.stack || '').split('\n').find((l) => l.includes('admin.test.mjs')) || ''); }
 };
 async function page(viewport = { width: 1280, height: 900 }, extra = {}) {
   const ctx = await browser.newContext({ viewport, ...extra });
@@ -36,7 +36,8 @@ const login = async (p, phone, pass) => {
 };
 const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')));
 const openDetails = async (p) => { await p.waitForSelector('#details'); if (!(await p.$eval('#details', (d) => d.open))) await p.click('#details > summary'); };
-const toastHas = (p, re) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(s).test(t.textContent)), re.source, { polling: 100, timeout: 8000 });
+const toastHas = (p, re) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(s).test(t.textContent)), re.source, { polling: 100, timeout: 8000 })
+  .catch(async (e) => { const seen = await p.evaluate(() => [...document.querySelectorAll('.toast, .form-error:not([hidden])')].map((t) => t.textContent.trim())).catch(() => []); throw new Error(`no toast ${re} (seen: ${seen.join(' | ') || 'none'}) ${e.message.split('\n')[0]}`); });
 
 const A = await page();
 const ctx = {};
@@ -137,6 +138,13 @@ await test('booking sheet: one button at a time, from sample taken to report sen
   const firstUse = await A.getAttribute('#co-used [data-use]', 'data-use');
   await A.click(`#co-used [data-use="${firstUse}"] [data-step="1"]`);
   await A.fill('#co-outside', '250'); await A.fill('#co-note', 'Vitamin D sent out');
+  // someone other than the owner took it: their fee is typed for this booking, with its profit shown
+  await A.selectOption('#co-who', 'me'); assert.ok(await A.isHidden('#co-fee-f'), 'no fee when I took it');
+  const ratanId = (await db(A)).users.find((u) => u.phone === '9000000009').id;
+  await A.selectOption('#co-who', `staff:${ratanId}`); assert.ok(await A.isVisible('#co-fee'));
+  assert.match(await A.textContent('#co-profit'), /bill ₹[\d,]+ − other lab ₹250 = profit ₹/);
+  await A.click('#costs-form [type=submit]'); assert.match(await A.textContent('#costs-form .form-error'), /Ratan Barman’s fee/);
+  await A.fill('#co-fee', '60');
   await A.click('#costs-form [type=submit]'); await toastHas(A, /Costs saved/);
   await A.waitForSelector('.used-line');
   const dc = await db(A);
@@ -144,6 +152,7 @@ await test('booking sheet: one button at a time, from sample taken to report sen
   assert.ok(usedMoves.length >= 2 && usedMoves.every((m) => m.qty < 0 && m.lab_id === b.lab_id));
   assert.equal(usedMoves.find((m) => m.item_id === firstUse).qty, -2, 'the stepper added one');
   assert.ok(dc.bookings.find((x) => x.id === b.id).costs_checked_at);
+  assert.equal(dc.bookings.find((x) => x.id === b.id).sample_fee, 60);
   assert.ok(dc.expenses.some((e) => e.booking_id === b.id && e.category === 'outsourced' && e.amount === 250));
   assert.match(await A.textContent('[data-act="costs"]'), /Change costs/);
   // last step: tell the patient
@@ -317,7 +326,7 @@ await test('confirm dialog: shows the booking and sets Referred by, or adds a ne
   await A.click('.sheet-step [data-act="confirm"]'); await A.waitForSelector('#confirm-form');
   assert.match(await A.textContent('.modal'), new RegExp(b.patient_name));
   await A.selectOption('#cf-ref', ref.id);
-  await A.click('#confirm-form [type=submit]'); await toastHas(A, new RegExp(`Confirmed · referred by ${ref.name}`));
+  await A.click('#confirm-form [type=submit]'); await toastHas(A, new RegExp(`Confirmed.* · referred by ${ref.name}`));
   await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.status === 'confirmed', b.id);
   assert.equal((await db(A)).bookings.find((x) => x.id === b.id).referrer_id, ref.id);
   // from the queue, with a brand-new referrer
@@ -749,17 +758,17 @@ await test('settings: the partner-lab section on the home page can be hidden and
   assert.equal((await db(A)).settings.partner.show, true);
 });
 
-await test('customers: make a customer a collector for Jateswar, then a customer again', async () => {
+await test('customers: make a customer a phlebotomist for Jateswar, then a customer again', async () => {
   await nav(A, '#/admin/customers');
   await A.fill('#cu-q', '9876543210');
   await A.waitForFunction(() => document.querySelectorAll('#cu-list tbody tr').length === 1);
   await A.click('#cu-list [data-role]');
   await A.selectOption('#rl-lab', 'jateswar');
   await A.click('.modal [data-promote]');
-  await toastHas(A, /is now a collector/);
+  await toastHas(A, /is now a phlebotomist/);
   let amit = (await db(A)).users.find((u) => u.phone === '9876543210');
   assert.equal(amit.role, 'collector'); assert.equal(amit.lab_id, 'jateswar');
-  assert.match(await A.textContent('#cu-list'), /Collector · Jateswar/);
+  assert.match(await A.textContent('#cu-list'), /Phlebotomist · Jateswar/);
   await A.click('#cu-list [data-role]');
   await A.click('.modal [data-demote]');
   await toastHas(A, /customer again/);
@@ -798,7 +807,7 @@ await test('routes: assign a home visit, reorder, open the route in Maps; bookin
   await nav(A, '#/admin/booking/route-test'); await openDetails(A);
   assert.equal(await A.$eval('#bk-collector', (s) => s.selectedOptions[0].textContent), 'Ratan Barman · Falakata');
   await A.selectOption('#bk-collector', '');
-  await toastHas(A, /Collector removed/);
+  await toastHas(A, /Phlebotomist removed/);
   assert.equal((await db(A)).bookings.find((b) => b.id === 'route-test').collector_id, null);
   await A.selectOption('#bk-collector', ratan.id);
   await toastHas(A, /Assigned to Ratan Barman/);
@@ -962,50 +971,58 @@ await test('referral report: a count only (nobody is paid from it), kinds filter
   await A.emulateMedia({ media: 'screen' });
 });
 
-await test('service fees: per sample taken by staff or a collection point, pay what is due with what it was for; no fee for doctors or labs', async () => {
+await test('service fees: the fee typed on each booking adds up per phlebotomist and pharmacy; pay what is due; no fee for doctors or labs', async () => {
   await nav(A, '#/admin/referrals?period=all');
   await A.waitForSelector('#rf-fees');
   assert.ok(await A.isHidden('#rf-kinds'));
   let d = await db(A);
   const ratan = d.users.find((u) => u.phone === '9000000009');
   const DRAWN = ['sample_collected', 'completed', 'ghosted'];
-  const drawn = d.bookings.filter((b) => b.drawn_by === ratan.id && DRAWN.includes(b.status)).length;
-  assert.ok(drawn > 0, 'demo has samples drawn by staff');
+  const mine = d.bookings.filter((b) => b.drawn_by === ratan.id && !b.sample_partner_id && DRAWN.includes(b.status));
+  const earned = mine.reduce((s2, b) => s2 + Number(b.sample_fee || 0), 0);
+  const unpriced = mine.filter((b) => b.sample_fee == null).length;
+  assert.ok(mine.length > 0 && earned > 0, 'demo has samples with fees');
   const cells = () => A.$$eval(`[data-fee="${ratan.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
+  const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
   let c = await cells();
-  assert.equal(Number(c[1]), drawn); assert.match(c[2], /₹30/); assert.match(c[3], new RegExp(`₹${(drawn * 30).toLocaleString('en-IN')}`));
+  assert.equal(Number(c[1]), mine.length); assert.ok(c[2].startsWith(inr(earned)));
+  if (unpriced) { assert.match(c[2], new RegExp(`${unpriced} without a fee`)); assert.ok(await A.isVisible('#rf-unpriced')); }
+  assert.match(await A.textContent('#rf-fees thead'), /^(?!.*Rate)/s, 'no rate column');
   // all time can't be paid: choose a period
   await A.click(`[data-pay-fee="${ratan.id}"]`); await toastHas(A, /Choose a month/);
   await A.click('[data-period="custom"]');
   await A.fill('#rf-from', '2000-01-01'); await A.dispatchEvent('#rf-from', 'change');
   await A.fill('#rf-to', '2099-12-31'); await A.dispatchEvent('#rf-to', 'change');
   await A.click(`[data-pay-fee="${ratan.id}"]`); await A.waitForSelector('#payout-form');
-  assert.equal(await A.inputValue('#po-amount'), String(drawn * 30), 'the amount due is filled in');
-  assert.match(await A.textContent('.modal'), new RegExp(`${drawn} samples drawn at ₹30`));
+  assert.equal(await A.inputValue('#po-amount'), String(earned), 'the amount due is filled in');
+  assert.match(await A.textContent('.modal'), new RegExp(`${mine.length} samples drawn, fees ${inr(earned)}`));
   await A.fill('#po-amount', '100'); await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
   const p = (await db(A)).payouts.at(-1);
-  assert.deepEqual([p.staff_id, p.amount, p.work_note], [ratan.id, 100, `${drawn} samples drawn`]);
-  c = await cells(); assert.match(c[4], /₹100/); assert.match(c[5], new RegExp(`₹${(drawn * 30 - 100).toLocaleString('en-IN')}`));
-  // a pharmacy collection point gets a fee per sample; a doctor or a lab can't
+  assert.deepEqual([p.staff_id, p.amount, p.work_note], [ratan.id, 100, `${mine.length} samples drawn`]);
+  c = await cells(); assert.match(c[3], /₹100/); assert.match(c[4], new RegExp(inr(earned - 100)));
+  // a pharmacy has no fixed rate: no fee field on its record
   const radha = d.referrers.find((r) => r.name === 'Radha Rani Medical');
-  await A.click(`[data-rate="${radha.id}"]`); await A.waitForSelector('#referrer-form');
-  assert.ok(await A.isVisible('#rr-fee-f')); assert.match(await A.textContent('#rr-fee-hint'), /collected at their shop/);
-  await A.click('#referrer-form .pay-chip:has-text("Lab")'); assert.ok(await A.isHidden('#rr-fee-f'));
-  await A.click('#referrer-form .pay-chip:has-text("Pharmacy")');
-  await A.fill('#rr-fee', '25'); await A.click('#referrer-form [type=submit]'); await toastHas(A, /updated/);
-  assert.equal((await db(A)).referrers.find((r) => r.id === radha.id).fee_per_sample, 25);
-  // record on a booking that the pharmacy collected the sample
+  await nav(A, '#/admin/referrals?tab=list'); await A.waitForSelector('#rf-list');
+  await A.click(`[data-edit="${radha.id}"]`); await A.waitForSelector('#referrer-form');
+  assert.ok(!(await A.$('#rr-fee')), 'no fee per sample'); assert.match(await A.textContent('#rr-fee-hint'), /type the fee on the booking/);
+  await A.click('#referrer-form .pay-chip:has-text("Lab")'); assert.ok(await A.isHidden('#rr-fee-hint'));
+  await A.click('#referrer-form [data-close]');
+  // the pharmacy collected a sample: its fee is typed in the costs window
   d = await db(A);
-  const bk = d.bookings.find((b) => DRAWN.includes(b.status) && !b.sample_partner_id);
-  await nav(A, `#/admin/booking/${bk.id}`); await openDetails(A);
-  await A.selectOption('#bk-partner', radha.id); await toastHas(A, /Sample taken by Radha Rani Medical/);
-  assert.equal((await db(A)).bookings.find((b) => b.id === bk.id).sample_partner_id, radha.id);
+  const bk = d.bookings.find((b) => b.status === 'completed' && b.lab_id && !b.sample_partner_id);
+  await nav(A, `#/admin/booking/${bk.id}`);
+  await A.click('[data-act="costs"]'); await A.waitForSelector('#costs-form');
+  await A.selectOption('#co-who', `partner:${radha.id}`);
+  await A.fill('#co-fee', '25'); await A.click('#costs-form [type=submit]'); await toastHas(A, /Costs saved/);
+  const after = (await db(A)).bookings.find((b) => b.id === bk.id);
+  assert.deepEqual([after.sample_partner_id, after.sample_fee], [radha.id, 25]);
+  await openDetails(A); assert.match(await A.textContent('#details'), /Fee for taking it\s*₹25/);
   await nav(A, '#/admin/referrals?period=custom&from=2000-01-01&to=2099-12-31'); await A.waitForSelector('#rf-fees');
   const rc = await A.$$eval(`[data-fee="${radha.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
-  assert.equal(Number(rc[1]), 1); assert.match(rc[3], /₹25/); assert.match(rc[0], /Collection point/);
+  assert.ok(Number(rc[1]) >= 1); assert.match(rc[2], /₹25/); assert.match(rc[0], /Collection point/);
   const [dl] = await Promise.all([A.waitForEvent('download'), A.click('[data-csv]')]);
   const fs = await import('node:fs/promises');
-  assert.match(await fs.readFile(await dl.path(), 'utf8'), /^\ufeffName,Role,Phone,Samples,Rate per sample,Earned,Paid,Due/);
+  assert.match(await fs.readFile(await dl.path(), 'utf8'), /^\ufeffName,Role,Phone,Samples,Without a fee,Earned,Paid,Due/);
 });
 
 const stripNum = async (p, name) => {

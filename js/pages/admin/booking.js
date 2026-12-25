@@ -1,7 +1,7 @@
 // Admin booking page: one sheet.
 //   1. Who, when, Call / WhatsApp, and the one next step (stage.js) with the closing actions as quiet links.
 //   2. Tests & bill: what was booked, what is paid and due, the report.
-//   3. Details (folded): lab, collector, referred by, drawn by, prescription, notes.
+//   3. Details (folded): lab, phlebotomist, referred by, drawn by, prescription, notes.
 // Every step button runs from actions.js, the same code the Today queue uses.
 import { html, raw, render, $, money, fmtDateTime, toast, busy, statusBadge, STATUS, normalizePhone, confirmBox } from '../../ui.js';
 import { icon } from '../../icons.js';
@@ -18,7 +18,7 @@ import { NEW as NEW_REFERRER } from '../../referrals.js';
 import { referrerForm } from './referrals.js';
 import { stageOf, billOf, CLOSED } from '../../stage.js';
 import { wireActions, waFor, blackText } from './actions.js';
-import { bookingCost, categoryName, FEE_KINDS } from '../../money.js';
+import { bookingCost, categoryName, SAMPLE_POINT_KINDS } from '../../money.js';
 import { expenseDialog } from './money-shared.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
@@ -51,7 +51,7 @@ export default async function bookingAdmin(root, { id, query }) {
   const detailsOpen = sessionStorage.getItem(OPEN_KEY) === '1' || !!query?.get('details');
   const src = inv || b; // the bill once it exists, the booking before
   const costs = bookingCost(expenses, b.id, bill.total);
-  const partners = referrers.filter((r) => FEE_KINDS.includes(r.kind) && (r.active || r.id === b.sample_partner_id));
+  const partners = referrers.filter((r) => r.id === b.sample_partner_id || (SAMPLE_POINT_KINDS.includes(r.kind) && r.active));
   const usedHere = stock.moves.filter((m) => m.booking_id === b.id && m.reason === 'used').map((m) => `${stock.items.find((i) => i.id === m.item_id)?.name || 'Item'} × ${-m.qty}`);
   const drawnDone = ['sample_collected', 'completed', 'ghosted'].includes(b.status);
   setTitle(`${b.booking_no} · Admin`);
@@ -135,27 +135,28 @@ export default async function bookingAdmin(root, { id, query }) {
       </section>
 
       <details class="card sheet-more" id="details" ${detailsOpen ? 'open' : ''}>
-        <summary class="card-pad"><span class="side-title">Details</span><span class="muted small">Lab, collector, referred by, prescription, notes</span></summary>
+        <summary class="card-pad"><span class="side-title">Details</span><span class="muted small">Lab, phlebotomist, referred by, prescription, notes</span></summary>
         <div class="card-pad sheet-more-body">
           <dl class="detail-facts">
             ${labs.length > 1 || b.lab_id ? html`<div><dt><label for="bk-lab">Lab</label></dt><dd><select id="bk-lab" class="input">
               ${!labById(s, b.lab_id) ? html`<option value="" selected>Not set</option>` : ''}
               ${labs.map((l) => html`<option value="${l.id}" ${l.id === b.lab_id ? 'selected' : ''}>${l.name}</option>`)}</select></dd></div>` : ''}
-            ${home && collectors.length ? html`<div><dt><label for="bk-collector">Collector</label></dt><dd><select id="bk-collector" class="input" ${openStop ? '' : 'disabled'}>
+            ${collectors.length ? html`<div><dt><label for="bk-collector">Phlebotomist</label></dt><dd><select id="bk-collector" class="input" ${openStop ? '' : 'disabled'}>
                 <option value="">Not assigned</option>
                 ${sortedCollectors.map((c) => html`<option value="${c.id}" ${c.id === b.collector_id ? 'selected' : ''}>${c.name}${labById(s, c.lab_id) ? ` · ${labById(s, c.lab_id).name}` : ''}</option>`)}</select>
-              <a class="small" href="#/admin/routes?date=${b.slot_date}&lab=${b.lab_id || ''}">${icon('pin')} Day’s route</a></dd></div>` : ''}
+              ${home ? html`<a class="small" href="#/admin/routes?date=${b.slot_date}&lab=${b.lab_id || ''}">${icon('pin')} Day’s route</a>` : ''}</dd></div>` : ''}
             <div><dt><label for="bk-referrer">Referred by</label></dt><dd><select id="bk-referrer" class="input">
                 <option value="" ${b.referrer_id ? '' : 'selected'}>${!b.referrer_id && b.referred_by ? `“${b.referred_by}” (not on your list)` : 'Nobody / self'}</option>
                 ${referrers.filter((r) => r.active || r.id === b.referrer_id).map((r) => html`<option value="${r.id}" ${r.id === b.referrer_id ? 'selected' : ''}>${r.name}${r.place ? ` · ${r.place}` : ''}</option>`)}
                 <option value="${NEW_REFERRER}">+ Add a new referrer…</option></select></dd></div>
             ${collectors.length && b.status !== 'cancelled' ? html`<div><dt><label for="bk-drawn">Sample drawn by</label></dt><dd><select id="bk-drawn" class="input">
-                <option value="">${b.drawn_by && !collectors.some((c) => c.id === b.drawn_by) ? 'A former staff member' : 'Owner (no incentive)'}</option>
+                <option value="">${b.drawn_by && !collectors.some((c) => c.id === b.drawn_by) ? 'A former phlebotomist' : 'Me'}</option>
                 ${collectors.map((c) => html`<option value="${c.id}" ${c.id === b.drawn_by ? 'selected' : ''}>${c.name}</option>`)}</select></dd></div>` : ''}
-            ${partners.length && b.status !== 'cancelled' ? html`<div><dt><label for="bk-partner">Taken by a partner</label></dt><dd><select id="bk-partner" class="input">
-                <option value="">No (the lab’s own staff)</option>
-                ${partners.map((r) => html`<option value="${r.id}" ${r.id === b.sample_partner_id ? 'selected' : ''}>${r.name} · ${r.kind === 'pharmacy' ? 'collection point' : 'phlebotomist'}</option>`)}</select></dd></div>` : ''}
+            ${partners.length && b.status !== 'cancelled' ? html`<div><dt><label for="bk-partner">Taken at a pharmacy</label></dt><dd><select id="bk-partner" class="input">
+                <option value="">No</option>
+                ${partners.map((r) => html`<option value="${r.id}" ${r.id === b.sample_partner_id ? 'selected' : ''}>${r.name}</option>`)}</select></dd></div>` : ''}
             ${b.collected_at ? html`<div><dt>Sample taken</dt><dd>${fmtDateTime(b.collected_at)}${collector ? ` by ${collector.name}` : ''}${b.amount_collected != null ? html` · <b>${money(b.amount_collected)}</b>` : ''}${b.collected_mode ? ` (${b.collected_mode})` : ''}</dd></div>` : ''}
+            ${b.sample_fee != null ? html`<div><dt>Fee for taking it</dt><dd><b class="num">${money(b.sample_fee)}</b> <span class="muted small">(change in costs &amp; materials)</span></dd></div>` : ''}
             <div><dt>Prescription</dt><dd>${b.prescription_path ? html`<button class="link-btn" data-rx>View prescription</button> · ` : ''}<label class="link-btn rx-upload">${b.prescription_path ? 'Replace' : 'Attach a photo or PDF'}<input id="bk-rx" type="file" class="sr-only" accept="image/*,application/pdf" aria-label="${b.prescription_path ? 'Replace' : 'Attach'} prescription"></label></dd></div>
             ${b.notes ? html`<div><dt>Customer notes</dt><dd>${b.notes}</dd></div>` : ''}
           </dl>
@@ -195,7 +196,7 @@ export default async function bookingAdmin(root, { id, query }) {
     if (sel.id === 'bk-collector') {
       sel.disabled = true;
       // a new assignment goes to the end of that collector's day; reorder on Home visits
-      try { b = await api.updateBooking(b.id, { collector_id: sel.value || null, route_order: null }); toast(sel.value ? `Assigned to ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Collector removed'); }
+      try { b = await api.updateBooking(b.id, { collector_id: sel.value || null, route_order: null }); toast(sel.value ? `Assigned to ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Phlebotomist removed'); }
       catch (ex) { toast(ex.message, 'error'); sel.value = b.collector_id || ''; }
       sel.disabled = false;
     }
@@ -217,7 +218,7 @@ export default async function bookingAdmin(root, { id, query }) {
     }
     if (sel.id === 'bk-drawn') {
       sel.disabled = true;
-      try { b = await api.updateBooking(b.id, { drawn_by: sel.value || null }); toast(sel.value ? `Drawn by ${sel.selectedOptions[0].textContent}` : 'Drawn by the owner'); }
+      try { b = await api.updateBooking(b.id, { drawn_by: sel.value || null }); toast(sel.value ? `Drawn by ${sel.selectedOptions[0].textContent}` : 'Drawn by me'); }
       catch (ex) { toast(ex.message, 'error'); sel.value = b.drawn_by || ''; }
       sel.disabled = false;
     }

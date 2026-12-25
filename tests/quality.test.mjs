@@ -55,7 +55,7 @@ await test('register → book → admin collects, uploads report, bills → pati
   await nav(p, '#/cart'); await p.click('#to-checkout');
   await hashIs(p, /#\/login/); await p.click('.auth-switch a'); await hashIs(p, /#\/register/);
   const phone = '8' + String(Date.now()).slice(-9);
-  await p.fill('#f-name', 'Rina Barman'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'rina123');
+  await p.fill('#f-name', 'Rina Barman'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'rina1234');
   await p.click('#auth-form [type=submit]'); await hashIs(p, /#\/checkout$/);
   await p.fill('#c-age', '41'); await p.selectOption('#c-gender', 'F');
   await p.fill('#c-addr', 'Ward 7, near the post office, Falakata');
@@ -86,7 +86,7 @@ await test('register → book → admin collects, uploads report, bills → pati
   await logout(p);
 
   // the patient sees the finished booking, the report and the paid invoice
-  await login(p, phone, 'rina123');
+  await login(p, phone, 'rina1234');
   await nav(p, `#/account/booking/${booking.id}`);
   assert.match(await p.textContent('#app'), /Completed/);
   const [popup] = await Promise.all([p.waitForEvent('popup'), p.click('[data-report]')]);

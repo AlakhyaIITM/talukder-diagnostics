@@ -23,7 +23,9 @@ async function live() {
   const client = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
     auth: { persistSession: true, autoRefreshToken: true },
   });
-  const api = makeSupabaseApi(client, CONFIG);
+  const api = makeSupabaseApi(client, CONFIG, {
+    newClient: () => createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'td-new-staff' } }),
+  });
   if (pre) {
     for (const [name, early] of Object.entries(pre)) {
       const normal = api[name].bind(api);
