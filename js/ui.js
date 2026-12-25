@@ -97,6 +97,23 @@ export function toast(msg, type = 'ok') {
 // ---------- modal ----------
 /** Opens a modal. Returns {el, close}. onClose fires when dismissed. */
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+export const EASE_OUT = 'cubic-bezier(.23, 1, .32, 1)';
+export const EASE_DRAWER = 'cubic-bezier(.32, .72, 0, 1)'; // iOS sheet curve
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** How far el sits along its own width (x) or height (y) right now, mid-animation included: 0 = in place. */
+export const offsetShare = (el, axis = 'y') => {
+  const t = getComputedStyle(el).transform; if (!t || t === 'none') return 0;
+  const m = new DOMMatrix(t); const size = axis === 'x' ? el.offsetWidth : el.offsetHeight;
+  return size ? Math.min(1, Math.max(0, (axis === 'x' ? m.m41 : m.m42) / size)) : 0;
+};
+/** Animate el to `to` starting from where it is on screen now, even halfway through another animation,
+ *  so any open/close can be reversed mid-way without a jump. */
+export function moveFrom(el, to, { duration, easing = EASE_OUT } = {}) {
+  const cs = getComputedStyle(el), from = {};
+  for (const k of Object.keys(to)) from[k] = cs[k]; // read before cancelling: these are the live values
+  el.getAnimations().forEach((a) => a.cancel());
+  return el.animate([from, to], { duration, easing, fill: 'forwards' });
+}
 
 const openModals = new Set();
 /** Close every open dialog (the router calls this on navigation). */
@@ -127,7 +144,13 @@ export function modal(content, { wide = false, onClose } = {}) {
   const close = ({ instant = false } = {}) => {
     if (!openModals.delete(close)) return; // already closed
     if (instant) wrap.remove();
-    else { wrap.classList.add('closing'); wrap.inert = true; setTimeout(() => wrap.remove(), 200); }
+    else {
+      wrap.classList.add('closing'); wrap.inert = true; // clicks go to the page at once
+      const sheet = wrap.querySelector('.modal'), phone = matchMedia('(max-width: 639px)').matches;
+      const ms = Math.max(120, Math.round(200 * (1 - (phone ? offsetShare(sheet) : 0)))); // less way to go, less time
+      moveFrom(sheet, reducedMotion() ? { opacity: 0 } : phone ? { transform: 'translateY(100%)' } : { transform: 'scale(.96)', opacity: 0 }, { duration: ms });
+      moveFrom(wrap, { opacity: 0 }, { duration: ms }).finished.then(() => wrap.remove(), () => wrap.remove());
+    }
     if (!$('.modal-backdrop:not(.closing)')) document.body.classList.remove('no-scroll');
     document.removeEventListener('keydown', onKey);
     if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus({ preventScroll: true });
@@ -149,7 +172,8 @@ export function modal(content, { wide = false, onClose } = {}) {
   dialog.tabIndex = -1;
   const heading = dialog.querySelector('h1, h2, h3');
   if (heading) { heading.id ||= `dlg-${Date.now().toString(36)}`; dialog.setAttribute('aria-labelledby', heading.id); }
-  setTimeout(() => (first || dialog).focus({ preventScroll: true }), 30);
+  // ...unless the person (or a keyboard user) has already moved into a field: never pull focus back
+  setTimeout(() => { if (!dialog.contains(document.activeElement) || document.activeElement === dialog) (first || dialog).focus({ preventScroll: true }); }, 30);
   sheetDrag(wrap, dialog, () => close({ instant: true }));
   return { el: wrap, close };
 }
@@ -158,7 +182,7 @@ export function modal(content, { wide = false, onClose } = {}) {
 // Apple-style: the sheet follows the finger 1:1 from where it was grabbed, resists being pulled up
 // (rubber band), and on release projects the flick's momentum to decide close or stay. The release
 // keeps the finger's speed, so there's no seam between dragging and animating.
-const SHEET_EASE = 'cubic-bezier(.32, .72, 0, 1)'; // iOS sheet curve
+const SHEET_EASE = EASE_DRAWER;
 const rubberband = (over, dim, c = 0.55) => (over * dim * c) / (dim + c * Math.abs(over));
 const project = (v, d = 0.99) => ((v / 1000) * d) / (1 - d); // px/s → px the flick would still travel (0.99: snappier than scrolling)
 

@@ -428,8 +428,32 @@ await test('motion: the cart bar rises once, then its total crossfades; phone sh
   });
   assert.match(sheet.from, /translateY\(100%\)/); assert.equal(sheet.ease, 'cubic-bezier(0.32, 0.72, 0, 1)');
   await q.click('.menu-btn'); await q.waitForSelector('.mobile-nav.open');
-  const nav = await q.$eval('.mobile-nav-panel', (el) => { const a = el.getAnimations()[0]; return { from: a.effect.getKeyframes()[0].transform, ease: getComputedStyle(el).animationTimingFunction }; });
+  const nav = await q.$eval('.mobile-nav-panel', (el) => { const a = el.getAnimations()[0]; return { from: a.effect.getKeyframes()[0].transform, ease: a.effect.getTiming().easing }; });
   assert.match(nav.from, /translateX\(100%\)/); assert.equal(nav.ease, 'cubic-bezier(0.32, 0.72, 0, 1)');
+  await q.click('.mnav-close'); await q.waitForFunction(() => !document.querySelector('.mobile-nav.open, .mobile-nav.closing'));
+  // interrupted halfway, each one turns around from where it is: no frame snaps back toward where it started
+  const turns = await q.evaluate(async () => {
+    const { modal } = await import('/js/ui.js');
+    const frame = () => new Promise(requestAnimationFrame), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const x = () => document.querySelector('.mobile-nav-panel').getBoundingClientRect().left;
+    const out = {};
+    document.querySelector('.menu-btn').click(); await wait(80); const a0 = x();          // opening, ~30%
+    document.querySelector('.mnav-close').click(); await frame(); out.menuClose = x() - a0; // must not jump left (more open)
+    await wait(60); const b0 = x();
+    document.querySelector('.menu-btn').click(); await frame(); out.menuReopen = b0 - x(); // must not jump right (further out)
+    out.menuShown = !!document.querySelector('.mobile-nav.open');
+    document.querySelector('.mnav-close').click(); await wait(400);
+    const d = modal('<h2>x</h2>'); const sh = d.el.querySelector('.modal');
+    await wait(90); const c0 = sh.getBoundingClientRect().top;
+    d.close(); await frame(); out.sheetClose = sh.getBoundingClientRect().top - c0;       // must not jump up (more open)
+    await wait(400); out.sheetGone = !d.el.isConnected;
+    return out;
+  });
+  assert.ok(turns.menuClose > -8, `menu jumped open by ${-turns.menuClose}px when closed mid-opening`);
+  assert.ok(turns.menuReopen > -8, `menu jumped out by ${-turns.menuReopen}px when reopened mid-closing`);
+  assert.ok(turns.menuShown, 'reopened menu stays open');
+  assert.ok(turns.sheetClose > -8, `sheet jumped up by ${-turns.sheetClose}px when closed mid-rise`);
+  assert.ok(turns.sheetGone, 'closed sheet is removed');
   await m.close();
 });
 

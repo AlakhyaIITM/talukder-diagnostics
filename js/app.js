@@ -1,7 +1,7 @@
 // App shell: router, header, footer, floating buttons.
 import { api } from './api/index.js';
 import { store, loadBase, subscribe, notify, toggleCart, cartItems, isAdmin, isCollector, inCart } from './store.js';
-import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone, swapFx, raw } from './ui.js';
+import { html, render, $, money, toast, waLink, esc, closeAllModals, trapTab, phonesOf, fmtPhone, swapFx, raw, moveFrom, offsetShare, reducedMotion, EASE_OUT, EASE_DRAWER } from './ui.js';
 import { icon } from './icons.js';
 import { labsOf, labPlace, mapsDirections, labsOpenState } from './labs.js';
 import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
@@ -317,13 +317,30 @@ function renderDemoBanner() {
     <button class="link-btn" data-reset-demo>Reset demo data</button>`;
 }
 
+// The phone menu slides in from the right edge and back out to it, always from where it is right now:
+// closing it while it opens, or opening it again while it closes, turns it around without a jump.
+function slideMenu(nav, open) {
+  const panel = nav.querySelector('.mobile-nav-panel');
+  const onScreen = nav.classList.contains('open') || nav.classList.contains('closing');
+  nav.classList.toggle('open', open); nav.classList.toggle('closing', !open);
+  const reduce = reducedMotion();
+  if (open && !onScreen) { // from hidden: start at the edge
+    [nav, panel].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    nav.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: EASE_OUT, fill: 'forwards' });
+    if (!reduce) panel.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 260, easing: EASE_DRAWER, fill: 'forwards' });
+    return;
+  }
+  const share = offsetShare(panel, 'x'); // how far out it is now
+  const ms = Math.max(120, Math.round(open ? 260 * share : 200 * (1 - share)));
+  if (!reduce) moveFrom(panel, { transform: open ? 'none' : 'translateX(100%)' }, { duration: ms, easing: open ? EASE_DRAWER : EASE_OUT });
+  const fade = moveFrom(nav, { opacity: open ? 1 : 0 }, { duration: open ? 150 : ms });
+  // hidden once fully out; a reopen cancels this animation, so a stale close never hides it
+  if (!open) fade.finished.then(() => { nav.classList.remove('closing'); [nav, panel].forEach((el) => el.getAnimations().forEach((a) => a.cancel())); }, () => {});
+}
+
 function closeMenus() {
   const nav = $('#mobile-nav');
-  if (nav?.classList.contains('open')) { // slide back out to the right, where it came from
-    nav.classList.add('closing');
-    clearTimeout(nav._closing); nav._closing = setTimeout(() => nav.classList.remove('closing'), 200);
-  }
-  nav?.classList.remove('open');
+  if (nav?.classList.contains('open')) slideMenu(nav, false);
   $('#user-menu')?.classList.remove('open');
   document.body.classList.remove('no-scroll');
 }
@@ -359,7 +376,7 @@ document.addEventListener('click', async (e) => {
     catch { toast(`Your code: ${code}`); }
     return;
   }
-  if (t.closest('[data-open-menu]')) { $('#mobile-nav').classList.remove('closing'); $('#mobile-nav').classList.add('open'); document.body.classList.add('no-scroll'); $('.mnav-links a')?.focus({ preventScroll: true }); return; }
+  if (t.closest('[data-open-menu]')) { slideMenu($('#mobile-nav'), true); document.body.classList.add('no-scroll'); $('.mnav-links a')?.focus({ preventScroll: true }); return; }
   if (t.closest('[data-close-btn]')) { closeMenus(); $('[data-open-menu]')?.focus(); return; }
   if (t.closest('[data-close-menu]') && (t.id === 'mobile-nav' || t.closest('.mobile-nav-panel a'))) { closeMenus(); }
   if (t.closest('[data-toggle-user]')) { const open = $('#user-menu').classList.toggle('open'); t.closest('[data-toggle-user]').setAttribute('aria-expanded', open); return; }

@@ -268,20 +268,15 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
 
 /* phone menu: a sheet from the right with big links, the account below and the call buttons at the bottom */
 .mobile-nav { position: fixed; inset: 0; z-index: var(--z-drawer); background: rgba(0, 0, 0, .32); display: none; }
-.mobile-nav.open { display: block; animation: fade var(--fast) var(--ease-out); }
+.mobile-nav.open { display: block; }
 .mobile-nav-panel {
   position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 88vw); background: var(--card);
   padding: calc(10px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow-lg); overflow-y: auto; overscroll-behavior: contain;
-  animation: drawer-in 260ms var(--ease-drawer);
 }
-/* enters from where it leaves: the right edge */
-@keyframes drawer-in { from { transform: translateX(100%); } }
-/* closing leaves the way it came: back out to the right */
-.mobile-nav.closing { display: block; pointer-events: none; animation: fade-out 200ms var(--ease-out) forwards; }
-.mobile-nav.closing .mobile-nav-panel { animation: drawer-out 200ms var(--ease-out) forwards; }
-@keyframes drawer-out { to { transform: translateX(100%); } }
-@keyframes fade-out { to { opacity: 0; } }
+/* it slides in from the right edge and back out to it (js/app.js slideMenu), always from where it is,
+   so it can be closed while opening or reopened while closing */
+.mobile-nav.closing { display: block; pointer-events: none; }
 .mnav-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px 12px; color: var(--muted); font-size: .9rem; font-weight: var(--w-semibold); }
 .mnav-close { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--fill-2); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
 .mnav-close:active { background: var(--fill); }
@@ -1407,12 +1402,8 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* the phone sheet rises from the bottom edge, where it leaves and where a swipe sends it */
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes modal-in { from { transform: scale(.96); opacity: 0; } }
-/* exits retrace the entrance: the phone sheet slides down, the desktop dialog shrinks back */
-.modal-backdrop.closing { pointer-events: none; animation: fade-out 200ms var(--ease-out) forwards; }
-.modal-backdrop.closing .modal { animation: sheet-out 200ms var(--ease-out) forwards; }
-@media (min-width: 640px) { .modal-backdrop.closing .modal { animation-name: modal-out; } }
-@keyframes sheet-out { to { transform: translateY(100%); } }
-@keyframes modal-out { to { transform: scale(.96); opacity: 0; } }
+/* exits retrace the entrance (js/ui.js modal close), starting from where the sheet is, even mid-entrance */
+.modal-backdrop.closing { pointer-events: none; }
 /* phone sheets: a grab handle; the handle and the title can be dragged down to close */
 .sheet-handle { display: none; }
 @media (max-width: 639px) {
@@ -1456,14 +1447,10 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
   @keyframes dot-in { from { opacity: 0; } }
   @keyframes check-pop { from { opacity: 0; } }
   @keyframes pop-in { from { opacity: 0; } }
-  @keyframes drawer-in { from { opacity: 0; } }
   @keyframes sheet-in { from { opacity: 0; } }
   @keyframes modal-in { from { opacity: 0; } }
   @keyframes bar-in { from { opacity: 0; } }
   @keyframes pill-in { from { opacity: 0; } }
-  @keyframes drawer-out { to { opacity: 0; } }
-  @keyframes sheet-out { to { opacity: 0; } }
-  @keyframes modal-out { to { opacity: 0; } }
   *, *::before, *::after { animation-delay: 0ms !important; }
   .toast { transform: none !important; }
   .item-card:hover, .pkg-card:hover, .cat-tile:hover { transform: none !important; }
