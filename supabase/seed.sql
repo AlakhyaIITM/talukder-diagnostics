@@ -452,7 +452,7 @@ insert into public.settings (id, data) values
   "phone": "7602796041",
   "phone2": "7479126549",
   "whatsapp": "7602796041",
-  "email": "info@talukderdiagnostics.in",
+  "email": "talukders.diagnostics@gmail.com",
   "labs": [
     {
       "id": "falakata",

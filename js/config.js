@@ -12,10 +12,11 @@ export const CONFIG = {
   SUPABASE_URL: 'https://wvvpoiqdhtsunorhsary.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_04i9O2Oxvi8NclkL_UyrIQ_tJAU4ntU', // publishable key (public by design)
 
-  // Customers log in with phone + password. Internally each phone number
-  // is turned into a placeholder e-mail like 919876543210@<this domain>.
-  // No mail is ever sent to it. Don't change it after customers sign up.
-  PHONE_LOGIN_DOMAIN: 'phone.talukderdiagnostics.in',
+  // Customers log in with phone + password. Internally each phone number is turned into
+  // a login e-mail: {phone} becomes 919876543210. Supabase only accepts addresses on a real
+  // mail domain, so this uses the lab's own Gmail with a +tag (mail to any +tag lands in
+  // that inbox). With "Confirm email" off, no mail is sent. Don't change it after people sign up.
+  PHONE_LOGIN_EMAIL: 'talukders.diagnostics+{phone}@gmail.com',
 
   // Optional: a Google Maps Embed API key (free, unlimited use; needs a Google Cloud project).
   // Empty = the standard keyless Google map, which works just as well for a pin.

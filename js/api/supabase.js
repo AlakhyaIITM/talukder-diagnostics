@@ -32,7 +32,11 @@ export async function fetchAll(build, page = PAGE) {
 const clean = (o) => { const c = { ...o }; for (const k in c) if (c[k] === undefined) delete c[k]; return c; };
 
 export function makeSupabaseApi(sb, CONFIG) {
-  const phoneEmail = (phone) => `${CONFIG.COUNTRY_CODE}${normalizePhone(phone)}@${CONFIG.PHONE_LOGIN_DOMAIN}`;
+  // PHONE_LOGIN_EMAIL ('name+{phone}@domain') or, in older configs and tests, PHONE_LOGIN_DOMAIN
+  const phoneEmail = (phone) => {
+    const id = `${CONFIG.COUNTRY_CODE}${normalizePhone(phone)}`;
+    return CONFIG.PHONE_LOGIN_EMAIL ? CONFIG.PHONE_LOGIN_EMAIL.replace('{phone}', id) : `${id}@${CONFIG.PHONE_LOGIN_DOMAIN}`;
+  };
 
   let profileCache = null;
   async function loadProfile() {

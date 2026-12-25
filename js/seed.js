@@ -21,7 +21,7 @@ export const SETTINGS = {
   phone: '7602796041',
   phone2: '7479126549',
   whatsapp: '7602796041',
-  email: 'info@talukderdiagnostics.in',
+  email: 'talukders.diagnostics@gmail.com',
   // The two labs, from their Google Maps listings. pin = exact location (directions, collectors'
   // routes); map_query = name and address for the embedded map, which then shows the Google listing.
   labs: [
