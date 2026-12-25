@@ -12,7 +12,9 @@ const TYPES = {
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.pdf': 'application/pdf',
 };
 
-export function startServer(port = 0) {
+// demo: serve js/config.js with the Supabase keys blanked, so the site runs in demo mode
+// (the browser tests use this; the real config points at the live project).
+export function startServer(port = 0, { demo = false } = {}) {
   const server = createServer(async (req, res) => {
     try {
       let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -22,6 +24,7 @@ export function startServer(port = 0) {
       if (!(await stat(file)).isFile()) throw new Error('not a file');
       const type = TYPES[extname(file)] || 'application/octet-stream';
       let body = await readFile(file);
+      if (demo && p === '/js/config.js') body = Buffer.from(body.toString('utf8').replace(/(SUPABASE_URL|SUPABASE_ANON_KEY): '[^']*'/g, "$1: ''"));
       const headers = { 'Content-Type': type, 'Cache-Control': 'no-store' };
       // compress text like Cloudflare Pages does, so load-time measurements are realistic
       if (/text|javascript|json|svg|manifest/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
@@ -35,6 +38,6 @@ export function startServer(port = 0) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const s = await startServer(Number(process.argv[2]) || 8080);
+  const s = await startServer(Number(process.argv[2]) || 8080, { demo: process.argv.includes('--demo') });
   console.log(`Serving on http://127.0.0.1:${s.address().port}`);
 }

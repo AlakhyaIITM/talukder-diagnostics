@@ -9,8 +9,8 @@
 // =====================================================================
 
 export const CONFIG = {
-  SUPABASE_URL: '',        // e.g. 'https://abcdxyz.supabase.co'
-  SUPABASE_ANON_KEY: '',   // Project Settings → API → anon public key
+  SUPABASE_URL: 'https://wvvpoiqdhtsunorhsary.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_04i9O2Oxvi8NclkL_UyrIQ_tJAU4ntU', // publishable key (public by design)
 
   // Customers log in with phone + password. Internally each phone number
   // is turned into a placeholder e-mail like 919876543210@<this domain>.

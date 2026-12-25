@@ -29,12 +29,13 @@ Design: Apple-inspired and accessible: no WCAG 2.2 AA problems found by axe-core
 ## Tech
 Plain HTML, CSS and JavaScript (no build step) · Supabase (Postgres, Auth, Storage, Row Level Security) · Cloudflare Pages · GitHub Actions keep-alive.
 
-Without Supabase keys the site runs in **demo mode**, with fake data stored in the browser.
+`js/config.js` points at the live Supabase project. Without keys (or with `npm run start:demo`) the site runs in **demo mode**, with fake data stored in the browser.
 
 ## Run locally
 ```bash
 npm install
-npm start          # http://127.0.0.1:8080 (demo mode, fake data)
+npm run start:demo # http://127.0.0.1:8080 (demo mode, fake data)
+npm start          # http://127.0.0.1:8080 (the live database: real data)
 ```
 Demo logins are shown in the yellow banner. Sample collectors: **9000000009 / collect123** (Falakata) and **9000000008 / collect123** (Jateswar).
 

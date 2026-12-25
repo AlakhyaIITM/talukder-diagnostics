@@ -3,7 +3,7 @@
 import { chromium } from 'playwright-core';
 import { startServer } from './serve.mjs';
 const out = process.argv[2];
-const s = await startServer(0); const B = `http://127.0.0.1:${s.address().port}/`;
+const s = await startServer(0, { demo: true }); const B = `http://127.0.0.1:${s.address().port}/`;
 const br = await chromium.launch({ channel: 'msedge' });
 const p = await (await br.newContext({ viewport: { width: 375, height: 760 }, deviceScaleFactor: 2 })).newPage();
 await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));

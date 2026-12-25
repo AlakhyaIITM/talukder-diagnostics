@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { startServer } from '../tools/serve.mjs';
 
-const server = await startServer(0);
+const server = await startServer(0, { demo: true });
 const BASE = `http://127.0.0.1:${server.address().port}/`;
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });

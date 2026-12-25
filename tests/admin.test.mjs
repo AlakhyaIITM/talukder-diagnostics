@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { startServer } from '../tools/serve.mjs';
 
-const server = await startServer(0);
+const server = await startServer(0, { demo: true });
 const BASE = `http://127.0.0.1:${server.address().port}/`;
 let browser;
 for (const channel of ['msedge', 'chrome']) { try { browser = await chromium.launch({ channel }); break; } catch { /* next */ } }

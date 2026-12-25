@@ -14,7 +14,7 @@ How to run the lab from the website. You need a phone or computer with a browser
 
 Admin pages leave out the shop links and the site footer, so only your work is on screen.
 
-> Trying it out? Without Supabase keys the site runs in **demo mode** with fake data. Log in as admin with **9999999999 / admin123**. Nothing you do there reaches real customers.
+> Trying it out? A copy run with `npm run start:demo` (or without Supabase keys) is in **demo mode** with fake data. Log in as admin with **9999999999 / admin123**. Nothing you do there reaches real customers.
 
 ---
 
