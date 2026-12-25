@@ -107,7 +107,7 @@ function settleRows(root, before) {
     const r = el.getBoundingClientRect();
     if (!r.height || r.bottom < 0 || r.top > vh) continue;
     const was = before.get(keyOf(el));
-    if (was == null) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    if (was == null) el.animate([{ opacity: 0, translate: '0 -4px' }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' }); // drops into the gap the others made
     else if (Math.abs(was - r.top) > 1) el.animate([{ translate: `0 ${was - r.top}px` }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.23, 1, .32, 1)' });
   }
 }

@@ -173,22 +173,23 @@ function sheetDrag(wrap, sheet, dismiss) {
   };
   // grab the top strip (handle + title), anywhere that isn't a control
   sheet.addEventListener('pointerdown', (e) => {
+    if (start) return; // one finger drives the sheet: a second one mustn't make it jump
     if (e.pointerType === 'mouse' || !matchMedia('(max-width: 639px)').matches) return;
     if (!handle.contains(e.target) && !(e.clientY - sheet.getBoundingClientRect().top < 56 && !e.target.closest('button, a, input, select, textarea, label'))) return;
-    start = { y: e.clientY, from: y }; history = [{ y: e.clientY, t: e.timeStamp }];
+    start = { y: e.clientY, from: y, id: e.pointerId }; history = [{ y: e.clientY, t: e.timeStamp }];
     try { sheet.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     sheet.style.transition = 'none'; wrap.style.transition = 'none';
     sheet.style.animation = 'none'; // a sheet still sliding in can be caught mid-way
   });
   sheet.addEventListener('pointermove', (e) => {
-    if (!start) return;
+    if (!start || e.pointerId !== start.id) return;
     const dy = start.from + e.clientY - start.y;
     set(dy >= 0 ? dy : rubberband(dy, sheet.offsetHeight));
     history.push({ y: e.clientY, t: e.timeStamp });
     while (history.length > 2 && e.timeStamp - history[0].t > 100) history.shift();
   });
   const end = (e) => {
-    if (!start) return;
+    if (!start || e.pointerId !== start.id) return;
     start = null;
     const first = history[0], last = history[history.length - 1];
     const v = last && last.t > first.t ? ((last.y - first.y) / (last.t - first.t)) * 1000 : 0; // px/s

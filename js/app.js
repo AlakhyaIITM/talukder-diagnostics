@@ -298,9 +298,14 @@ function renderFloating() {
     </nav>`;
   }
   const was = document.querySelector('#floating .dock-main b')?.textContent;
+  const barWas = document.querySelector('#floating .cart-bar b')?.textContent;
   render($('#floating'), html`${bar}${wa}${dock}`);
   const main = document.querySelector('#floating .dock-main');
   if (was && main && main.querySelector('b').textContent !== was) swapFx(main.firstElementChild); // the cart line changed: show it, don't flicker
+  // the cart bar rises in only when it first appears; after that a new total crossfades (no replay on every add or page)
+  const cbar = document.querySelector('#floating .cart-bar');
+  if (cbar && barWas == null) cbar.classList.add('enter');
+  else if (cbar && cbar.querySelector('b').textContent !== barWas) swapFx(cbar.firstElementChild);
 }
 
 function renderDemoBanner() {
@@ -342,7 +347,7 @@ document.addEventListener('click', async (e) => {
     if (adding) {
       if (matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(10);
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        $('.cart-count')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+        $('.cart-count')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' }); // small, so a quick second add never shows a jump
       }
     }
     return;

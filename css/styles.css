@@ -49,6 +49,7 @@
 
   /* motion */
   --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1); /* iOS sheet/drawer curve, the same one the sheet drag uses */
   --ease: cubic-bezier(.25, .1, .25, 1);
   --fast: 150ms;
   --med: 220ms;
@@ -266,9 +267,10 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
   position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 88vw); background: var(--card);
   padding: calc(10px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow-lg); overflow-y: auto; overscroll-behavior: contain;
-  animation: drawer-in var(--med) var(--ease-out);
+  animation: drawer-in 260ms var(--ease-drawer);
 }
-@keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
+/* enters from where it leaves: the right edge */
+@keyframes drawer-in { from { transform: translateX(100%); } }
 /* closing leaves the way it came: back out to the right */
 .mobile-nav.closing { display: block; pointer-events: none; animation: fade-out 200ms var(--ease-out) forwards; }
 .mobile-nav.closing .mobile-nav-panel { animation: drawer-out 200ms var(--ease-out) forwards; }
@@ -1258,8 +1260,9 @@ a.admin-stat[href]:active { transform: scale(.98); }
   position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: calc(var(--z-float) + 1);
   background: rgba(29, 29, 31, .92); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   color: #fff; border-radius: 22px; padding: 10px 10px 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .24); animation: bar-in var(--med) var(--ease-out);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .24);
 }
+.cart-bar.enter { animation: bar-in var(--med) var(--ease-out); } /* first appearance only */
 @keyframes bar-in { from { opacity: 0; transform: translateY(12px); } }
 .cart-bar > div { min-width: 0; }
 .cart-bar b { font-size: 1rem; font-weight: var(--w-semibold); }
@@ -1377,11 +1380,12 @@ body.has-cart-bar main { padding-bottom: 84px; }
 .toast { text-align: center; text-wrap: balance; }
 /* with the cart bar showing, toasts sit above it instead of on top of it */
 body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
-.live-pill { position: fixed; z-index: var(--z-toast); left: 0; right: 0; margin: 0 auto; width: max-content; top: calc(76px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 10px 30px rgba(0, 0, 0, .16); font-weight: var(--w-medium); animation: toast-in var(--med) var(--ease-out); }
+.live-pill { position: fixed; z-index: var(--z-toast); left: 0; right: 0; margin: 0 auto; width: max-content; top: calc(76px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 10px 30px rgba(0, 0, 0, .16); font-weight: var(--w-medium); animation: pill-in var(--med) var(--ease-out); }
+/* the pill sits under the header, so it drops from above rather than rising like a toast */
+@keyframes pill-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
 .toast.out { opacity: 0; transform: translateY(6px); }
 /* toasts enter with a transition, not keyframes, so a new one arriving mid-animation never restarts the others */
 @starting-style { .toast { opacity: 0; transform: translateY(100%); } }
-@keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
 /* press feedback: instant on touch-down, for every pressable thing (big rows tint, small ones shrink) */
 .option-card, .date-chip, .slot-chip, .seg-links a, .segmented button, .user-chip { transition-property: background-color, color, box-shadow, transform; }
@@ -1391,9 +1395,10 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* modal / sheet */
 .modal-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: rgba(0, 0, 0, .32); display: flex; align-items: flex-end; justify-content: center; padding: 0; animation: fade var(--fast) var(--ease-out); overscroll-behavior: contain; }
 @media (min-width: 640px) { .modal-backdrop { align-items: center; padding: 20px; } }
-.modal { position: relative; background: var(--card); width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; border-radius: 24px 24px 0 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-lg); animation: sheet-in 280ms var(--ease-out); }
-@media (min-width: 640px) { .modal { border-radius: 24px; padding: 26px; animation-name: modal-in; animation-duration: var(--med); } }
-@keyframes sheet-in { from { transform: translateY(32px); opacity: .6; } }
+.modal { position: relative; background: var(--card); width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; border-radius: 24px 24px 0 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-lg); animation: sheet-in 300ms var(--ease-drawer); }
+@media (min-width: 640px) { .modal { border-radius: 24px; padding: 26px; animation-name: modal-in; animation-duration: var(--med); animation-timing-function: var(--ease-out); } }
+/* the phone sheet rises from the bottom edge, where it leaves and where a swipe sends it */
+@keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes modal-in { from { transform: scale(.96); opacity: 0; } }
 /* exits retrace the entrance: the phone sheet slides down, the desktop dialog shrinks back */
 .modal-backdrop.closing { pointer-events: none; animation: fade-out 200ms var(--ease-out) forwards; }
@@ -1448,7 +1453,7 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
   @keyframes sheet-in { from { opacity: 0; } }
   @keyframes modal-in { from { opacity: 0; } }
   @keyframes bar-in { from { opacity: 0; } }
-  @keyframes toast-in { from { opacity: 0; } }
+  @keyframes pill-in { from { opacity: 0; } }
   @keyframes drawer-out { to { opacity: 0; } }
   @keyframes sheet-out { to { opacity: 0; } }
   @keyframes modal-out { to { opacity: 0; } }

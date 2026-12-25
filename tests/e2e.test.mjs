@@ -403,6 +403,36 @@ await test('accessibility basics: skip link, live region, labels, no tiny tap ta
   }).map((el) => `${el.textContent.trim().slice(0, 20)} ${Math.round(el.getBoundingClientRect().height)}px`));
   assert.deepEqual(small, [], 'tap targets under 36px');
 });
+await test('motion: the cart bar rises once, then its total crossfades; phone sheet and menu enter on the drawer curve from the edge they leave by', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 800 } });
+  const p = await ctx.newPage();
+  await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+  await p.goto(BASE + '#/tests'); await p.waitForSelector('.item-card [data-cart-id]');
+  await p.evaluate(() => localStorage.removeItem('td_cart'));
+  const adds = await p.$$('.item-card [data-cart-id]');
+  await adds[0].click(); await p.waitForSelector('#floating .cart-bar');
+  assert.ok(await p.$('#floating .cart-bar.enter'), 'first appearance rises in');
+  await adds[1].click(); await p.waitForFunction(() => /2 tests/.test(document.querySelector('#floating .cart-bar b')?.textContent || ''));
+  assert.equal(await p.$('#floating .cart-bar.enter'), null, 'a second add does not replay the entrance');
+  await p.evaluate(() => { location.hash = '#/offers'; }); await p.waitForTimeout(400);
+  assert.equal(await p.$('#floating .cart-bar.enter'), null, 'nor does changing page');
+  await ctx.close();
+  // phone: the sheet and the menu
+  const m = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
+  const q = await m.newPage();
+  await q.goto(BASE + '#/tests'); await q.waitForSelector('.item-card');
+  const sheet = await q.evaluate(async () => {
+    const { modal } = await import('/js/ui.js'); const d = modal('<h2>x</h2>');
+    const a = d.el.querySelector('.modal').getAnimations()[0]; const kf = a.effect.getKeyframes()[0];
+    const r = { from: kf.transform, ease: getComputedStyle(d.el.querySelector('.modal')).animationTimingFunction }; d.close({ instant: true }); return r;
+  });
+  assert.match(sheet.from, /translateY\(100%\)/); assert.equal(sheet.ease, 'cubic-bezier(0.32, 0.72, 0, 1)');
+  await q.click('.menu-btn'); await q.waitForSelector('.mobile-nav.open');
+  const nav = await q.$eval('.mobile-nav-panel', (el) => { const a = el.getAnimations()[0]; return { from: a.effect.getKeyframes()[0].transform, ease: getComputedStyle(el).animationTimingFunction }; });
+  assert.match(nav.from, /translateX\(100%\)/); assert.equal(nav.ease, 'cubic-bezier(0.32, 0.72, 0, 1)');
+  await m.close();
+});
+
 await test('reduced-motion users get fades but no movement; the spinner still turns', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   const p = await ctx.newPage();
