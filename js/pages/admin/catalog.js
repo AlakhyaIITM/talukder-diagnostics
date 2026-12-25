@@ -149,7 +149,7 @@ export default async function catalogPage(root, { query }) {
         ${isPkg ? html`<div class="field"><label for="it-tag">For whom</label><input id="it-tag" name="tag" value="${it.tag || ''}" placeholder="e.g. Women, Seniors, Diabetes…"></div>`
           : html`<div class="field-row">
             <div class="field"><label for="it-cat">Category</label><input id="it-cat" name="category" list="it-cats" required value="${it.category || ''}" placeholder="e.g. Vitamins & Minerals…"><datalist id="it-cats">${categories().map((c) => html`<option value="${c}"></option>`)}</datalist></div>
-            <div class="field"><label for="it-params">Parameters</label><input id="it-params" name="parameters" type="number" min="0" value="${it.parameters ?? ''}" placeholder="e.g. 24…"></div></div>`}
+            <div class="field"><label for="it-params">Parameters</label><input id="it-params" name="parameters" type="number" inputmode="numeric" min="0" value="${it.parameters ?? ''}" placeholder="e.g. 24…"></div></div>`}
         <div class="field-row">
           <div class="field"><label for="it-sample">Sample</label><input id="it-sample" name="sample_type" value="${it.sample_type || (isPkg ? 'Blood & Urine' : 'Blood')}"></div>
           <div class="field"><label for="it-time">Report in</label><input id="it-time" name="report_time" value="${it.report_time || 'Same day'}"></div>

@@ -433,6 +433,39 @@ await test('motion: the cart bar rises once, then its total crossfades; phone sh
   await m.close();
 });
 
+await test('phone: no sideways scroll on 360px, inputs never zoom, status bar follows the header, controls aren\'t selectable, text buttons have a finger-sized hit area', async () => {
+  const m = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const q = await m.newPage();
+  await q.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+  const bar = () => q.$eval('meta[name="theme-color"]', (el) => el.content);
+  for (const h of ['#/', '#/tests', '#/packages', '#/offers', '#/contact', '#/cart', '#/login', '#/register']) {
+    await q.goto(BASE + h); await q.waitForFunction(() => document.body.dataset.nav); await q.waitForTimeout(300);
+    const wide = await q.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(wide <= 0, `${h} scrolls sideways by ${wide}px`);
+    const small = await q.$$eval('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), select, textarea',
+      (els) => els.filter((e) => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.id || e.name));
+    assert.deepEqual(small, [], `${h}: inputs under 16px make iOS zoom`);
+  }
+  // the dark header over the hero paints the status bar dark; past the hero (and on other pages) it is white again
+  await q.goto(BASE + '#/'); await q.waitForSelector('.hero');
+  assert.equal(await bar(), '#134e4a');
+  await q.evaluate(() => scrollTo(0, document.querySelector('.hero').offsetHeight + 200));
+  await q.waitForFunction(() => document.querySelector('meta[name="theme-color"]').content === '#ffffff');
+  await q.evaluate(() => scrollTo(0, 0)); await q.waitForFunction(() => document.querySelector('meta[name="theme-color"]').content === '#134e4a');
+  await q.evaluate(() => { location.hash = '#/tests'; }); await q.waitForSelector('.item-card');
+  assert.equal(await bar(), '#ffffff');
+  // a long press selects page text, never a button label
+  assert.equal(await q.$eval('.item-card .btn', (el) => getComputedStyle(el).userSelect), 'none');
+  assert.notEqual(await q.$eval('.item-card h3, .item-card p', (el) => getComputedStyle(el).userSelect), 'none');
+  // the phone sheet fits the visible screen (dvh), not the screen with the address bar hidden
+  const fit = await q.evaluate(async () => { const { modal } = await import('/js/ui.js'); const d = modal('<h2>x</h2>'); const mh = getComputedStyle(d.el.querySelector('.modal')).maxHeight; d.close({ instant: true }); return { mh: parseFloat(mh), h: innerHeight }; });
+  assert.ok(Math.abs(fit.mh - fit.h * 0.92) < 1, `sheet max-height ${fit.mh} vs ${fit.h}`);
+  // a text-sized button answers a tap 10px above its text
+  const hit = await q.evaluate(() => { const b = document.querySelector('.link-btn'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top - 10)?.closest('.link-btn') === b; });
+  assert.ok(hit, 'link button hit area');
+  await m.close();
+});
+
 await test('reduced-motion users get fades but no movement; the spinner still turns', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   const p = await ctx.newPage();

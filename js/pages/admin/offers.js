@@ -72,12 +72,12 @@ export default async function offersPage(root) {
         <div class="field"><label for="of-desc">Short description</label><input id="of-desc" name="description" value="${o.description || ''}" placeholder="Shown on the offers page…"></div>
         <div class="field-row three">
           <div class="field"><label for="of-type">Discount</label><select id="of-type" name="discount_type"><option value="percent" ${o.discount_type === 'percent' ? 'selected' : ''}>% off</option><option value="flat" ${o.discount_type === 'flat' ? 'selected' : ''}>₹ off</option></select></div>
-          <div class="field"><label for="of-value">Value</label><input id="of-value" name="value" type="number" min="0" step="1" required value="${o.value ?? ''}"></div>
-          <div class="field"><label for="of-max">Max discount (₹)</label><input id="of-max" name="max_discount" type="number" min="0" value="${o.max_discount ?? ''}" placeholder="No limit"></div>
+          <div class="field"><label for="of-value">Value</label><input id="of-value" name="value" type="number" inputmode="numeric" min="0" step="1" required value="${o.value ?? ''}"></div>
+          <div class="field"><label for="of-max">Max discount (₹)</label><input id="of-max" name="max_discount" type="number" inputmode="numeric" min="0" value="${o.max_discount ?? ''}" placeholder="No limit"></div>
         </div>
         <div class="field-row">
           <div class="field"><label for="of-applies">Applies to</label><select id="of-applies" name="applies_to">${Object.entries(APPLIES).map(([k, v]) => html`<option value="${k}" ${o.applies_to === k ? 'selected' : ''}>${v}</option>`)}</select></div>
-          <div class="field"><label for="of-min">Minimum order (₹)</label><input id="of-min" name="min_order" type="number" min="0" value="${o.min_order ?? ''}" placeholder="None"></div>
+          <div class="field"><label for="of-min">Minimum order (₹)</label><input id="of-min" name="min_order" type="number" inputmode="numeric" min="0" value="${o.min_order ?? ''}" placeholder="None"></div>
         </div>
         <div class="field" id="of-items-box" ${o.applies_to === 'selected' ? '' : 'hidden'}><span class="label">Items</span>
           <input class="input" type="search" id="of-items-q" placeholder="Filter…" aria-label="Filter items" autocomplete="off">

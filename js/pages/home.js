@@ -283,11 +283,14 @@ function rail(el) {
 function heroHeader(hero) {
   const b = document.body;
   if (!hero || !('IntersectionObserver' in window)) return () => {};
-  b.classList.add('on-hero');
+  // the phone's status bar takes the header's colour, so it changes with it
+  const bar = document.querySelector('meta[name="theme-color"]');
+  const set = (on) => { b.classList.toggle('on-hero', on); bar?.setAttribute('content', on ? '#134e4a' : '#ffffff'); };
+  set(true);
   const h = document.getElementById('site-header')?.offsetHeight || 60;
-  const io = new IntersectionObserver(([e]) => b.classList.toggle('on-hero', e.isIntersecting), { rootMargin: `-${h}px 0px 0px 0px` });
+  const io = new IntersectionObserver(([e]) => set(e.isIntersecting), { rootMargin: `-${h}px 0px 0px 0px` });
   io.observe(hero);
-  return () => { io.disconnect(); b.classList.remove('on-hero'); };
+  return () => { io.disconnect(); set(false); };
 }
 
 // The ring and the two small cards around the booking form drift a few pixels toward the mouse, a little depth.

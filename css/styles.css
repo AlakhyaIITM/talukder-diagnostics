@@ -81,7 +81,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 @media (pointer: fine) { html { overscroll-behavior: none; } }
 body {
   margin: 0; font-family: var(--font); font-size: 16px; line-height: 1.5; color: var(--ink);
-  background: var(--bg); min-height: 100vh; display: flex; flex-direction: column;
+  background: var(--bg); min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
 }
 body.no-scroll { overflow: hidden; }
@@ -90,8 +90,12 @@ img, svg { max-width: 100%; }
 a { color: var(--brand); text-decoration: none; }
 /* links inside sentences are underlined, so they don't rely on colour alone */
 p a:not(.btn), .muted a:not(.btn), .notice a:not(.btn), .auth-alt a, .auth-switch a, .hint a, .small a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
-@media (hover: hover) { a:hover { text-decoration: underline; text-underline-offset: 3px; } }
-a, button, input, select, textarea, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) and (pointer: fine) { a:hover { text-decoration: underline; text-underline-offset: 3px; } }
+a, button, input, select, textarea, label, summary, [role=button], [role=tab] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* controls: a long press must not select their label or pop the link callout (content text stays selectable) */
+button, .btn, [role=button], [role=tab], summary, .chip, .switch, .dock, .mnav, .admin-nav, .segmented, .sheet-handle, .date-strip, .finder-tabs, .qb-pick, .cart-btn, .menu-btn, .user-chip {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
 
 h1, h2, h3, h4 { line-height: 1.1; margin: 0 0 .5em; color: var(--ink); font-weight: var(--w-bold); text-wrap: balance; }
 h1 { font-size: clamp(2rem, 5.6vw, 3.5rem); letter-spacing: -.035em; line-height: 1.05; }
@@ -175,7 +179,9 @@ small, .small { font-size: .86rem; }
 .btn-sm::after { content: ""; position: absolute; inset: -3px; } /* 44px hit area */
 .btn-lg { min-height: 52px; padding: 13px 28px; font-size: 1.05rem; }
 .btn-block { width: 100%; }
-.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); cursor: pointer; font-weight: var(--w-semibold); }
+.link-btn { position: relative; background: none; border: 0; padding: 0; font: inherit; color: var(--brand); cursor: pointer; font-weight: var(--w-semibold); }
+/* text-sized buttons keep their look but get a finger-sized hit area */
+.link-btn::before { content: ""; position: absolute; inset: -12px -6px; }
 .icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
 
 /* ---------------------------------------------------------------------
@@ -473,7 +479,7 @@ a.proof-item, .proof-item:has(.proof-ic) { flex-direction: row; align-items: cen
   .qb-head { margin-bottom: 10px; }
 }
 .hero .search-box { z-index: 5; } /* above the hero lines that follow it, which each animate in on their own layer */
-.suggest { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 5; margin: 0; padding: 6px; list-style: none; max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain;
+.suggest { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 5; margin: 0; padding: 6px; list-style: none; max-height: min(420px, 60vh); max-height: min(420px, 60dvh); overflow-y: auto; overscroll-behavior: contain;
   background: var(--card); color: var(--ink); border-radius: 20px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 16px 40px rgba(0, 0, 0, .2); text-align: left;
   transform-origin: top center; animation: pop-in 150ms var(--ease-out); }
 .suggest [role=option] { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border-radius: 14px; cursor: pointer; }
@@ -1198,6 +1204,7 @@ a.admin-stat[href]:active { transform: scale(.98); }
 }
 .price-input { width: 96px; min-height: 40px; padding: 6px 10px; text-align: right; font-variant-numeric: tabular-nums; }
 .switch { position: relative; display: inline-block; width: 46px; height: 28px; cursor: pointer; vertical-align: middle; }
+.switch::before { content: ""; position: absolute; inset: -8px -4px; } /* 44px tall hit area */
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--fill); transition: background-color var(--fast) var(--ease); pointer-events: none; }
 .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2); transition: transform var(--med) var(--ease-out); }
@@ -1356,7 +1363,7 @@ body.has-cart-bar main { padding-bottom: 84px; }
 .page-head p { color: var(--muted); margin: 0; font-size: 1.02rem; }
 .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
 .empty > div { margin-top: 16px; }
-.page-loading { display: grid; place-items: center; min-height: 50vh; }
+.page-loading { display: grid; place-items: center; min-height: 50vh; min-height: 50svh; }
 .spinner { width: 28px; height: 28px; border: 3px solid var(--fill); border-top-color: var(--ink); border-radius: 50%; animation: spin .6s linear infinite; }
 /* a page that loads quickly shows no spinner at all: it fades in only after 300ms of waiting */
 .page-loading .spinner { animation: spin .6s linear infinite, fade 200ms 300ms var(--ease-out) both; }
@@ -1395,7 +1402,7 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* modal / sheet */
 .modal-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: rgba(0, 0, 0, .32); display: flex; align-items: flex-end; justify-content: center; padding: 0; animation: fade var(--fast) var(--ease-out); overscroll-behavior: contain; }
 @media (min-width: 640px) { .modal-backdrop { align-items: center; padding: 20px; } }
-.modal { position: relative; background: var(--card); width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; border-radius: 24px 24px 0 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-lg); animation: sheet-in 300ms var(--ease-drawer); }
+.modal { position: relative; background: var(--card); width: 100%; max-width: 520px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; border-radius: 24px 24px 0 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-lg); animation: sheet-in 300ms var(--ease-drawer); }
 @media (min-width: 640px) { .modal { border-radius: 24px; padding: 26px; animation-name: modal-in; animation-duration: var(--med); animation-timing-function: var(--ease-out); } }
 /* the phone sheet rises from the bottom edge, where it leaves and where a swipe sends it */
 @keyframes sheet-in { from { transform: translateY(100%); } }
@@ -1743,7 +1750,7 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .gal-maps .icon { width: 18px; height: 18px; color: var(--brand); }
 .gal-maps a { font-weight: var(--w-semibold); }
 .gal-big { margin: 0 0 12px; display: grid; gap: 10px; }
-.gal-big img { width: 100%; height: auto; max-height: 70vh; object-fit: contain; border-radius: 16px; background: var(--fill); }
+.gal-big img { width: 100%; height: auto; max-height: 70vh; max-height: 70dvh; object-fit: contain; border-radius: 16px; background: var(--fill); }
 .gal-big figcaption { font-weight: var(--w-medium); }
 @media (prefers-reduced-motion: reduce) { .gal-open img { transition: none; } .gal-open:hover img, .gal-open:active img { transform: none; } }
 
@@ -1932,6 +1939,7 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* booking page: rare closing actions sit quietly under the main step */
 .status-more { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .9rem; }
 .status-more .link-btn { min-height: 32px; }
+.status-more .link-btn::before { inset: -6px; } /* already 32px tall: 44px without reaching the next wrapped row */
 .noshow-advance { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 6px; margin: 0 0 12px; }
 .noshow-advance legend { font-weight: 600; padding: 0 4px; }
 .confirm-facts { margin: 0 0 14px; }
