@@ -496,14 +496,14 @@ const { referralReport, staffReport } = await import('../js/referrals.js');
 await test('only admins manage referrers; guests and customers get names only through public_referrers()', async () => {
   const tag = phones.A.slice(-4);
   await rejects(A.saveReferrer({ name: `Sneaky ${tag}`, kind: 'pharmacy', incentive_pct: 50 }));
-  ctx.ph = await admin.saveReferrer({ kind: 'pharmacy', name: `Live Pharmacy ${tag}`, place: 'Station Road, Falakata', phone: '9800044444', incentive_pct: 10 });
+  ctx.ph = await admin.saveReferrer({ kind: 'pharmacy', name: `Live Pharmacy ${tag}`, place: 'Station Road, Falakata', phone: '9800044444', fee_per_sample: 10 });
   ctx.docOff = await admin.saveReferrer({ kind: 'doctor', name: `Dr. Hidden ${tag}`, active: false });
   assert.equal(ctx.ph.kind, 'pharmacy');
   const refs = await admin.listReferrers();
   assert.ok(refs.some((r) => r.name === 'Sourav Shil' && r.kind === 'phlebotomist'), 'seed: Sourav Shil');
   assert.ok(refs.some((r) => r.name === 'Radha Rani Medical' && r.kind === 'pharmacy'), 'seed: Radha Rani Medical');
   assert.equal((await admin.saveReferrer({ kind: 'phlebotomist', name: `Live Phlebo ${tag}` })).kind, 'phlebotomist');
-  await rejects(admin.saveReferrer({ name: 'Pct', incentive_pct: 150 }), /check/i);
+  await rejects(admin.saveReferrer({ name: 'Pct', incentive_pct: 15 }), /never a %/);
   await rejects(admin.saveReferrer({ name: 'Phone', phone: '123' }), /check/i);
   await rejects(admin.saveReferrer({ name: 'Kind', kind: 'shop' }), /check/i);
   await rejects(admin.saveReferrer({ name: 'X' }), /check/i);
@@ -727,6 +727,45 @@ await test('report sent: a customer can\'t set it on a new booking; the admin ma
   assert.equal(v.report_sent_at, null);
   if (data?.id) await admin.updateBooking(data.id, { status: 'cancelled' });
   await admin.updateBooking(bk.id, { status: 'cancelled' });
+});
+
+await test('money: expenses and rent & salaries are admin-only; rent payments are rent; no fee or payout for doctors or labs; no % rates', async () => {
+  const e = await admin.saveExpense({ category: 'kits', amount: 450, spent_on: T, mode: 'Cash', note: 'live test' });
+  assert.ok((await admin.listExpenses()).some((x) => x.id === e.id));
+  const line = await admin.saveRecurring({ kind: 'rent', name: 'Live test rent', amount: 8000, due_day: 5 });
+  const pay = await admin.saveExpense({ recurring_id: line.id, for_month: `${T.slice(0, 7)}-01`, amount: 3000, spent_on: T, category: 'kits' });
+  assert.equal(pay.category, 'rent', 'the database files a rent payment as rent');
+  const rawA2 = await rawClient(phones.A, 'resetA9');
+  await denied(rawA2.from('expenses').select('*'), 'customer reads expenses');
+  await denied(rawA2.from('recurring_costs').select('*'), 'customer reads salaries');
+  await denied(rawA2.from('expenses').insert({ category: 'kits', amount: 1 }).select(), 'customer adds an expense');
+  const rawC2 = await rawClient(phones.C, 'collC1');
+  await denied(rawC2.from('expenses').select('*'), 'collector reads expenses');
+  await denied(rawC2.from('recurring_costs').select('*'), 'collector reads salaries');
+  // fees: only phlebotomists and collection points, per sample
+  await rejects(admin.saveReferrer({ kind: 'doctor', name: 'Dr Live Fee', fee_per_sample: 50 }), /doctors and labs can’t be paid/);
+  await rejects(admin.saveReferrer({ kind: 'lab', name: 'Live Other Lab', fee_per_sample: 50 }), /doctors and labs can’t be paid/);
+  const rawAdmin2 = await rawClient(phones.admin, 'adminX1');
+  const { error: pctErr } = await rawAdmin2.from('referrers').insert({ kind: 'pharmacy', name: 'Live Pct Pharmacy', incentive_pct: 10 }).select();
+  assert.match(pctErr?.message || '', /referrers_no_pct/);
+  const doc = await admin.saveReferrer({ kind: 'doctor', name: 'Dr Live Count Only' });
+  await rejects(admin.savePayout({ referrer_id: doc.id, period_from: T, period_to: T, amount: 100 }), /Doctors and labs can’t be paid/);
+  const ph = await admin.saveReferrer({ kind: 'pharmacy', name: 'Live Collection Point', fee_per_sample: 20 });
+  assert.equal(Number(ph.fee_per_sample), 20);
+  const po = await admin.savePayout({ referrer_id: ph.id, period_from: T, period_to: T, amount: 20, work_note: '1 sample collected' });
+  assert.equal(po.work_note, '1 sample collected');
+  // the sample partner: admin only, and only a phlebotomist or collection point
+  const bk = await A.createBooking({ patient_name: 'Partner test', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: T, slot_time: settings.slots[3], items: [{ id: 'cbc' }], sample_partner_id: ph.id });
+  assert.equal(bk.sample_partner_id ?? null, null, 'a customer can’t set it');
+  const { data: raw, error: rawErr } = await rawA2.from('bookings').insert({ patient_name: 'Partner raw', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: (await rawA2.auth.getUser()).data.user.id, sample_partner_id: ph.id }).select().single();
+  if (!rawErr) assert.equal(raw.sample_partner_id, null, 'the database clears it for customers');
+  await rejects(admin.updateBooking(bk.id, { sample_partner_id: doc.id }), /phlebotomist or a pharmacy/);
+  assert.equal((await admin.updateBooking(bk.id, { sample_partner_id: ph.id })).sample_partner_id, ph.id);
+  // tidy up
+  await admin.deletePayout(po.id); await admin.deleteExpense(e.id); await admin.deleteExpense(pay.id);
+  await admin.updateBooking(bk.id, { status: 'cancelled', sample_partner_id: null });
+  if (raw?.id) await admin.updateBooking(raw.id, { status: 'cancelled' });
+  assert.ok(!(await admin.listExpenses()).some((x) => x.id === e.id));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

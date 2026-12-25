@@ -8,7 +8,7 @@ How to run the lab from the website. You need a phone or computer with a browser
 |---|---|
 | **Today** | Every booking, sorted by what it needs next. This is where you work. |
 | **Home visits** | The day's route for each collector. |
-| **Money** | Invoices and totals; **Referrals** (doctors, pharmacies, staff incentives) is a tab here. |
+| **Money** | Your profit, with four tabs: **Bills**, **Expenses**, **Rent & salaries**, **Service fees**. |
 | **Patients** | Customers, collectors and the blacklist. |
 | **Setup** | **Tests & packages**, **Offers** and **Settings**, as tabs. |
 
@@ -118,7 +118,17 @@ Two different things go wrong, and the booking page has a small link for each:
 
 ## Money
 
-**Money** lists every bill with totals for the period: billed, collected, balance due, written off and discounts given. Filter by this month, last month, last 30 days, all, or your own dates, and by **Balance due** / **Fully paid**. **Record payment** works straight from the list. **Download CSV** gives a spreadsheet for your accountant.
+**Every Money tab starts with your profit** for the period on screen:
+
+> **Received − Expenses − Rent & salaries − Service fees = Profit**
+
+- **Received** is the money patients actually paid in that period, by the day it came in (an advance in November and its balance in December count in their own months). Balances still due and written-off amounts don't count.
+- Tap **Expenses**, **Rent & salaries** or **Service fees** to open that tab.
+- It's your "did I make money this month" number, not a tax account. The CSVs on each tab are for your accountant.
+
+### Bills
+
+**Bills** lists every bill with totals for the period: billed, collected, balance due, written off and discounts given. Filter by this month, last month, last 30 days, all, or your own dates, and by **Balance due** / **Fully paid**. **Record payment** works straight from the list. **Download CSV** gives a spreadsheet for your accountant.
 
 **On a printed bill (Print):**
 - **Print / Save PDF** opens the browser's print window. Choose "Save as PDF" to keep a file, or print on A4.
@@ -126,7 +136,23 @@ Two different things go wrong, and the booking page has a small link for each:
 - The stamp shows **Unpaid**, **Part paid** or **Paid**, and each payment is printed with its date, method and note.
 - **Payments are final: no refunds.** A saved payment can't be removed or changed, so check the amount before you press Save. A bill with no payments can be **Deleted** if made by mistake; one with payments can't. Bill numbers are never reused.
 
-**Money received this month** on Today adds up payments by the date they came in, so an advance in November and its balance in December count in their own months.
+### Expenses
+
+Everything the lab spends, day to day. **+ Add expense**: what for (outsourced tests, kits & reagents, electricity & internet, travel & fuel, repairs & equipment, other), the amount, the date, how you paid and a note.
+- The chips at the top show the total for each kind; tap one to see only those.
+- The list also shows rent and salary payments and service fees, so everything that went out is in one place. Those are changed on their own tabs.
+- An expense can be edited or deleted (they're your own records; patient payments stay final).
+- **For one booking:** on the booking page, under the bill, **+ Add cost** (e.g. ₹600 for a sample sent to GD Lab). The booking then shows *Cost ₹600 · Margin ₹…*.
+
+### Rent & salaries
+
+Set each one up **once**: **Add rent** (the place, the monthly amount, the day it's due) or **Add salary** (pick a staff member or type a name, the monthly amount, the due day).
+- Every month each line shows **Pay ₹…**. Tap it, check the amount and how you paid, and save.
+- **Paid less?** It's saved as an **advance**; the button then shows what's left for the month.
+- Once the month is paid the line shows **Paid**. **Pay more** adds a bonus or an extra; the bin removes the last payment if you made a mistake.
+- A line still unpaid after its due day shows **Overdue**, and **Today** mentions it.
+- The arrows change the month, to see or pay a past one.
+- Stopped renting a place or someone left? Edit the line and untick *Still paying this every month*.
 
 Customers see their bill, with each payment and any balance, in **My bookings** and **My tests**, and can print it themselves.
 
@@ -172,30 +198,34 @@ A customer's phone number is their login, so only you can change it (ask the dev
 
 Collectors only see visits assigned to them, and the only thing they can change is marking a visit collected. When they do, they are recorded as the one who drew the blood (see **Staff incentives** below).
 
-## Referrals & staff incentives
+## Service fees and referrals
 
-**Money → Referrals** has three tabs.
+**Money → Service fees** has three tabs: **Fees**, **Referral report** and **People**.
 
-**Incentives are your decision.** They depend on your profit, so the site doesn't work out any amount. It shows who sent how many patients, how much was billed and how many samples each person drew. You decide what to pay and press **Record payment** to keep a record.
+**The rule: you pay for work done, never for sending patients.** India's NMC rules don't allow doctors to take any fee, gift or commission for referring patients, and paying anyone a share of a bill for sending patients is a commission. So the site only pays:
 
-**Referrers:** the doctors, pharmacies, other labs and phlebotomists who send you patients. The list starts with **Radha Rani Medical** (pharmacy, Jateswar) and **Sourav Shil** (phlebotomist).
-- **Add referrer:** type (doctor, pharmacy, lab or phlebotomist), name, place and phone.
-- A **phlebotomist** who brings you patients or samples but has no login goes here. A technician who logs in to the collector app is under **Staff incentives** instead.
-- ⚠️ **Doctors:** India's NMC rules don't allow doctors to take a fee for referring patients, so doctors have no **Record payment** button. For them, the report just counts referrals.
-- The switch hides a referrer from the **Referred by** list without losing their history.
+| Who | For what | How much |
+|---|---|---|
+| **Staff** (collectors, technicians with a login) | each sample they drew | ₹ per sample, on top of any salary |
+| **Phlebotomist** without a login (e.g. Sourav Shil) | each sample they drew | ₹ per sample |
+| **Pharmacy that works as a collection point** (e.g. Radha Rani Medical) | each sample collected at their shop | ₹ per sample. Keep a **written agreement** saying what they do: space, collecting, keeping samples cold. |
+| **Doctors** and **other labs** | nothing | the site won't let you set a fee or record a payment |
 
-**Only you and your staff record who referred a patient.** Customers don't see or choose it when they book. Set it on the walk-in form (**Referred by**) or inside a booking: pick from the list (grouped into Doctors, Pharmacies, Labs and Phlebotomists), type a name with **Someone else**, or choose **+ Add a new referrer…**. That opens the same form as **Add referrer**, saves them to the list and picks them for the booking straight away. On a booking that already has a typed name, the form starts with that name filled in.
+There's no "% of the bill" anywhere, by design.
 
-**Referral report:** pick a period (this month, last month, last 30 days or your own dates) and a type.
-- Each referrer's bookings, patients, **billed** (paid invoices, without the home charge), what's **not paid yet**, and what you've **paid to them**.
-- **Record payment** saves the amount you decided for this period (amount, date, cash/UPI/cheque, a note). Payments are listed under the table; the bin icon removes a mistake.
-- **Names typed in, not on your list:** bookings that name someone who isn't on your list. **Link to…** an existing referrer, or **Add to list**. Until then they aren't counted in the table.
+**Fees tab:** for the period, each person's **samples**, **rate**, **earned** (samples × rate), **paid** and **due**.
+- **Set** / **Change** the rate next to each person: for staff it's a small box; for a phlebotomist or pharmacy it's their form (*Fee per sample*).
+- **Pay ₹…** opens with what's due filled in, and saves what it was for (*12 samples drawn*). You can change the amount. Pick a month or dates first: *All time* can't be paid.
+- Payments are listed under the table; the bin removes a mistake.
+- **Which samples count:** a home visit counts for the collector who marks it collected. At the lab, set **Sample drawn by** on the booking (leave it as Owner when you drew it yourself). When a phlebotomist or a collection point took the sample, choose them under **Taken by a partner** in the booking's **Details**.
+
+**Referral report:** who sends you patients: bookings, patients and the amount billed per doctor, pharmacy, lab or phlebotomist, for a period and type. **It's a count only: nobody is paid from it.** Useful to know who to thank.
+- **Names typed in, not on your list:** bookings that name someone who isn't on your list. **Link to…** an existing person, or **Add to list**.
 - **Print** or **CSV** for your records.
 
-**Staff incentives:** how many samples each technician or collector drew when you didn't draw them yourself, and what you've paid them.
-- Staff accounts are made the same way as collectors (**Patients → Make collector**).
-- A sample counts when the booking has **Sample drawn by** set to them and is collected or completed. Home visits fill this in by themselves when the collector marks them collected; for lab visits, choose it on the walk-in form or inside the booking.
-- The tab shows samples and paid for the period; **Record payment** works as for referrers.
+**People:** the doctors, pharmacies, labs and phlebotomists on your list. **Add person**: type, name, place, phone, and for a phlebotomist or pharmacy, the fee per sample. The switch hides someone from the **Referred by** list without losing their history.
+
+**Only you and your staff record who referred a patient.** Customers don't see or choose it. Set it on the walk-in form (**Referred by**) or inside a booking (pick from the list, type a name with **Someone else**, or **+ Add a new referrer…**).
 
 ## Settings
 
@@ -225,7 +255,7 @@ Collectors only see visits assigned to them, and the only thing they can change 
 
 ## Good to know
 
-- **Lists update by themselves.** Today, Home visits and Money, and an open booking, redraw when a booking or invoice changes, for example when a customer books online or another staff member records a payment. A new online booking pops up as **New booking: name**. If you're typing or have a dialog open, a **New changes · Refresh** button appears at the top instead, so nothing moves under your fingers.
+- **Lists update by themselves.** Today, Home visits and the Money tabs, and an open booking, redraw when a booking or invoice changes, for example when a customer books online or another staff member records a payment. A new online booking pops up as **New booking: name**. If you're typing or have a dialog open, a **New changes · Refresh** button appears at the top instead, so nothing moves under your fingers.
 - Customers never pay online. They pay at the visit or at the lab.
 - Prices are checked by the database when a customer books, so nobody can change a price in their browser.
 - Only admins can see other people's bookings, reports and prescriptions.

@@ -5,19 +5,22 @@ import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
 import { shell, statTile } from './shared.js';
 import { recordPaymentDialog } from './invoice-form.js';
+import { loadMoney, profitStrip } from './money-shared.js';
 import { PERIODS, periodRange, labDay as dayOf, payBadge } from '../../invoice.js';
 import { paidOf, dueOf, writtenOffOf, PAY_STATUS } from '../../pricing.js';
 
 export default async function invoicesPage(root, { query }) {
   setTitle('Invoices · Admin');
-  let invoices = await api.listInvoices();
+  let data = await loadMoney();
+  let invoices = data.invoices;
   const f = {
     period: PERIODS.some(([k]) => k === query.get('period')) ? query.get('period') : 'month',
     pay: ['all', 'due', 'paid'].includes(query.get('pay')) ? query.get('pay') : query.get('pay') === 'unpaid' ? 'due' : 'all',
     from: query.get('from') || '', to: query.get('to') || '', q: query.get('q') || '',
   };
 
-  render(root, shell('invoices', 'Invoices', html`
+  render(root, shell('invoices', 'Bills', html`
+    <div id="money-strip"></div>
     <div class="filter-bar card card-pad">
       <div class="segmented" role="tablist" aria-label="Period">${PERIODS.map(([k, t]) => html`<button role="tab" data-period="${k}" aria-selected="${f.period === k}">${t}</button>`)}</div>
       <div class="field-row inv-dates" id="inv-dates" ${f.period === 'custom' ? '' : 'hidden'}>
@@ -51,12 +54,15 @@ export default async function invoicesPage(root, { query }) {
   };
 
   const draw = () => {
+    const [pf, pt] = periodRange(f.period, todayISO(), f.from, f.to);
+    const pq = new URLSearchParams(); if (f.period !== 'month') pq.set('period', f.period); if (f.period === 'custom') { if (f.from) pq.set('from', f.from); if (f.to) pq.set('to', f.to); }
+    render($('#money-strip', root), profitStrip({ ...data, invoices }, pf, pt, { q: pq.toString() }));
     const list = filtered();
     const sum = (arr, fn) => arr.reduce((s, i) => s + Number(fn(i) || 0), 0);
     const due = list.filter((i) => dueOf(i) > 0);
     render($('#iv-stats', root), html`
       ${statTile('Billed', money(sum(list, (i) => i.total)))}
-      ${statTile('Collected', money(sum(list, paidOf)), '', 'ok')}
+      ${statTile('Collected on these bills', money(sum(list, paidOf)), '', 'ok')}
       ${statTile(`Balance due · ${due.length} invoice${due.length === 1 ? '' : 's'}`, money(sum(due, dueOf)), '', due.length ? 'warn' : '')}
       ${sum(list, writtenOffOf) ? statTile('Written off (unpaid / no-show)', money(sum(list, writtenOffOf))) : ''}
       ${statTile('Discounts given', money(sum(list, (i) => Number(i.offer_discount) + Number(i.coupon_discount) + Number(i.extra_discount))))}`);

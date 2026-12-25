@@ -3,7 +3,7 @@
 //   2. Tests & bill: what was booked, what is paid and due, the report.
 //   3. Details (folded): lab, collector, referred by, drawn by, prescription, notes.
 // Every step button runs from actions.js, the same code the Today queue uses.
-import { html, raw, render, $, money, fmtDateTime, toast, busy, statusBadge, STATUS, normalizePhone } from '../../ui.js';
+import { html, raw, render, $, money, fmtDateTime, toast, busy, statusBadge, STATUS, normalizePhone, confirmBox } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle, go } from '../../nav.js';
@@ -18,6 +18,8 @@ import { NEW as NEW_REFERRER } from '../../referrals.js';
 import { referrerForm } from './referrals.js';
 import { stageOf, billOf, CLOSED } from '../../stage.js';
 import { wireActions, waFor, blackText } from './actions.js';
+import { bookingCost, categoryName, FEE_KINDS } from '../../money.js';
+import { expenseDialog } from './money-shared.js';
 
 const FLOW = ['pending', 'confirmed', 'sample_collected', 'completed'];
 const OPEN_KEY = 'td_booking_details_open'; // Details stays open or closed as you left it
@@ -28,7 +30,7 @@ export default async function bookingAdmin(root, { id, query }) {
     render(root, shell('', 'Booking not found', html`<div class="empty card card-pad"><a class="btn btn-primary" href="#/admin">Back to Today</a></div>`));
     return;
   }
-  const [invoices, collectors, referrers, blacklist] = await Promise.all([api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listReferrers().catch(() => []), api.listBlacklist().catch(() => [])]);
+  const [invoices, collectors, referrers, blacklist, expenses] = await Promise.all([api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listReferrers().catch(() => []), api.listBlacklist().catch(() => []), api.listExpenses().catch(() => [])]);
   const s = store.settings;
   const labs = labsOf(s);
   const inv = invoices.find((i) => i.booking_id === b.id);
@@ -48,6 +50,8 @@ export default async function bookingAdmin(root, { id, query }) {
   const otherWa = waTemplates(b, inv).filter((t) => t.k !== wa?.k);
   const detailsOpen = sessionStorage.getItem(OPEN_KEY) === '1' || !!query?.get('details');
   const src = inv || b; // the bill once it exists, the booking before
+  const costs = bookingCost(expenses, b.id, bill.total);
+  const partners = referrers.filter((r) => FEE_KINDS.includes(r.kind) && (r.active || r.id === b.sample_partner_id));
   setTitle(`${b.booking_no} · Admin`);
 
   const stepBtn = () => {
@@ -111,6 +115,12 @@ export default async function bookingAdmin(root, { id, query }) {
           ${b.status !== 'cancelled' && !noTests ? html`<button class="btn btn-ghost btn-sm" data-act="edit_bill" data-id="${b.id}">Edit bill</button>` : ''}
           ${inv ? html`<a class="btn btn-ghost btn-sm" href="#/invoice/${inv.id}">${icon('printer')} Print</a>` : ''}
         </div>
+        <div class="bill-costs" id="cost-box">
+          ${costs.list.length ? html`<ul class="cost-lines">${costs.list.map((e) => html`<li><span>${categoryName(e.category)}${e.note ? html` <span class="muted small">· ${e.note}</span>` : ''}</span>
+              <span class="num">−${money(e.amount)} <button class="icon-btn icon-btn-sm" data-del-cost="${e.id}" aria-label="Delete cost of ${money(e.amount)}">${icon('trash')}</button></span></li>`)}</ul>
+            <p class="small cost-margin">Cost <b class="num">${money(costs.cost)}</b> · Margin <b class="num ${costs.margin < 0 ? 'loss' : ''}">${money(costs.margin)}</b></p>` : ''}
+          ${b.status !== 'cancelled' ? html`<button class="link-btn small" data-add-cost>${icon('plus')} Add cost</button>` : ''}
+        </div>
         <div class="bill-report" id="report-box">
           ${b.report_path ? html`<span>${icon('file')} Report uploaded ${fmtDateTime(b.report_uploaded_at)}</span>
             <span class="row" style="gap:6px"><button class="btn btn-sm btn-outline" data-report>View</button><button class="btn btn-sm btn-ghost" data-act="upload" data-id="${b.id}">Replace</button></span>`
@@ -136,6 +146,9 @@ export default async function bookingAdmin(root, { id, query }) {
             ${collectors.length && b.status !== 'cancelled' ? html`<div><dt><label for="bk-drawn">Sample drawn by</label></dt><dd><select id="bk-drawn" class="input">
                 <option value="">${b.drawn_by && !collectors.some((c) => c.id === b.drawn_by) ? 'A former staff member' : 'Owner (no incentive)'}</option>
                 ${collectors.map((c) => html`<option value="${c.id}" ${c.id === b.drawn_by ? 'selected' : ''}>${c.name}</option>`)}</select></dd></div>` : ''}
+            ${partners.length && b.status !== 'cancelled' ? html`<div><dt><label for="bk-partner">Taken by a partner</label></dt><dd><select id="bk-partner" class="input">
+                <option value="">No (the lab’s own staff)</option>
+                ${partners.map((r) => html`<option value="${r.id}" ${r.id === b.sample_partner_id ? 'selected' : ''}>${r.name} · ${r.kind === 'pharmacy' ? 'collection point' : 'phlebotomist'}</option>`)}</select></dd></div>` : ''}
             ${b.collected_at ? html`<div><dt>Sample taken</dt><dd>${fmtDateTime(b.collected_at)}${collector ? ` by ${collector.name}` : ''}${b.amount_collected != null ? html` · <b>${money(b.amount_collected)}</b>` : ''}${b.collected_mode ? ` (${b.collected_mode})` : ''}</dd></div>` : ''}
             <div><dt>Prescription</dt><dd>${b.prescription_path ? html`<button class="link-btn" data-rx>View prescription</button> · ` : ''}<label class="link-btn rx-upload">${b.prescription_path ? 'Replace' : 'Attach a photo or PDF'}<input id="bk-rx" type="file" class="sr-only" accept="image/*,application/pdf" aria-label="${b.prescription_path ? 'Replace' : 'Attach'} prescription"></label></dd></div>
             ${b.notes ? html`<div><dt>Customer notes</dt><dd>${b.notes}</dd></div>` : ''}
@@ -158,7 +171,15 @@ export default async function bookingAdmin(root, { id, query }) {
     try { const url = await getUrl(); if (w) { w.opener = null; w.location = url; } else location.href = url; }
     catch (ex) { w?.close(); toast(ex.message, 'error'); }
   };
-  root.addEventListener('click', (e) => {
+  root.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-add-cost]')) { if (await expenseDialog({ booking_id: b.id }, { bookingLabel: `${b.patient_name} · Booking ${b.booking_no}` })) reload(); return; }
+    const dc = e.target.closest('[data-del-cost]');
+    if (dc) {
+      const x = costs.list.find((c) => c.id === dc.dataset.delCost);
+      if (!(await confirmBox(`Delete the cost of ${money(x.amount)}?`, { okText: 'Delete', danger: true }))) return;
+      try { await api.deleteExpense(x.id); toast('Cost deleted'); reload(); } catch (ex) { toast(ex.message, 'error'); }
+      return;
+    }
     if (e.target.closest('[data-report]')) openFile(() => api.reportUrl(b));
     if (e.target.closest('[data-rx]')) openFile(() => api.prescriptionUrl(b.prescription_path));
   });
@@ -192,6 +213,12 @@ export default async function bookingAdmin(root, { id, query }) {
       sel.disabled = true;
       try { b = await api.updateBooking(b.id, { drawn_by: sel.value || null }); toast(sel.value ? `Drawn by ${sel.selectedOptions[0].textContent}` : 'Drawn by the owner'); }
       catch (ex) { toast(ex.message, 'error'); sel.value = b.drawn_by || ''; }
+      sel.disabled = false;
+    }
+    if (sel.id === 'bk-partner') {
+      sel.disabled = true;
+      try { b = await api.updateBooking(b.id, { sample_partner_id: sel.value || null }); toast(sel.value ? `Sample taken by ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Taken by the lab'); }
+      catch (ex) { toast(ex.message, 'error'); sel.value = b.sample_partner_id || ''; }
       sel.disabled = false;
     }
     if (sel.id === 'bk-rx') {

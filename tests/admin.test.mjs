@@ -897,14 +897,13 @@ await test('referrers: add a pharmacy, pick it on a walk-in, type another name, 
   await A.click(`[data-active="${roy.id}"]`); await toastHas(A, /on the Referred by list/);
 });
 
-await test('referral report: counts match, kinds filter, link typed names, payment of a chosen amount, CSV, print', async () => {
-  await nav(A, '#/admin/referrals?period=all');
+await test('referral report: a count only (nobody is paid from it), kinds filter, link typed names, CSV, print', async () => {
+  await nav(A, '#/admin/referrals?tab=report&period=all');
   await A.waitForSelector('#rf-table');
   assert.match(await A.textContent('#rf-title'), /Referral report · All time/);
   const d0 = await db(A);
   const billedOf = (id) => d0.bookings.filter((b) => b.referrer_id === id && b.status !== 'cancelled').map((b) => d0.invoices.find((i) => i.booking_id === b.id))
     .filter((i) => i?.payment_status === 'paid').reduce((s, i) => s + i.total - i.home_charge, 0);
-  // the pharmacy with the most paid business
   const tara = d0.referrers.filter((d) => d.kind === 'pharmacy').sort((a, b) => billedOf(b.id) - billedOf(a.id))[0];
   const mine = d0.bookings.filter((b) => b.referrer_id === tara.id && b.status !== 'cancelled');
   const billed = billedOf(tara.id);
@@ -912,16 +911,14 @@ await test('referral report: counts match, kinds filter, link typed names, payme
   const cells = await A.$$eval(`[data-row="${tara.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
   assert.equal(Number(cells[1]), mine.length, `bookings: ${cells.join(' | ')}`);
   assert.match(cells[3], new RegExp(`^₹${Math.round(billed).toLocaleString('en-IN')}`));
-  assert.equal(cells.length, 6, 'no incentive % or balance columns: the admin decides the amount');
-  assert.match(await A.textContent('#rf-body'), /depend on your profit/);
-  // kind filter
+  assert.equal(cells.length, 4, 'bookings, patients, billed: no paid column, no pay button');
+  assert.equal(await A.$('#rf-body [data-pay-fee]'), null);
+  assert.match(await A.textContent('#rf-body'), /count only: nobody is paid for referring/);
   await A.click('[data-kind="doctor"]');
   const kinds = await A.$$eval('#rf-table tbody .mini-tag', (t) => [...new Set(t.map((x) => x.textContent))]);
   assert.deepEqual(kinds, ['Doctor']);
-  assert.ok(!(await A.$('[data-pay-ref]')), 'no payments to doctors (NMC)');
   assert.match(await A.textContent('#rf-body'), /NMC/);
   await A.click('[data-kind=""]');
-  // typed names (“Dr. K. Ghosh”, “Dr K Ghosh”) are grouped; add them to the list and link
   await A.waitForSelector('#rf-unmatched');
   const ghostIds = d0.bookings.filter((b) => !b.referrer_id && /ghosh/i.test(b.referred_by || '') && b.status !== 'cancelled').map((b) => b.id);
   assert.ok(ghostIds.length >= 2, 'demo has typed names');
@@ -930,32 +927,16 @@ await test('referral report: counts match, kinds filter, link typed names, payme
   await row.locator('[data-add-unmatched]').click();
   assert.match(await A.inputValue('#rr-name'), /Ghosh/);
   assert.ok(await A.isChecked('#referrer-form input[value="doctor"]'), 'a “Dr.” name is a doctor');
+  assert.ok(await A.isHidden('#rr-fee-f'), 'no fee field for a doctor');
   await A.click('#referrer-form [type=submit]');
   await A.waitForFunction(() => !document.querySelector('#rf-unmatched') || !/Ghosh/.test(document.querySelector('#rf-unmatched').textContent));
   const d1 = await db(A);
   const ghosh = d1.referrers.find((d) => /Ghosh/.test(d.name));
   assert.ok(ghostIds.every((id) => d1.bookings.find((b) => b.id === id).referrer_id === ghosh.id), 'typed bookings linked');
-  // pay the pharmacy: refused for "all time", works for a date range
-  await A.click(`[data-pay-ref="${tara.id}"]`); await toastHas(A, /Choose a month/);
-  await A.click('[data-period="custom"]');
-  await A.fill('#rf-from', '2000-01-01'); await A.dispatchEvent('#rf-from', 'change');
-  await A.fill('#rf-to', '2099-12-31'); await A.dispatchEvent('#rf-to', 'change');
-  await A.click(`[data-pay-ref="${tara.id}"]`);
-  await A.waitForSelector('#payout-form');
-  assert.equal(await A.inputValue('#po-amount'), '', 'no amount worked out for the admin');
-  assert.match(await A.textContent('.modal'), /already paid/);
-  const due = 750; await A.fill('#po-amount', String(due));
-  await A.selectOption('#po-mode', 'UPI'); await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
-  const pcells = await A.$$eval(`[data-row="${tara.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
-  assert.match(pcells[4], /₹750/, `paid after paying: ${pcells.join(' | ')}`);
-  assert.equal((await db(A)).payouts.at(-1).amount, due); assert.equal((await db(A)).payouts.at(-1).referrer_id, tara.id);
-  assert.ok(await A.$('#rf-payouts'));
-  // CSV
   const [dl] = await Promise.all([A.waitForEvent('download'), A.click('[data-csv]')]);
   const fs = await import('node:fs/promises');
   const csv = await fs.readFile(await dl.path(), 'utf8');
-  assert.match(csv, /^\ufeffReferred by,Type,Place,Bookings/); assert.match(csv, new RegExp(`${tara.name},Pharmacy`)); assert.match(csv, /Paid to them/); assert.doesNotMatch(csv, /Incentive %/);
-  // print layout hides the admin menu and the tabs
+  assert.match(csv, /^\ufeffReferred by,Type,Place,Bookings/); assert.match(csv, new RegExp(`${tara.name},Pharmacy`)); assert.doesNotMatch(csv, /Paid to them|Incentive/);
   await A.emulateMedia({ media: 'print' });
   assert.equal(await A.$eval('.admin-nav', (e) => getComputedStyle(e).display), 'none');
   assert.equal(await A.$eval('.rf-tabs', (e) => getComputedStyle(e).display), 'none');
@@ -963,29 +944,140 @@ await test('referral report: counts match, kinds filter, link typed names, payme
   await A.emulateMedia({ media: 'screen' });
 });
 
-await test('staff incentives: samples drawn per staff member, record a chosen payment', async () => {
-  await nav(A, '#/admin/referrals?tab=staff&period=all');
-  await A.waitForSelector('#rf-staff');
+await test('service fees: per sample taken by staff or a collection point, pay what is due with what it was for; no fee for doctors or labs', async () => {
+  await nav(A, '#/admin/referrals?period=all');
+  await A.waitForSelector('#rf-fees');
   assert.ok(await A.isHidden('#rf-kinds'));
-  const d = await db(A);
+  let d = await db(A);
   const ratan = d.users.find((u) => u.phone === '9000000009');
-  const drawn = d.bookings.filter((b) => b.drawn_by === ratan.id && ['sample_collected', 'completed'].includes(b.status)).length;
+  const DRAWN = ['sample_collected', 'completed', 'ghosted'];
+  const drawn = d.bookings.filter((b) => b.drawn_by === ratan.id && DRAWN.includes(b.status)).length;
   assert.ok(drawn > 0, 'demo has samples drawn by staff');
-  const cells = () => A.$$eval(`[data-staff="${ratan.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
-  assert.equal(Number((await cells())[1]), drawn);
-  assert.equal((await cells()).length, 4, 'samples and paid only, no rate');
-  assert.equal(await A.$(`[data-rate="${ratan.id}"]`), null);
-  await A.click('[data-period="last"]');
-  await A.click(`[data-pay-staff="${ratan.id}"]`); await A.waitForSelector('#payout-form');
-  assert.equal(await A.inputValue('#po-amount'), '');
-  await A.click('#payout-form [type=submit]'); await toastHas(A, /Enter the amount/);
-  await A.fill('#po-amount', '400'); await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
+  const cells = () => A.$$eval(`[data-fee="${ratan.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
+  let c = await cells();
+  assert.equal(Number(c[1]), drawn); assert.match(c[2], /₹30/); assert.match(c[3], new RegExp(`₹${(drawn * 30).toLocaleString('en-IN')}`));
+  // all time can't be paid: choose a period
+  await A.click(`[data-pay-fee="${ratan.id}"]`); await toastHas(A, /Choose a month/);
+  await A.click('[data-period="custom"]');
+  await A.fill('#rf-from', '2000-01-01'); await A.dispatchEvent('#rf-from', 'change');
+  await A.fill('#rf-to', '2099-12-31'); await A.dispatchEvent('#rf-to', 'change');
+  await A.click(`[data-pay-fee="${ratan.id}"]`); await A.waitForSelector('#payout-form');
+  assert.equal(await A.inputValue('#po-amount'), String(drawn * 30), 'the amount due is filled in');
+  assert.match(await A.textContent('.modal'), new RegExp(`${drawn} samples drawn at ₹30`));
+  await A.fill('#po-amount', '100'); await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
   const p = (await db(A)).payouts.at(-1);
-  assert.equal(p.staff_id, ratan.id); assert.equal(p.amount, 400); assert.equal(p.referrer_id, null);
-  assert.match((await cells())[2], /₹400/);
+  assert.deepEqual([p.staff_id, p.amount, p.work_note], [ratan.id, 100, `${drawn} samples drawn`]);
+  c = await cells(); assert.match(c[4], /₹100/); assert.match(c[5], new RegExp(`₹${(drawn * 30 - 100).toLocaleString('en-IN')}`));
+  // a pharmacy collection point gets a fee per sample; a doctor or a lab can't
+  const radha = d.referrers.find((r) => r.name === 'Radha Rani Medical');
+  await A.click(`[data-rate="${radha.id}"]`); await A.waitForSelector('#referrer-form');
+  assert.ok(await A.isVisible('#rr-fee-f')); assert.match(await A.textContent('#rr-fee-hint'), /collected at their shop/);
+  await A.click('#referrer-form .pay-chip:has-text("Lab")'); assert.ok(await A.isHidden('#rr-fee-f'));
+  await A.click('#referrer-form .pay-chip:has-text("Pharmacy")');
+  await A.fill('#rr-fee', '25'); await A.click('#referrer-form [type=submit]'); await toastHas(A, /updated/);
+  assert.equal((await db(A)).referrers.find((r) => r.id === radha.id).fee_per_sample, 25);
+  // record on a booking that the pharmacy collected the sample
+  d = await db(A);
+  const bk = d.bookings.find((b) => DRAWN.includes(b.status) && !b.sample_partner_id);
+  await nav(A, `#/admin/booking/${bk.id}`); await openDetails(A);
+  await A.selectOption('#bk-partner', radha.id); await toastHas(A, /Sample taken by Radha Rani Medical/);
+  assert.equal((await db(A)).bookings.find((b) => b.id === bk.id).sample_partner_id, radha.id);
+  await nav(A, '#/admin/referrals?period=custom&from=2000-01-01&to=2099-12-31'); await A.waitForSelector('#rf-fees');
+  const rc = await A.$$eval(`[data-fee="${radha.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
+  assert.equal(Number(rc[1]), 1); assert.match(rc[3], /₹25/); assert.match(rc[0], /Collection point/);
   const [dl] = await Promise.all([A.waitForEvent('download'), A.click('[data-csv]')]);
   const fs = await import('node:fs/promises');
-  assert.match(await fs.readFile(await dl.path(), 'utf8'), /^\ufeffStaff,Phone,Samples,Paid/);
+  assert.match(await fs.readFile(await dl.path(), 'utf8'), /^\ufeffName,Role,Phone,Samples,Rate per sample,Earned,Paid,Due/);
+});
+
+const stripNum = async (p, name) => {
+  const t = await p.textContent(`#profit-strip .profit-tile:has-text("${name}") b`);
+  return Number(t.replace(/[^\d.-]/g, '').replace(/^-?/, (m) => m)) * (/−/.test(t) ? 1 : 1);
+};
+await test('expenses: add, edit and delete; the profit strip on every Money tab follows', async () => {
+  await nav(A, '#/admin/expenses'); await A.waitForSelector('#profit-strip');
+  const tabs = await A.$$eval('.sub-tabs a', (a) => a.map((x) => x.textContent.trim()));
+  assert.deepEqual(tabs, ['Bills', 'Expenses', 'Rent & salaries', 'Service fees']);
+  const exp0 = await stripNum(A, 'Expenses'); const profit0 = await stripNum(A, 'Profit');
+  await A.click('.admin-actions [data-add]'); await A.waitForSelector('#expense-form');
+  await A.click('#expense-form [type=submit]'); assert.match(await A.textContent('#expense-form .form-error'), /amount/);
+  await A.click('#expense-form .pay-chip:has-text("Kits & reagents")');
+  await A.fill('#ex-amount', '500'); await A.fill('#ex-note', 'CBC reagent');
+  await A.click('#expense-form [type=submit]'); await toastHas(A, /₹500 added/);
+  await A.waitForFunction((n) => /₹/.test(document.querySelector('#profit-strip')?.textContent) && document.querySelector('#ex-table'), null);
+  assert.equal(await stripNum(A, 'Expenses'), exp0 + 500); assert.equal(await stripNum(A, 'Profit'), profit0 - 500);
+  const e = (await db(A)).expenses.at(-1);
+  assert.deepEqual([e.category, e.amount, e.note, e.booking_id], ['kits', 500, 'CBC reagent', null]);
+  await A.click(`[data-edit="${e.id}"]`); await A.fill('#ex-amount', '600'); await A.click('#expense-form [type=submit]'); await toastHas(A, /Expense saved/);
+  assert.equal((await db(A)).expenses.find((x) => x.id === e.id).amount, 600);
+  await A.click('[data-cat="kits"]'); assert.match(A.url(), /cat=kits/);
+  assert.equal(await A.locator('#ex-table tbody tr').count(), (await db(A)).expenses.filter((x) => x.category === 'kits').length);
+  // the strip is the same on Bills, and links to its tabs
+  await nav(A, '#/admin/invoices'); await A.waitForSelector('#profit-strip');
+  assert.equal(await stripNum(A, 'Profit'), profit0 - 600);
+  assert.equal(await A.getAttribute('#profit-strip .profit-tile:has-text("Expenses")', 'href'), '#/admin/expenses');
+  await nav(A, '#/admin/expenses');
+  await A.click(`[data-del="${e.id}"]`); await A.click('.modal [data-ok]'); await toastHas(A, /Expense deleted/);
+  assert.ok(!(await db(A)).expenses.some((x) => x.id === e.id));
+});
+
+await test('rent & salaries: set up once, pay an advance then the rest, overdue shows on Today, counts in profit', async () => {
+  await nav(A, '#/admin/rent'); await A.waitForSelector('#rs-rent');
+  await A.click('.admin-actions [data-add="rent"]'); await A.waitForSelector('#line-form');
+  await A.fill('#ln-name', 'Falakata lab'); await A.fill('#ln-amount', '8000'); await A.fill('#ln-day', '1');
+  await A.click('#line-form [type=submit]'); await toastHas(A, /Falakata lab added/);
+  const line = (await db(A)).recurring_costs.find((l) => l.name === 'Falakata lab');
+  const li = `[data-line="${line.id}"]`;
+  await A.waitForSelector(`${li} [data-pay]`);
+  assert.match(await A.textContent(`${li} [data-pay]`), /Pay ₹8,000/);
+  const rent0 = await stripNum(A, 'Rent & salaries');
+  await A.click(`${li} [data-pay]`); await A.waitForSelector('#rent-pay-form');
+  assert.equal(await A.inputValue('#rp-amount'), '8000');
+  await A.fill('#rp-amount', '3000'); await A.click('#rent-pay-form [type=submit]'); await toastHas(A, /₹3,000 paid/);
+  await A.waitForFunction((s) => /Pay ₹5,000/.test(document.querySelector(s)?.textContent || ''), li);
+  assert.match(await A.textContent(li), /Advance/);
+  const today = new Date().toISOString().slice(0, 10);
+  if (Number(today.slice(8)) > 1) { // due on the 1st: overdue from the 2nd
+    await nav(A, '#/admin'); await A.waitForSelector('.today-notes');
+    assert.match(await A.textContent('.today-notes'), /1\s*rent or salary past the due day/);
+    await nav(A, '#/admin/rent'); await A.waitForSelector(li);
+    assert.match(await A.textContent(li), /Overdue/);
+  }
+  await A.click(`${li} [data-pay]`); await A.waitForSelector('#rent-pay-form');
+  assert.equal(await A.inputValue('#rp-amount'), '5000');
+  await A.click('#rent-pay-form [type=submit]'); await toastHas(A, /₹5,000 paid/);
+  await A.waitForFunction((s) => /Paid/.test(document.querySelector(s)?.textContent || '') && !/Overdue/.test(document.querySelector(s).textContent), li);
+  const pays = (await db(A)).expenses.filter((x) => x.recurring_id === line.id);
+  assert.deepEqual(pays.map((x) => [x.category, x.amount, x.for_month.slice(8)]), [['rent', 3000, '01'], ['rent', 5000, '01']]);
+  assert.equal(await stripNum(A, 'Rent & salaries'), rent0 + 8000);
+  // a salary for a staff member: picking them fills the name
+  await A.click('.admin-actions [data-add="salary"]'); await A.waitForSelector('#line-form');
+  const ratan = (await db(A)).users.find((u) => u.phone === '9000000009');
+  await A.selectOption('#ln-staff', ratan.id); assert.equal(await A.inputValue('#ln-name'), 'Ratan Barman');
+  await A.fill('#ln-amount', '10000'); await A.click('#line-form [type=submit]'); await toastHas(A, /Ratan Barman added/);
+  assert.equal((await db(A)).recurring_costs.find((l) => l.kind === 'salary').staff_id, ratan.id);
+  // previous month: nothing paid; next month is the future
+  await A.click('[data-month="-1"]'); await A.waitForFunction(() => /month=/.test(location.hash));
+  assert.match(await A.textContent(li), /Pay ₹8,000/);
+  assert.ok(!(await A.isDisabled('[data-month="1"]')));
+  await A.click('[data-month="1"]'); assert.ok(await A.isDisabled('[data-month="1"]'));
+});
+
+await test('booking: + Add cost records an expense for that booking and shows the margin', async () => {
+  const d = await db(A);
+  const b = d.bookings.find((x) => x.status === 'completed' && !d.expenses.some((e) => e.booking_id === x.id));
+  await nav(A, `#/admin/booking/${b.id}`);
+  await A.click('[data-add-cost]'); await A.waitForSelector('#expense-form');
+  assert.ok(await A.isChecked('#expense-form input[value="outsourced"]'), 'a booking cost starts as an outsourced test');
+  await A.fill('#ex-amount', '600'); await A.fill('#ex-note', 'Sent to GD Lab');
+  await A.click('#expense-form [type=submit]'); await toastHas(A, /₹600 added/);
+  await A.waitForSelector('#cost-box .cost-margin');
+  const total = Number((await A.textContent('.summary-line.total .num')).replace(/[^\d.]/g, ''));
+  assert.match(await A.textContent('#cost-box'), new RegExp(`Sent to GD Lab[\\s\\S]*Cost ₹600 · Margin ₹${(total - 600).toLocaleString('en-IN')}`));
+  const e = (await db(A)).expenses.at(-1);
+  assert.deepEqual([e.booking_id, e.category, e.amount], [b.id, 'outsourced', 600]);
+  await nav(A, '#/admin/expenses?cat=outsourced'); await A.waitForSelector('#ex-table');
+  assert.match(await A.textContent(`[data-expense="${e.id}"]`), new RegExp(b.booking_no));
 });
 
 await test('Google reviews: https link per lab in settings, buttons on site, completed booking, WhatsApp ask, structured data', async () => {
@@ -1116,7 +1208,7 @@ await test('bestseller: only one item has the label; moving it asks first, and t
 await test('admin pages fit a phone screen', async () => {
   const p = await page({ width: 375, height: 760 }, { isMobile: true, hasTouch: true });
   await login(p, '9999999999', 'admin123');
-  for (const h of ['#/admin', '#/admin?tab=all', '#/admin?tab=upload', '#/admin?tab=send', '#/admin/invoices?period=all', '#/admin/routes', '#/collector', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals?period=all', '#/admin/referrals?tab=staff&period=all', '#/admin/referrals?tab=list', '#/admin/settings']) {
+  for (const h of ['#/admin', '#/admin?tab=all', '#/admin?tab=upload', '#/admin?tab=send', '#/admin/invoices?period=all', '#/admin/routes', '#/collector', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals?period=all', '#/admin/referrals?tab=report&period=all', '#/admin/referrals?tab=list', '#/admin/expenses?period=all', '#/admin/rent', '#/admin/settings']) {
     await nav(p, h);
     const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 1, `${h} overflows by ${overflow}px`);

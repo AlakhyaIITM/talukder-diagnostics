@@ -677,7 +677,7 @@ await test('demo referrers: customers get names only and can’t set a referrer;
   assert.equal((await api.saveReferrer({ name: 'Sourav Test', kind: 'phlebotomist' })).kind, 'phlebotomist');
   await assert.rejects(api.saveReferrer({ name: 'X' }), /enter the name/);
   await assert.rejects(api.saveReferrer({ name: 'Bad Kind', kind: 'shop' }), /doctor, pharmacy, lab or phlebotomist/);
-  await assert.rejects(api.saveReferrer({ name: 'Dr. Pct', incentive_pct: 101 }), /between 0 and 100/);
+  await assert.rejects(api.saveReferrer({ name: 'Dr. Pct', incentive_pct: 101 }), /never a % of the bill/);
   await assert.rejects(api.saveReferrer({ name: 'Dr. Ph', phone: '123' }), /10 digits/);
   await api.saveReferrer({ ...full, active: false });
   assert.ok(!(await api.listReferrerNames()).some((d) => d.id === full.id));
@@ -790,6 +790,60 @@ await test('the pinned Supabase client matches the version in package.json', asy
   const head = readFileSync(new URL('js/vendor/supabase.js', root), 'utf8').slice(0, 200);
   assert.match(head, new RegExp(`@supabase/supabase-js ${want.replace(/\./g, '\\.')} `), 'run: npm run vendor');
   assert.equal(typeof (await import('../js/vendor/supabase.js')).createClient, 'function');
+});
+
+console.log('money');
+const money = await import('../js/money.js');
+await test('profit: payments received by their own day, minus expenses, rent & salaries and fees paid', () => {
+  const invoices = [{ payments: [{ amount: 500, paid_on: '2026-11-28' }, { amount: 700, paid_on: '2026-12-02' }] }, { payments: [{ amount: 300, paid_on: '2026-12-10' }] }];
+  const expenses = [{ spent_on: '2026-12-03', amount: 200, category: 'kits' }, { spent_on: '2026-12-05', amount: 8000, category: 'rent' }, { spent_on: '2026-11-30', amount: 99, category: 'other' }];
+  const payouts = [{ paid_on: '2026-12-20', amount: 150 }];
+  const p = money.profitFor({ invoices, expenses, payouts, from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(p, { received: 1000, expenses: 200, rentSalaries: 8000, fees: 150, profit: -7350 });
+  assert.deepEqual(money.categoryTotals(expenses, '2026-12-01', '2026-12-31').map((c) => [c.key, c.total]), [['rent', 8000], ['kits', 200]]);
+});
+await test('months: add, last day, a rent line paid in parts, overdue only after its due day', () => {
+  assert.equal(money.addMonths('2026-12-01', 1), '2027-01-01'); assert.equal(money.addMonths('2027-01-01', -1), '2026-12-01');
+  assert.equal(money.lastDayOf('2027-02-01'), '2027-02-28'); assert.equal(money.monthOf('2026-12-17'), '2026-12-01');
+  const lines = [{ id: 'r', kind: 'rent', name: 'Falakata', amount: 8000, due_day: 5, active: true }, { id: 's', kind: 'salary', name: 'Ratan', amount: 10000, due_day: 1, active: true }];
+  const ex = [{ recurring_id: 's', for_month: '2026-12-01', amount: 2000, spent_on: '2026-11-25' }, { recurring_id: 's', for_month: '2026-12-01', amount: 8000, spent_on: '2026-12-01' }];
+  let rows = money.recurringMonth(lines, ex, '2026-12-01', '2026-12-04');
+  assert.deepEqual(rows.map((r) => [r.line.id, r.paid, r.left, r.overdue]), [['r', 0, 8000, false], ['s', 10000, 0, false]]);
+  rows = money.recurringMonth(lines, ex, '2026-12-01', '2026-12-06');
+  assert.equal(rows[0].overdue, true, 'rent past the 5th');
+});
+await test('service fees: per sample taken, by staff or a partner; never a share of the bill; due never below 0', () => {
+  const staff = [{ id: 'u1', name: 'Ratan', incentive_per_sample: 30 }];
+  const referrers = [{ id: 'p1', kind: 'pharmacy', name: 'Radha Rani', fee_per_sample: 20, active: true }, { id: 'd1', kind: 'doctor', name: 'Dr X', active: true }];
+  const B = (o) => ({ status: 'completed', slot_date: '2026-12-10', ...o });
+  const bookings = [B({ drawn_by: 'u1' }), B({ drawn_by: 'u1', status: 'pending' }), B({ sample_partner_id: 'p1' }), B({ sample_partner_id: 'p1', status: 'ghosted' }), B({ referrer_id: 'd1' }), B({})];
+  const rep = money.feesReport({ staff, referrers, bookings, payouts: [{ staff_id: 'u1', amount: 50, period_from: '2026-12-01', period_to: '2026-12-31' }], from: '2026-12-01', to: '2026-12-31' });
+  const by = Object.fromEntries(rep.rows.map((r) => [r.id, [r.samples, r.earned, r.paid, r.due]]));
+  assert.deepEqual(by, { u1: [1, 30, 50, 0], p1: [2, 40, 0, 40] }, 'doctors never appear');
+  assert.equal(rep.byOwner, 2);
+  assert.equal(money.workNote(rep.rows.find((r) => r.id === 'p1')), '2 samples collected');
+});
+await test('demo: expenses, rent lines, fees only for phlebotomists and collection points, never for doctors or labs', async () => {
+  await api.signIn({ phone: '9999999999', password: 'admin123' });
+  const e = await api.saveExpense({ category: 'kits', amount: 450, spent_on: T, mode: 'Cash', note: 'CBC reagent' });
+  assert.equal((await api.saveExpense({ ...e, amount: 500 })).amount, 500);
+  await assert.rejects(api.saveExpense({ category: 'kits', amount: 0, spent_on: T }), /amount/);
+  await assert.rejects(api.saveExpense({ category: 'kits', amount: 5, spent_on: addDays(T, 1) }), /future/);
+  const line = await api.saveRecurring({ kind: 'rent', name: 'Falakata lab', amount: 8000, due_day: 5 });
+  const pay = await api.saveExpense({ recurring_id: line.id, for_month: money.monthOf(T), amount: 8000, spent_on: T, category: 'kits' });
+  assert.equal(pay.category, 'rent', 'a rent payment is always rent');
+  await api.deleteExpense(e.id); await api.deleteExpense(pay.id);
+  assert.ok(!(await api.listExpenses()).some((x) => x.id === e.id || x.id === pay.id));
+  await assert.rejects(api.saveReferrer({ kind: 'doctor', name: 'Dr Fee', fee_per_sample: 50 }), /doctors and labs can’t be paid/);
+  await assert.rejects(api.saveReferrer({ kind: 'lab', name: 'Other Lab', fee_per_sample: 50 }), /doctors and labs can’t be paid/);
+  await assert.rejects(api.saveReferrer({ kind: 'pharmacy', name: 'Pct Pharmacy', incentive_pct: 10 }), /never a % of the bill/);
+  const doc = await api.saveReferrer({ kind: 'doctor', name: 'Dr Count Only' });
+  await assert.rejects(api.savePayout({ referrer_id: doc.id, period_from: T, period_to: T, amount: 100 }), /Doctors and labs can’t be paid/);
+  const ph = await api.saveReferrer({ kind: 'pharmacy', name: 'Corner Pharmacy', fee_per_sample: 20 });
+  const b = (await api.listBookings())[0];
+  await assert.rejects(api.updateBooking(b.id, { sample_partner_id: doc.id }), /phlebotomist or a pharmacy/);
+  assert.equal((await api.updateBooking(b.id, { sample_partner_id: ph.id })).sample_partner_id, ph.id);
+  await api.updateBooking(b.id, { sample_partner_id: null });
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

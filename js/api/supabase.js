@@ -1,6 +1,6 @@
 // LIVE backend — Supabase (free tier). Database rules live in supabase/migrations/.
 // makeSupabaseApi(client, config) builds the API around a supabase-js client.
-import { normalizePhone } from '../ui.js';
+import { normalizePhone, todayISO } from '../ui.js';
 import { invoiceTotals, invoiceLines } from '../pricing.js';
 import { reportBlock } from '../invoice.js';
 
@@ -10,6 +10,8 @@ function chk({ data, error }) {
     if (/Invalid login credentials/i.test(msg)) throw new Error('Wrong phone number or password');
     if (/already registered|already been registered|already exists/i.test(msg)) throw new Error('This phone number is already registered. Please log in.');
     if (/row-level security|violates row-level/i.test(msg)) throw new Error('You are not allowed to do that');
+    if (/referrers_fee_kind/.test(msg)) throw new Error('Only a phlebotomist or a pharmacy collection point can have a fee: doctors and labs can’t be paid');
+    if (/referrers_no_pct/.test(msg)) throw new Error('Fees are per sample, never a % of the bill');
     if (error.code === 'PGRST116') throw new Error('Not found (or you are not allowed to see it)');
     throw new Error(msg);
   }
@@ -148,7 +150,7 @@ export function makeSupabaseApi(sb, CONFIG) {
       const uidNow = await requireUid();
       const isAdmin = (profileCache ?? await loadProfile())?.role === 'admin';
       const row = clean({ ...payload, user_id: isAdmin ? (payload.user_id || null) : uidNow, source: isAdmin ? (payload.source || 'walkin') : 'online' });
-      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'drawn_by', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode', 'report_sent_at']) delete row[k]; } // the database enforces this too
+      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'drawn_by', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode', 'report_sent_at', 'sample_partner_id']) delete row[k]; } // the database enforces this too
       return chk(await sb.from('bookings').insert(row).select().single());
     },
     async listMyBookings() {
@@ -262,7 +264,8 @@ export function makeSupabaseApi(sb, CONFIG) {
     async listReferrerNames() { return chk(await sb.rpc('public_referrers')) || []; },
     async listReferrers() { return chk(await sb.from('referrers').select('*').order('name')); },
     async saveReferrer(r) {
-      const row = clean({ id: r.id, kind: r.kind || 'doctor', name: String(r.name || '').trim(), place: String(r.place || '').trim(), phone: r.phone || '', incentive_pct: Number(r.incentive_pct || 0), active: r.active !== false });
+      if (Number(r.incentive_pct || 0)) throw new Error('Fees are per sample, never a % of the bill');
+      const row = clean({ id: r.id, kind: r.kind || 'doctor', name: String(r.name || '').trim(), place: String(r.place || '').trim(), phone: r.phone || '', fee_per_sample: Number(r.fee_per_sample || 0), active: r.active !== false });
       if (!row.id) delete row.id;
       return chk(await sb.from('referrers').upsert(row).select().single());
     },
@@ -272,9 +275,27 @@ export function makeSupabaseApi(sb, CONFIG) {
     /** One of referrer_id / staff_id. */
     async savePayout(p) {
       return chk(await sb.from('payouts').insert(clean({ referrer_id: p.referrer_id || null, staff_id: p.staff_id || null, period_from: p.period_from, period_to: p.period_to,
-        amount: Number(p.amount), paid_on: p.paid_on || undefined, mode: p.mode || '', note: (p.note || '').slice(0, 200) })).select().single());
+        amount: Number(p.amount), paid_on: p.paid_on || undefined, mode: p.mode || '', note: (p.note || '').slice(0, 200), work_note: (p.work_note || '').slice(0, 120) })).select().single());
     },
     async deletePayout(id) { chk(await sb.from('payouts').delete().eq('id', id)); },
+
+    // ---------- expenses, rent & salaries (admin only, by RLS) ----------
+    async listExpenses() { return fetchAll(() => sb.from('expenses').select('*').order('spent_on', { ascending: false }).order('id')); },
+    async saveExpense(x) {
+      const row = { spent_on: x.spent_on, amount: Math.round(Number(x.amount) * 100) / 100, category: x.category || 'other', mode: String(x.mode || '').slice(0, 20), note: String(x.note || '').trim().slice(0, 200),
+        booking_id: x.booking_id || null, recurring_id: x.recurring_id || null, for_month: x.recurring_id ? x.for_month : null };
+      if (!(row.amount > 0)) throw new Error('Enter the amount spent');
+      if (!row.spent_on) throw new Error('Enter the date');
+      if (row.spent_on > todayISO()) throw new Error('The date can’t be in the future');
+      return chk(await (x.id ? sb.from('expenses').update(row).eq('id', x.id) : sb.from('expenses').insert(row)).select().single());
+    },
+    async deleteExpense(id) { chk(await sb.from('expenses').delete().eq('id', id)); },
+    async listRecurring() { return chk(await sb.from('recurring_costs').select('*').order('name')); },
+    async saveRecurring(x) {
+      const row = { kind: x.kind, name: String(x.name || '').trim(), staff_id: x.kind === 'salary' ? x.staff_id || null : null, lab_id: x.lab_id || '', amount: Math.round(Number(x.amount) * 100) / 100, due_day: Number(x.due_day || 5), active: x.active !== false };
+      if (!(row.amount > 0)) throw new Error('Enter the monthly amount');
+      return chk(await (x.id ? sb.from('recurring_costs').update(row).eq('id', x.id) : sb.from('recurring_costs').insert(row)).select().single());
+    },
 
     // ---------- customers ----------
     /** Customers and collectors (everyone except admins). */

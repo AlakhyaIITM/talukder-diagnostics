@@ -197,10 +197,10 @@ try {
   await p.goto(B + '#/admin/referrals?tab=list'); await p.waitForSelector('.admin-actions [data-add-ref]');
   const refName = `Smoke Pharmacy ${colPhone.slice(-4)}`;
   await p.click('.admin-actions [data-add-ref]'); await p.click('#referrer-form label.pay-chip:has(input[value="pharmacy"])');
-  await p.fill('#rr-name', refName); await p.click('#referrer-form [type=submit]');
+  await p.fill('#rr-name', refName); await p.fill('#rr-fee', '20'); await p.click('#referrer-form [type=submit]');
   await text(refName);
-  const rr = await service.from('referrers').select('id, kind, incentive_pct, active').eq('name', refName).single();
-  if (rr.error || rr.data.kind !== 'pharmacy') throw new Error('referrer not saved: ' + JSON.stringify(rr.data || rr.error));
+  const rr = await service.from('referrers').select('id, kind, fee_per_sample, active').eq('name', refName).single();
+  if (rr.error || rr.data.kind !== 'pharmacy' || Number(rr.data.fee_per_sample) !== 20) throw new Error('referrer not saved: ' + JSON.stringify(rr.data || rr.error));
   await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
   await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
   await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');
@@ -210,13 +210,20 @@ try {
   const refId = decodeURIComponent((await p.evaluate(() => location.hash)).split('/').pop());
   const rb = await service.from('bookings').select('referrer_id, referred_by, drawn_by').eq('id', refId).single();
   if (rb.data?.referrer_id !== rr.data.id || rb.data.referred_by !== refName || rb.data.drawn_by !== cs.data.user.id) throw new Error('referral not saved: ' + JSON.stringify(rb.data || rb.error));
-  await p.goto(B + '#/admin/referrals?period=all'); await p.waitForSelector(`[data-row="${rr.data.id}"]`);
+  await p.goto(B + '#/admin/referrals?tab=report&period=all'); await p.waitForSelector(`[data-row="${rr.data.id}"]`);
   const cells = await p.$$eval(`[data-row="${rr.data.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
   if (cells[1] !== '1') throw new Error('report row: ' + cells.join(' | '));
-  await p.click('[data-tab="staff"]'); await p.waitForSelector(`[data-staff="${cs.data.user.id}"]`);
-  const sc = await p.$$eval(`[data-staff="${cs.data.user.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
+  await p.click('[data-tab="fees"]'); await p.waitForSelector(`[data-fee="${cs.data.user.id}"]`);
+  const sc = await p.$$eval(`[data-fee="${cs.data.user.id}"] td`, (t) => t.map((x) => x.textContent.trim()));
   if (sc[1] !== '2') throw new Error('staff row (home visit + walk-in): ' + sc.join(' | '));
-  step('pharmacy added, picked on a walk-in drawn by the collector; referral and staff reports count it');
+  // an expense goes in through RLS and shows in the profit strip
+  await p.goto(B + '#/admin/expenses'); await p.waitForSelector('#profit-strip');
+  await p.click('.admin-actions [data-add]'); await p.fill('#ex-amount', '123'); await p.fill('#ex-note', 'Smoke expense');
+  await p.click('#expense-form [type=submit]'); await p.waitForSelector('#ex-table');
+  const ex = await service.from('expenses').select('id, amount, category').eq('note', 'Smoke expense').single();
+  if (ex.error || Number(ex.data.amount) !== 123) throw new Error('expense not saved: ' + JSON.stringify(ex.data || ex.error));
+  await service.from('expenses').delete().eq('id', ex.data.id);
+  step('pharmacy with a fee per sample, picked on a walk-in drawn by the collector; referral report and fees count it; an expense saved');
 
   // Google review link: set in settings → button on the contact page, structured data in <head>
   await p.goto(B + '#/admin/settings'); await p.waitForSelector('#lb-review_url-0');

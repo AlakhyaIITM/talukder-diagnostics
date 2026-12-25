@@ -1055,6 +1055,37 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .step-done { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ok); font-weight: var(--w-medium); }
 .bill-actions { gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .inv-line { margin: 10px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bill-costs { margin-top: 12px; padding-top: 10px; box-shadow: 0 -1px 0 var(--line); display: grid; gap: 4px; justify-items: start; }
+.cost-lines { list-style: none; margin: 0; padding: 0; width: 100%; }
+.cost-lines li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .9rem; }
+.cost-lines .icon-btn { width: 32px; height: 32px; display: inline-grid; vertical-align: middle; }
+.cost-margin { margin: 2px 0 4px; color: var(--ink-2); }
+.num.loss, .loss .num, .profit-tile.loss b { color: var(--accent-ink); }
+
+/* Money: profit strip on every Money tab */
+.profit-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+@media (min-width: 760px) { .profit-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.profit-tile { background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 10px 14px; display: grid; gap: 2px; color: var(--ink); text-decoration: none; }
+.profit-tile span { color: var(--muted); font-size: .78rem; }
+.profit-tile b { font-size: 1.15rem; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+a.profit-tile[href] { transition: box-shadow var(--fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) { a.profit-tile[href]:hover { box-shadow: var(--shadow-hover); } }
+.profit-tile.in b { color: var(--ok); }
+.profit-tile.profit { background: var(--brand-softer); }
+.profit-tile.profit b { color: var(--brand-ink); }
+.profit-strip > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 760px) { .profit-strip > :last-child:nth-child(odd) { grid-column: auto; } }
+
+/* Rent & salaries */
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; padding-block: 6px; }
+.month-nav [data-month="-1"] svg { transform: scaleX(-1); }
+.month-nav .icon-btn:disabled { opacity: .35; cursor: default; }
+.rs-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.rs-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; box-shadow: 0 -1px 0 var(--line); flex-wrap: wrap; }
+.rs-list li:first-child { box-shadow: none; }
+.rs-who { display: grid; gap: 2px; min-width: 0; }
+.rs-who .sub { color: var(--muted); font-size: .82rem; }
+.rs-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .bill-report { margin-top: 14px; padding-top: 12px; box-shadow: 0 -1px 0 var(--line); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .notice .block { display: block; }
 .sheet-more { padding: 0; }

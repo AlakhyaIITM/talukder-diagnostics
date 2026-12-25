@@ -5,6 +5,7 @@ import { labsOf } from '../labs.js';
 import { reportBlock, completeBlock } from '../invoice.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive, syncPayments } from '../pricing.js';
 import { todayISO, addDays, normalizePhone } from '../ui.js';
+import { CATEGORIES, FEE_KINDS } from '../money.js';
 
 // Payments are final (no refunds): saved ones can't be removed or changed (the database checks this too).
 const PAID_NO_DELETE = 'This invoice has payments, so it can’t be deleted. Payments are final.';
@@ -30,6 +31,7 @@ function load() {
   if (!db || !db.items) { db = buildSeed(); save(); }
   if (db.settings && !db.settings.partner) { db.settings.partner = clone(SETTINGS.partner); save(); } // added after v5
   const missing = REFERRERS.filter((x) => db.referrers && !db.referrers.some((r) => r.name === x.name)); // added after v5
+  if (!db.expenses) { db.expenses = []; db.recurring_costs = []; save(); } // added after v5
   if (missing.length) { db.referrers.push(...missing.map((x) => ({ incentive_pct: 0, ...x, id: uid(), active: true, created_at: nowISO() }))); save(); }
   return db;
 }
@@ -46,7 +48,7 @@ function buildSeed() {
   const d = {
     users: [], family: [], items: clone(CATALOG), files: {},
     offers: OFFERS_REL.map(({ start, end, ...o }) => ({ ...o, start_date: addDays(today, start), end_date: addDays(today, end), created_at: nowISO() })),
-    settings: clone(SETTINGS), bookings: [], invoices: [], referrers: [], payouts: [], seq: { booking: 1000, invoice: 0 }, session: null,
+    settings: clone(SETTINGS), bookings: [], invoices: [], referrers: [], payouts: [], expenses: [], recurring_costs: [], seq: { booking: 1000, invoice: 0 }, session: null,
   };
   const mkUser = (name, phone, password, role, gender, age, address) => {
     const u = { id: uid(), name, phone, password, role, gender, dob: addDays(today, -Math.round(age * 365.25)), address, email: '', created_at: new Date(Date.now() - (30 + r() * 300) * 864e5).toISOString() };
@@ -223,14 +225,46 @@ function linkReferrer(d, b, isAdmin) {
   if (!ref || (!ref.active && !isAdmin)) throw new Error('Please choose from the list');
   b.referred_by = ref.name;
 }
+function checkPartner(d, b) {
+  if (!b.sample_partner_id) { b.sample_partner_id = null; return; }
+  if (!d.referrers.some((r) => r.id === b.sample_partner_id && FEE_KINDS.includes(r.kind))) throw new Error('Only a phlebotomist or a pharmacy collection point can be recorded as taking the sample');
+}
+function checkExpense(x, d) {
+  const amount = Math.round(Number(x.amount) * 100) / 100;
+  if (!(amount > 0)) throw new Error('Enter the amount spent');
+  if (!x.spent_on || !/^\d{4}-\d{2}-\d{2}$/.test(x.spent_on)) throw new Error('Enter the date');
+  if (x.spent_on > todayISO()) throw new Error('The date can’t be in the future');
+  let category = x.category;
+  if (x.recurring_id) {
+    const line = d.recurring_costs.find((l) => l.id === x.recurring_id);
+    if (!line) throw new Error('Rent or salary line not found');
+    if (!/^\d{4}-\d{2}-01$/.test(x.for_month || '')) throw new Error('Which month is it for?');
+    category = line.kind === 'rent' ? 'rent' : 'salaries';
+  } else if (!CATEGORIES.some(([k]) => k === category)) throw new Error('Choose a category');
+  if (x.booking_id && !d.bookings.some((b) => b.id === x.booking_id)) throw new Error('Booking not found');
+  return { spent_on: x.spent_on, amount, category, mode: String(x.mode || '').slice(0, 20), note: String(x.note || '').trim().slice(0, 200),
+    booking_id: x.booking_id || null, recurring_id: x.recurring_id || null, for_month: x.recurring_id ? x.for_month : null };
+}
+function checkRecurring(x) {
+  const name = String(x.name || '').trim();
+  if (!['rent', 'salary'].includes(x.kind)) throw new Error('Rent or salary?');
+  if (name.length < 1 || name.length > 80) throw new Error('Please enter a name');
+  const amount = Math.round(Number(x.amount) * 100) / 100;
+  if (!(amount > 0)) throw new Error('Enter the monthly amount');
+  const day = Number(x.due_day || 5);
+  if (!(Number.isInteger(day) && day >= 1 && day <= 28)) throw new Error('The due day must be between 1 and 28');
+  return { kind: x.kind, name, staff_id: x.kind === 'salary' ? x.staff_id || null : null, lab_id: x.lab_id || '', amount, due_day: day, active: x.active !== false };
+}
 function checkReferrer(x) {
   const name = String(x.name || '').trim();
   if (name.length < 2 || name.length > 80) throw new Error('Please enter the name');
   if (!['doctor', 'pharmacy', 'lab', 'phlebotomist'].includes(x.kind || 'doctor')) throw new Error('Choose doctor, pharmacy, lab or phlebotomist');
   if (x.phone && !/^\d{10}$/.test(x.phone)) throw new Error('Phone must be 10 digits, or leave it empty');
-  const pct = Number(x.incentive_pct || 0);
-  if (!(pct >= 0 && pct <= 100)) throw new Error('Incentive % must be between 0 and 100');
-  return { ...(x.id ? { id: x.id } : {}), kind: x.kind || 'doctor', name, place: String(x.place || '').trim(), phone: x.phone || '', incentive_pct: pct, active: x.active !== false };
+  if (Number(x.incentive_pct || 0)) throw new Error('Fees are per sample, never a % of the bill');
+  const fee = Number(x.fee_per_sample || 0);
+  if (!(fee >= 0)) throw new Error('The fee can’t be negative');
+  if (fee && !FEE_KINDS.includes(x.kind || 'doctor')) throw new Error('Only a phlebotomist or a pharmacy collection point can have a fee: doctors and labs can’t be paid');
+  return { ...(x.id ? { id: x.id } : {}), kind: x.kind || 'doctor', name, place: String(x.place || '').trim(), phone: x.phone || '', incentive_pct: 0, fee_per_sample: fee, active: x.active !== false };
 }
 
 // =====================================================================
@@ -348,13 +382,14 @@ export const demoApi = {
     const b = {
       id: uid(), booking_no: 'TD' + (++d.seq.booking), status: 'pending', admin_notes: '', report_path: null,
       report_uploaded_at: null, report_sent_at: null, invoice_id: null, created_at: nowISO(), updated_at: nowISO(),
-      coupon_code: null, coupon_discount: 0, prescription_path: null, notes: '', referred_by: '', referrer_id: null, drawn_by: null,
+      coupon_code: null, coupon_discount: 0, prescription_path: null, notes: '', referred_by: '', referrer_id: null, drawn_by: null, sample_partner_id: null,
       lab_id: '', collector_id: null, route_order: null, lat: null, lng: null, collected_at: null, amount_collected: null, collected_mode: '',
       ...payload,
       user_id: isAdmin ? (payload.user_id || null) : u.id,
       source: isAdmin ? (payload.source || 'walkin') : 'online',
     };
-    if (!isAdmin) { b.referrer_id = null; b.referred_by = ''; } // only the lab records who referred a patient
+    if (!isAdmin) { b.referrer_id = null; b.referred_by = ''; b.sample_partner_id = null; b.report_sent_at = null; } // only the lab records who referred a patient
+    checkPartner(d, b);
     linkReferrer(d, b, isAdmin);
     if (isAdmin && (b.status === 'completed' || b.report_path)) throw new Error('A booking is completed by uploading its report, once the bill is fully paid.');
     if (!isAdmin) {
@@ -417,6 +452,7 @@ export const demoApi = {
       if (why) throw new Error(why);
     }
     if ('referrer_id' in patch && patch.referrer_id !== b.referrer_id) linkReferrer(d, next, true);
+    if ('sample_partner_id' in patch) checkPartner(d, next);
     Object.assign(b, next, { updated_at: nowISO() }); save(); return clone(b);
   },
   /** The patient never paid / never came back: close the booking, write off the balance, optionally blacklist. */
@@ -607,12 +643,33 @@ export const demoApi = {
     if (!!p.referrer_id === !!p.staff_id) throw new Error('Pay either a referrer or a staff member');
     if (p.referrer_id && !d.referrers.some((x) => x.id === p.referrer_id)) throw new Error('Referrer not found');
     if (p.staff_id && !d.users.some((x) => x.id === p.staff_id)) throw new Error('Staff member not found');
+    if (p.referrer_id && ['doctor', 'lab'].includes(d.referrers.find((x) => x.id === p.referrer_id).kind)) throw new Error('Doctors and labs can’t be paid: fees are only for samples a phlebotomist or a collection point took');
     if (!p.period_from || !p.period_to || p.period_to < p.period_from) throw new Error('Please check the dates');
     if (!(Number(p.amount) >= 0)) throw new Error('Amount can’t be negative');
-    const row = { id: uid(), referrer_id: p.referrer_id || null, staff_id: p.staff_id || null, period_from: p.period_from, period_to: p.period_to, amount: Number(p.amount), paid_on: p.paid_on || todayISO(), mode: p.mode || '', note: (p.note || '').slice(0, 200), created_at: nowISO() };
+    const row = { id: uid(), referrer_id: p.referrer_id || null, staff_id: p.staff_id || null, period_from: p.period_from, period_to: p.period_to, amount: Number(p.amount), paid_on: p.paid_on || todayISO(), mode: p.mode || '', note: (p.note || '').slice(0, 200), work_note: (p.work_note || '').slice(0, 120), created_at: nowISO() };
     d.payouts.push(row); save(); return clone(row);
   },
   async deletePayout(id) { requireAdmin(); const d = load(); d.payouts = d.payouts.filter((p) => p.id !== id); save(); },
+
+  // ---------- expenses, rent & salaries ----------
+  async listExpenses() { requireAdmin(); return clone(load().expenses).sort((a, b) => b.spent_on.localeCompare(a.spent_on) || b.created_at.localeCompare(a.created_at)); },
+  /** Add (no id) or change an expense. A rent or salary payment has recurring_id + for_month. */
+  async saveExpense(x) {
+    const u = requireAdmin(); const d = load(); const row = checkExpense(x, d);
+    const ex = x.id && d.expenses.find((e) => e.id === x.id);
+    if (x.id && !ex) throw new Error('Expense not found');
+    if (ex) Object.assign(ex, row); else d.expenses.push({ ...row, id: uid(), created_by: u.id, created_at: nowISO() });
+    save(); return clone(ex || d.expenses[d.expenses.length - 1]);
+  },
+  async deleteExpense(id) { requireAdmin(); const d = load(); d.expenses = d.expenses.filter((e) => e.id !== id); save(); },
+  async listRecurring() { requireAdmin(); return clone(load().recurring_costs).sort((a, b) => a.name.localeCompare(b.name)); },
+  async saveRecurring(x) {
+    requireAdmin(); const d = load(); const row = checkRecurring(x);
+    if (row.staff_id && !d.users.some((u) => u.id === row.staff_id)) throw new Error('Staff member not found');
+    const ex = x.id && d.recurring_costs.find((l) => l.id === x.id);
+    if (ex) Object.assign(ex, row); else d.recurring_costs.push({ ...row, id: uid(), created_at: nowISO() });
+    save(); return clone(ex || d.recurring_costs[d.recurring_costs.length - 1]);
+  },
 
   // ---------- customers ----------
   async listCustomers() { requireAdmin(); return load().users.filter((u) => u.role === 'customer' || u.role === 'collector').map(profileOf); },

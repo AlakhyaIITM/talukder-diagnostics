@@ -12,6 +12,7 @@ import { rxOnly } from '../../items.js';
 import { STAGES, stageOf, billOf } from '../../stage.js';
 import { shell, whenText, testsText } from './shared.js';
 import { wireActions, stepButton } from './actions.js';
+import { recurringMonth, monthOf } from '../../money.js';
 
 const WHEN = [['all', 'Any date'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['week', 'Next 7 days'], ['past', 'Past']];
 const STATUS = [['any', 'Any status'], ['pending', 'New'], ['confirmed', 'Confirmed'], ['sample_collected', 'Sample taken'], ['completed', 'Completed'], ['no_show', 'No-show'], ['ghosted', 'Unpaid'], ['cancelled', 'Cancelled']];
@@ -21,8 +22,9 @@ const FROM_STATUS = { pending: 'confirm', confirmed: 'collect', remaining: '' };
 export default async function todayPage(root, { query, params }) {
   setTitle('Today · Admin');
   const section = (params?.rest || '').split('/')[0];
-  const [bookings, invoices, collectors, items] = await Promise.all([
+  const [bookings, invoices, collectors, items, lines, expenses] = await Promise.all([
     api.listBookings(), api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listItems({ includeInactive: true }).catch(() => []),
+    api.listRecurring().catch(() => []), api.listExpenses().catch(() => []),
   ]);
   const today = todayISO();
   const invOf = (b) => invoices.find((i) => i.booking_id === b.id);
@@ -74,11 +76,13 @@ export default async function todayPage(root, { query, params }) {
   const staleUnpaid = bookings.filter((b) => st(b).key === 'pay' && b.slot_date < addDays(today, -7)).length;
   const rxToRead = live.filter((b) => ['pending', 'confirmed', 'sample_collected'].includes(b.status) && rxOnly(b)).length;
   const emptyPkgs = items.filter((i) => i.type === 'package' && i.active && !(i.includes || []).length).length;
+  const overdue = recurringMonth(lines, expenses, monthOf(today), today).filter((r) => r.overdue).length;
   const notes = [
     [rxToRead, `prescription booking${rxToRead === 1 ? '' : 's'} to read: call the patient and set the tests`, '#/admin?tab=all&tests=none', 'file'],
     [noCollector(today), 'home visits today without a collector', `#/admin/routes?date=${today}`, 'home'],
     [noCollector(addDays(today, 1)), 'home visits tomorrow without a collector', `#/admin/routes?date=${addDays(today, 1)}`, 'home'],
     [staleUnpaid, 'samples over a week old, not paid: if the patient isn’t answering, open it and choose “Didn’t pay”', '#/admin?tab=pay', 'clock'],
+    [overdue, `rent or salar${overdue === 1 ? 'y' : 'ies'} past the due day this month`, '#/admin/rent', 'rupee'],
     [emptyPkgs, `package${emptyPkgs === 1 ? '' : 's'} with no tests listed: add what ${emptyPkgs === 1 ? 'it includes' : 'they include'}`, '#/admin/tests?type=package&missing=tests', 'flask'],
   ].filter(([n]) => n);
   const revenue = invoices.flatMap((i) => i.payments || []).filter((p) => (p.paid_on || '').startsWith(today.slice(0, 7))).reduce((s, p) => s + Number(p.amount || 0), 0);

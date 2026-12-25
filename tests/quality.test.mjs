@@ -106,7 +106,7 @@ const PAGES = {
   guest: ['#/', '#/tests', '#/packages', '#/test/vitd', '#/test/pkg-full', '#/offers', '#/contact', '#/cart', '#/login', '#/register', '#/nope'],
   customer: ['#/account', '#/account?tab=past', '#/account/tests', '#/account/family', '#/account/profile', '#/checkout',
     ...(custBooking ? [`#/account/booking/${custBooking.id}`] : [])],
-  admin: ['#/admin', '#/admin?tab=all', `#/admin/booking/${someBooking.id}`, `#/admin/booking/${someBooking.id}?details=1`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin?tab=upload', '#/admin/invoices', '#/admin/routes',
+  admin: ['#/admin', '#/admin?tab=all', `#/admin/booking/${someBooking.id}`, `#/admin/booking/${someBooking.id}?details=1`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin?tab=upload', '#/admin/invoices', '#/admin/expenses', '#/admin/rent', '#/admin/referrals', '#/admin/routes',
     '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals', '#/admin/referrals?tab=staff', '#/admin/referrals?tab=list', '#/admin/settings'],
   collector: ['#/collector'],
 };
