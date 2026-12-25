@@ -9,7 +9,7 @@ import { setTitle } from '../../nav.js';
 import { store } from '../../store.js';
 import { labsOf } from '../../labs.js';
 import { PAYMENT_MODES } from '../../invoice.js';
-import { KINDS, USE_KEYS, stockTable, lowStock } from '../../inventory.js';
+import { KINDS, USE_KEYS, stockTable, lowStock, uncountedLabs } from '../../inventory.js';
 import { shell } from './shared.js';
 
 const REASON = { purchase: 'Bought', used: 'Used', adjust: 'Correction' };
@@ -41,8 +41,11 @@ export default async function stockPage(root, { query }) {
     const ls = shown();
     const table = stockTable(data.items, data.moves, ls, { all: true });
     const low = lowStock(data.items, data.moves, ls);
-    render($('#st-low', root), low.length ? html`<div class="notice notice-warn" role="note">${icon('box')}<div><b>Running low:</b> ${low.map((x) => `${x.item.name} at ${labOf(x.lab)} (${x.left} left)`).join(' · ')}
-      <div><button class="btn btn-sm btn-outline" data-buy-low>Buy what's low</button></div></div></div>` : '');
+    const fresh = data.items.length ? uncountedLabs(data.moves, ls) : [];
+    render($('#st-low', root), html`${fresh.length ? html`<div class="notice" role="note">${icon('box')}<div><b>Stock not entered yet${ls.length > 1 ? ` at ${fresh.map((l) => l.name).join(' and ')}` : ''}.</b>
+        Count what’s on the shelf and enter it with “Buy stock” (or “Correct” on a row). Low-stock reminders start after that.</div></div>` : ''}
+      ${low.length ? html`<div class="notice notice-warn" role="note">${icon('box')}<div><b>Running low:</b> ${low.map((x) => `${x.item.name} at ${labOf(x.lab)} (${x.left} left)`).join(' · ')}
+      <div><button class="btn btn-sm btn-outline" data-buy-low>Buy what's low</button></div></div></div>` : ''}`);
     render($('#st-list', root), data.items.length ? html`${KINDS.map(([k, t]) => {
       const rows = table.filter((r) => r.item.kind === k);
       return html`<section class="stock-kind" aria-labelledby="st-h-${k}">

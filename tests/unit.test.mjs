@@ -889,6 +889,8 @@ console.log('stock');
     assert.deepEqual(row.byLab, { a: 40, b: 51 }); assert.deepEqual(row.low, ['a']);
     assert.deepEqual(lowStock([edta], moves, labs).map((x) => [x.lab, x.left]), [['a', 40]]);
     assert.deepEqual(lowStock([{ ...edta, low_at: 0 }], moves, labs), []); // no reminder set
+    assert.deepEqual(lowStock([edta], [], labs), [], 'nothing entered anywhere: no reminders, not every item "low"');
+    assert.deepEqual(lowStock([edta], moves.filter((m) => m.lab_id === 'a'), labs).map((x) => x.lab), ['a'], 'only the lab whose stock was entered');
     assert.deepEqual(stockTable([{ ...edta, active: false }], [], labs), []); // hidden and empty: left out
     assert.equal(stockTable([{ ...edta, active: false }], [], labs, { all: true }).length, 1); // the Stock page lists it, to show it again or delete it
   });

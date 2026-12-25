@@ -219,7 +219,8 @@ export default async function referralsPage(root, { query }) {
   draw();
 
   const linkBookings = async (ids, referrerId) => {
-    for (const id of ids) { const b = await api.updateBooking(id, { referrer_id: referrerId }); bookings = bookings.map((x) => (x.id === id ? b : x)); }
+    const done = new Map((await api.setReferrer(ids, referrerId)).map((b) => [b.id, b])); // one request, not one per booking
+    bookings = bookings.map((x) => done.get(x.id) || x);
   };
 
   const payDialog = ({ key, id, name, summary, amount = '', work = '' }) => {

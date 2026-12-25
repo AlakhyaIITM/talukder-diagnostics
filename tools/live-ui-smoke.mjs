@@ -30,6 +30,15 @@ let n = 0;
 const step = (m) => console.log(`  ✓ ${++n}. ${m}`);
 
 try {
+  // the catalog is kept between visits: a returning visitor sees the tests even while Supabase is slow to answer
+  await p.goto(B + '#/tests'); await p.waitForSelector('.item-card');
+  if (!(await p.evaluate(() => JSON.parse(localStorage.getItem('td_catalog_v1') || 'null')?.items?.length))) throw new Error('catalog not saved');
+  const slow = (r) => setTimeout(() => r.continue().catch(() => {}), 4000);
+  await p.route(/\/rest\/v1\/(items|offers|settings)/, slow);
+  const t0 = Date.now(); await p.reload(); await p.waitForSelector('.item-card', { timeout: 3000 });
+  const ms = Date.now() - t0; await p.unroute(/\/rest\/v1\/(items|offers|settings)/, slow);
+  step(`catalog from the saved copy while the API is slow (${ms} ms)`);
+
   // register
   const phone = '8' + String(Date.now()).slice(-9);
   await p.goto(B + '#/register'); await p.waitForSelector('#f-name');

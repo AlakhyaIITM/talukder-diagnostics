@@ -4,7 +4,7 @@ import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store } from '../../store.js';
 import { setTitle } from '../../nav.js';
-import { shell } from './shared.js';
+import { shell, rowsPage, moreRows, growRows } from './shared.js';
 import { labsOf, labById } from '../../labs.js';
 
 /** Easy-to-read temporary password: no look-alike characters (0/O, 1/l). */
@@ -51,7 +51,7 @@ export default async function customersPage(root) {
     $('#cu-count', root).textContent = `${list.length} account${list.length === 1 ? '' : 's'}${nCol ? ` · ${nCol} phlebotomist${nCol === 1 ? '' : 's'}` : ''}`;
     render($('#cu-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">
       <thead><tr><th>Customer</th><th>Phone</th><th class="num">Bookings</th><th class="num">Completed value</th><th>Last visit</th><th><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody>${list.map((c) => { const s = stats.get(c.id) || { n: 0, spent: 0, last: '' }; return html`<tr>
+      <tbody>${rowsPage('customers', q, list).map((c) => { const s = stats.get(c.id) || { n: 0, spent: 0, last: '' }; return html`<tr>
         <td data-label="Customer"><b>${c.name}</b>${blacklist.some((x) => x.phone === c.phone) ? html` <span class="badge st-ghosted">Blacklisted</span>` : ''}${c.role === 'collector' ? html` <span class="mini-tag role-tag">Phlebotomist${labById(store.settings, c.lab_id) ? ` · ${labById(store.settings, c.lab_id).name}` : ''}</span>` : ''}${c.address ? html`<span class="sub">${c.address}</span>` : ''}</td>
         <td data-label="Phone"><a href="tel:+91${c.phone}">+91 ${c.phone}</a></td>
         <td data-label="Bookings" class="num"><a href="#/admin/bookings?status=all&q=${c.phone}">${s.n}</a></td>
@@ -62,7 +62,7 @@ export default async function customersPage(root) {
           <a class="icon-btn" href="#/admin/new?phone=${c.phone}" aria-label="New booking for ${c.name}">${icon('plus')}</a>
           <button class="btn btn-sm btn-ghost" data-role="${c.id}">${c.role === 'collector' ? 'Phlebotomist…' : 'Make phlebotomist'}</button>
           <button class="btn btn-sm btn-ghost" data-reset="${c.id}">Reset password</button>
-        </td></tr>`; })}</tbody></table></div>`
+        </td></tr>`; })}</tbody></table></div>${moreRows('customers', list)}`
       : html`<div class="empty card card-pad"><h2>No customers found</h2><p>Customers appear here when they create an account on the website.</p></div>`);
   };
   draw();
@@ -94,6 +94,7 @@ export default async function customersPage(root) {
   $('#cu-q', root).addEventListener('input', debounce((e) => { q = e.target.value.trim(); draw(); }, 150));
 
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-more-rows]')) { growRows(root, 'customers', draw); return; }
     const ub = e.target.closest('[data-unblack]');
     if (ub) {
       const x = blacklist.find((y) => y.phone === ub.dataset.unblack);

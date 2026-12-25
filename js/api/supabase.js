@@ -166,6 +166,11 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
     async listBookings() {
       return fetchAll(() => sb.from('bookings').select('*').order('created_at', { ascending: false }).order('id'));
     },
+    /** Admin: the same referrer on several bookings, in one request (the trigger checks each row). */
+    async setReferrer(ids, referrerId) {
+      if (!ids.length) return [];
+      return chk(await sb.from('bookings').update({ referrer_id: referrerId || null, updated_at: new Date().toISOString() }).in('id', ids).select());
+    },
     async getBooking(id) { return chk(await sb.from('bookings').select('*').eq('id', id).single()); },
     async updateBooking(id, patch) {
       return chk(await sb.from('bookings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select().single());

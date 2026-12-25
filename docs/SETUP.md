@@ -32,7 +32,8 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    19. `supabase/migrations/20270109000000_phlebotomists.sql`: phlebotomist logins see only their visits and their own fees; the fee is typed per booking
    20. `supabase/migrations/20270110000000_password_length.sql`: passwords need at least 8 characters
    21. `supabase/migrations/20270111000000_policy_split.sql`: one read rule per table (Supabase performance advisor; no visible change)
-   22. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+   22. `supabase/migrations/20270112000000_rls_initplan.sql`: the access rules check the role once per request instead of once per row (no visible change)
+   23. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.) On the same page set **Minimum password length** to **8**, as the website asks for.

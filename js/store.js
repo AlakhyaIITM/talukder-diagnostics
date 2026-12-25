@@ -1,5 +1,6 @@
 // Global app state: logged-in profile, settings, catalog, offers and cart.
 import { api } from './api/index.js';
+import { DEMO_MODE } from './config.js';
 
 const CART_KEY = 'td_cart_v1';
 const subs = new Set();
@@ -16,14 +17,47 @@ export const store = {
 export const notify = () => subs.forEach((fn) => fn(store));
 export const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
 
-export async function loadBase() {
-  const [profile, settings, items, offers] = await Promise.all([
-    api.getProfile(), api.getSettings(), api.listItems(), api.listOffers(),
-  ]);
-  Object.assign(store, { profile, settings, items, offers });
-  // drop cart entries that no longer exist
-  store.cart = store.cart.filter((id) => items.some((i) => i.id === id));
-  persistCart();
+// The public catalog (tests, offers, settings: about 180 KB) is kept between visits, so a returning visitor's
+// page draws at once from it while a fresh copy loads; if that copy differs, onFresh redraws. Prices are never
+// trusted from it: the database prices every booking. Admins see more than the public (hidden coupons), so
+// nothing is kept for them. The demo keeps its data in the browser already.
+const CATALOG_KEY = 'td_catalog_v1';
+const CATALOG_MAX_AGE = 7 * 864e5;
+export function readCatalog(ls = globalThis.localStorage) {
+  try {
+    const c = JSON.parse(ls.getItem(CATALOG_KEY));
+    return c && Date.now() - c.at < CATALOG_MAX_AGE && Array.isArray(c.items) && Array.isArray(c.offers) ? c : null;
+  } catch { return null; }
+}
+export function writeCatalog(c, ls = globalThis.localStorage) {
+  try { ls.setItem(CATALOG_KEY, JSON.stringify({ at: Date.now(), settings: c.settings, items: c.items, offers: c.offers })); }
+  catch { /* storage full or blocked: just no cache */ }
+}
+const sameCatalog = (a, b) => JSON.stringify([a.settings, a.items, a.offers]) === JSON.stringify([b.settings, b.items, b.offers]);
+
+function applyCatalog({ settings, items, offers }, { trimCart = true } = {}) {
+  Object.assign(store, { settings, items, offers });
+  if (trimCart) { store.cart = store.cart.filter((id) => items.some((i) => i.id === id)); persistCart(); } // drop removed tests
+}
+
+export async function loadBase({ onFresh } = {}) {
+  const cached = DEMO_MODE ? null : readCatalog();
+  const fresh = Promise.all([api.getSettings(), api.listItems(), api.listOffers()]).then(([settings, items, offers]) => ({ settings, items, offers }));
+  if (cached) {
+    store.profile = await api.getProfile();
+    applyCatalog(cached, { trimCart: false }); // a stale copy mustn't empty the cart of a test added since
+    fresh.then((cat) => {
+      if (store.profile?.role !== 'admin') writeCatalog(cat);
+      const changed = store.profile?.role === 'admin' || !sameCatalog(cat, cached);
+      applyCatalog(cat);
+      if (changed) { notify(); onFresh?.(); }
+    }).catch(() => { /* offline: the saved copy stays */ });
+    return;
+  }
+  const [profile, cat] = await Promise.all([api.getProfile(), fresh]);
+  store.profile = profile;
+  applyCatalog(cat);
+  if (!DEMO_MODE && profile?.role !== 'admin') writeCatalog(cat);
 }
 
 export async function refreshCatalog() {

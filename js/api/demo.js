@@ -479,6 +479,15 @@ export const demoApi = {
     if ('sample_partner_id' in patch) checkPartner(d, next);
     Object.assign(b, next, { updated_at: nowISO() }); save(); return clone(b);
   },
+  /** Admin: the same referrer on several bookings at once (all or none). */
+  async setReferrer(ids, referrerId) {
+    requireAdmin(); const d = load();
+    const list = ids.map((id) => d.bookings.find((x) => x.id === id));
+    if (list.some((b) => !b)) throw new Error('Booking not found');
+    const next = list.map((b) => { const n = { ...b, referrer_id: referrerId || null }; linkReferrer(d, n, true); return n; });
+    list.forEach((b, i) => Object.assign(b, next[i], { updated_at: nowISO() })); save();
+    return clone(list);
+  },
   /** The patient never paid / never came back: close the booking, write off the balance, optionally blacklist. */
   async ghostBooking(id, { blacklist = true, reason = '' } = {}) {
     requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);

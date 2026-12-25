@@ -3,7 +3,7 @@ import { html, render, $, money, fmtDate, debounce, normalizePhone, todayISO, do
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
-import { shell, statTile } from './shared.js';
+import { shell, statTile, rowsPage, moreRows, growRows } from './shared.js';
 import { recordPaymentDialog } from './invoice-form.js';
 import { loadMoney, profitStrip } from './money-shared.js';
 import { PERIODS, periodRange, labDay as dayOf, payBadge } from '../../invoice.js';
@@ -69,7 +69,7 @@ export default async function invoicesPage(root, { query }) {
     $('#iv-count', root).textContent = `${list.length} invoice${list.length === 1 ? '' : 's'}`;
     render($('#iv-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">
       <thead><tr><th>Invoice</th><th>Patient</th><th class="num">Amount</th><th>Payment</th><th><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody>${list.map((i) => html`<tr>
+      <tbody>${rowsPage('invoices', JSON.stringify(f), list).map((i) => html`<tr>
         <td data-label="Invoice"><a href="#/invoice/${i.id}"><b translate="no">${i.invoice_no}</b></a><span class="sub">${fmtDate(i.created_at)}${i.booking_no ? ` · ${i.booking_no}` : ''}</span></td>
         <td data-label="Patient"><b>${i.patient_name}</b>${i.phone ? html`<span class="sub">+91 ${i.phone}</span>` : ''}</td>
         <td data-label="Amount" class="num"><b>${money(i.total)}</b>${Number(i.extra_discount) ? html`<span class="sub">−${money(i.extra_discount)} extra</span>` : ''}</td>
@@ -77,7 +77,7 @@ export default async function invoicesPage(root, { query }) {
         <td class="row-actions">
           ${dueOf(i) > 0 ? html`<button class="btn btn-sm btn-outline" data-paid="${i.id}">Record payment</button>` : ''}
           <a class="icon-btn" href="#/invoice/${i.id}" aria-label="Open invoice ${i.invoice_no}">${icon('printer')}</a>
-        </td></tr>`)}</tbody></table></div>`
+        </td></tr>`)}</tbody></table></div>${moreRows('invoices', list)}`
       : html`<div class="empty card card-pad"><h2>No invoices here</h2><p>Invoices are created from a booking: open it and tap “Create invoice”.</p></div>`);
     root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-selected', b.dataset.period === f.period));
     root.querySelectorAll('[data-pay]').forEach((b) => { const on = b.dataset.pay === f.pay; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
@@ -95,6 +95,7 @@ export default async function invoicesPage(root, { query }) {
   $('#iv-from', root).addEventListener('change', (e) => { f.from = e.target.value; draw(); });
   $('#iv-to', root).addEventListener('change', (e) => { f.to = e.target.value; draw(); });
   root.addEventListener('click', async (e) => {
+    const more = e.target.closest('[data-more-rows]'); if (more) { growRows(root, 'invoices', draw); return; }
     const per = e.target.closest('[data-period]'); if (per) { f.period = per.dataset.period; draw(); if (f.period === 'custom') $('#iv-from', root).focus(); return; }
     const pay = e.target.closest('[data-pay]'); if (pay) { f.pay = pay.dataset.pay; draw(); return; }
     const mp = e.target.closest('[data-paid]');

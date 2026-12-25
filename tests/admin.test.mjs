@@ -1353,6 +1353,54 @@ await test('admin pages fit a phone screen', async () => {
   await p.context().close();
 });
 
+await test('long lists open 50 at a time, a slow page shows its outline (never blank), and an empty lab is told what to do', async () => {
+  const p = await page();
+  await login(p, '9999999999', 'admin123');
+  // 130 more bookings: the All list draws 50, then 50 more on request (focus on the first new row); a search starts again at 50
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); const src = d.bookings[0];
+    for (let i = 0; i < 130; i++) d.bookings.push({ ...src, id: `bulk-${i}`, booking_no: `TD8${String(i).padStart(3, '0')}`, patient_name: `Bulk Patient ${i}`, invoice_id: null });
+    localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await p.reload(); await p.waitForSelector('.user-chip');
+  await nav(p, '#/admin?tab=all'); await p.waitForSelector('#td-list tbody tr');
+  const total = (await db(p)).bookings.length;
+  assert.equal(await p.$$eval('#td-list tbody tr', (r) => r.length), 50);
+  assert.match(await p.textContent('[data-more-rows]'), new RegExp(`Show 50 more · ${total - 50} left`));
+  assert.match(await p.textContent('#td-count'), new RegExp(`${total} bookings`), 'the count still covers every row');
+  await p.click('[data-more-rows]');
+  assert.equal(await p.$$eval('#td-list tbody tr', (r) => r.length), 100);
+  assert.ok(await p.evaluate(() => document.activeElement.closest('tr') === document.querySelectorAll('#td-list tbody tr')[50]), 'focus on the first new row');
+  await p.fill('#td-q', 'Bulk Patient'); await p.waitForFunction(() => /130 bookings/.test(document.querySelector('#td-count').textContent));
+  assert.equal(await p.$$eval('#td-list tbody tr', (r) => r.length), 50, 'a new search starts at 50 again');
+  // a slow page: the outline fades in after 300ms, then the page replaces it
+  await p.route('**/js/pages/admin/rent.js', (r) => setTimeout(() => r.continue().catch(() => {}), 900));
+  await p.evaluate(() => { location.hash = '#/admin/rent'; });
+  await p.waitForSelector('#app .sk-page .sk-row');
+  assert.equal(await p.$eval('#app .sk-page', (el) => getComputedStyle(el).animationDelay), '0.3s');
+  assert.ok(await p.$eval('#app .sk-page .sk-row', (el) => el.getBoundingClientRect().width > 300), 'outline rows span the page');
+  await p.waitForSelector('#app .sk-page', { state: 'detached', timeout: 8000 });
+  assert.match(await p.textContent('#app'), /Rent & salaries/);
+  // an empty lab: Today explains itself, Stock asks for the first count instead of 62 "running low" alarms
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.bookings = []; d.invoices = []; d.inventory_moves = []; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await p.reload(); await p.waitForSelector('.user-chip');
+  await nav(p, '#/admin?tab=all'); await p.waitForSelector('#td-list .empty');
+  assert.match(await p.textContent('#td-list'), /No bookings yet/);
+  assert.doesNotMatch(await p.textContent('#app'), /running low/);
+  await nav(p, '#/admin/stock'); await p.waitForSelector('#st-list');
+  assert.match(await p.textContent('#st-low'), /Stock not entered yet at Falakata and Jateswar/);
+  assert.doesNotMatch(await p.textContent('#st-low'), /Running low/);
+  await p.context().close();
+});
+
+await test('customer pages lose the loading outline once they draw', async () => {
+  const p = await page();
+  await login(p, '9876543210', 'demo123');
+  for (const h of ['#/account', '#/account/tests', '#/account/family', '#/cart']) {
+    await nav(p, h); await p.waitForTimeout(150);
+    assert.equal(await p.$('#app .sk-page'), null, `${h} still shows the outline`);
+  }
+  await p.context().close();
+});
+
 await browser.close();
 server.close();
 console.log(`\n${passed} passed, ${failed} failed`);

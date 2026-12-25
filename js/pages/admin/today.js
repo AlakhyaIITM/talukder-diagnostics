@@ -10,7 +10,7 @@ import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
 import { rxOnly } from '../../items.js';
 import { STAGES, stageOf, billOf } from '../../stage.js';
-import { shell, whenText, testsText, redraw } from './shared.js';
+import { shell, whenText, testsText, redraw, rowsPage, moreRows, growRows } from './shared.js';
 import { wireActions, stepButton } from './actions.js';
 import { recurringMonth, monthOf } from '../../money.js';
 import { lowStock } from '../../inventory.js';
@@ -155,14 +155,18 @@ export default async function todayPage(root, { query, params }) {
     const label = f.tab === 'all' ? 'booking' : 'to do';
     $('#td-count', root).textContent = `${list.length} ${label === 'booking' ? `booking${list.length === 1 ? '' : 's'}` : 'to do'}${f.tab === 'pay' && list.length ? ` · ${money(list.reduce((s, b) => s + billOf(b, invOf(b)).due, 0))} due` : ''}`;
     let body;
-    if (!list.length) {
+    if (!bookings.length) { // a new lab: nothing to filter yet
+      body = html`<div class="empty card card-pad"><div class="empty-icon">${icon('calendar')}</div><h2>No bookings yet</h2>
+        <p>Bookings made on the website and the ones you enter at the lab show here, step by step: confirm, collect, payment, report.</p>
+        <a class="btn btn-primary" href="#/admin/new">${icon('plus')} New booking</a></div>`;
+    } else if (!list.length) {
       body = html`<div class="empty card card-pad"><div class="empty-icon">${icon('check')}</div><h2>${f.q || f.tab === 'all' ? 'Nothing matches' : 'All done here'}</h2>
         <p>${f.tab === 'all' ? 'Try another date or status.' : 'Pick another step above, or start a new booking.'}</p></div>`;
     } else if (f.tab === 'confirm' || f.tab === 'collect') { // by day, with missed days first
       const groups = [['Earlier days, still open', list.filter((b) => b.slot_date < today)], ['Today', list.filter((b) => b.slot_date === today)],
         ['Tomorrow', list.filter((b) => b.slot_date === addDays(today, 1))], ['Later', list.filter((b) => b.slot_date > addDays(today, 1))]].filter(([, l]) => l.length);
-      body = groups.map(([t, l]) => html`<section class="day-group${t.startsWith('Earlier') ? ' late' : ''}"><h2 class="section-sub">${t} · ${l.length}</h2>${table(l.slice(0, 200))}</section>`);
-    } else body = table(list.slice(0, 300));
+      body = groups.map(([t, l]) => html`<section class="day-group${t.startsWith('Earlier') ? ' late' : ''}"><h2 class="section-sub">${t} · ${l.length}</h2>${table(l)}</section>`); // open work: all of it
+    } else body = html`${table(rowsPage('today', JSON.stringify(f), list))}${moreRows('today', list)}`;
     render($('#td-list', root), body);
     const p = new URLSearchParams();
     p.set('tab', f.tab);
@@ -173,6 +177,7 @@ export default async function todayPage(root, { query, params }) {
   draw();
 
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-more-rows]')) { growRows(root, 'today', draw); return; }
     const t = e.target.closest('[data-tab]'); if (t) { f.tab = t.dataset.tab; draw(); return; }
     const ty = e.target.closest('[data-type]'); if (ty) { f.type = ty.dataset.type; draw(); return; }
     if (e.target.closest('[data-all-costs]')) { f.costs = false; $('#td-costs', root)?.remove(); draw(); }

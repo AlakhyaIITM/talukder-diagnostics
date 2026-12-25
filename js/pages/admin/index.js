@@ -31,6 +31,7 @@ export default async function adminPage(app, ctx) {
   const load = SECTIONS[section];
   let root = document.createElement('div'); // own element so listeners leave with the page
   root.className = 'no-enter'; // staff tool used all day: no page entrance animation
+  root.append(...app.childNodes); // keep the loading outline until the section draws
   app.append(root);
   if (!load) { root.innerHTML = '<div class="container empty"><h2>Page not found</h2><a class="btn btn-primary" href="#/admin">Admin home</a></div>'; return; }
   const mod = await load();

@@ -7,6 +7,27 @@ import { priceOf, dueOf } from '../../pricing.js';
 import { reviewUrlFor, reviewMessage } from '../../reviews.js';
 import { go } from '../../nav.js';
 
+// Long lists draw 50 rows at a time with a "Show more" button: a year of bookings stays quick to scroll and to
+// redraw. Totals, counts and CSV exports still use every matching row. How far the list was opened survives the
+// live redraw; changing a filter (sig) starts again at 50.
+export const PAGE_ROWS = 50;
+const shownRows = new Map();
+export function rowsPage(key, sig, list) {
+  let p = shownRows.get(key);
+  if (!p || p.sig !== sig) { p = { sig, n: PAGE_ROWS }; shownRows.set(key, p); }
+  return list.slice(0, p.n);
+}
+export function moreRows(key, list) {
+  const left = list.length - (shownRows.get(key)?.n ?? PAGE_ROWS);
+  return left > 0 ? html`<div class="show-more"><button class="btn btn-outline" data-more-rows="${key}">Show ${Math.min(left, PAGE_ROWS)} more<span class="muted"> · ${left} left</span></button></div>` : '';
+}
+/** The "Show more" click: open the next 50 and put focus on the first new row. */
+export function growRows(root, key, draw) {
+  const p = shownRows.get(key); if (!p) return;
+  const was = p.n; p.n += PAGE_ROWS; draw();
+  root.querySelectorAll('tbody tr')[was]?.querySelector('a, button')?.focus({ preventScroll: true });
+}
+
 // After an action on a page (confirm, sample taken, a cost added) the page draws itself again.
 // The live pages register a redraw that swaps the new page in off-screen, keeping the scroll and
 // focus, with rows sliding to their new places; elsewhere it falls back to opening the page again.

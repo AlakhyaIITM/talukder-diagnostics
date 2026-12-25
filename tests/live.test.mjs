@@ -552,6 +552,12 @@ await test('only staff record the referrer: a customer’s referrer or typed nam
   const relinked = await admin.updateBooking(raw.id, { referrer_id: ctx.docOff.id });
   assert.equal(relinked.referred_by, ctx.docOff.name, 'admins may link a hidden referrer');
   await denied(rawA.from('bookings').update({ referrer_id: ctx.ph.id }).eq('id', raw.id).select(), 'customer relinks');
+  // several bookings in one request: each row still goes through the trigger (name copied)
+  const both = await admin.setReferrer([rb.id, raw.id], ctx.docOff.id);
+  assert.equal(both.length, 2); assert.ok(both.every((b) => b.referrer_id === ctx.docOff.id && b.referred_by === ctx.docOff.name));
+  assert.deepEqual(await A.setReferrer([rb.id], ctx.ph.id), [], 'a customer’s bulk relink changes nothing');
+  assert.equal((await admin.getBooking(rb.id)).referrer_id, ctx.docOff.id);
+  await admin.setReferrer([rb.id], ctx.ph.id); // back as the later referral tests expect
 });
 console.log('\nPart payments & prescriptions');
 await test('part payments: advance then balance; the database derives the status and refuses bad payments', async () => {

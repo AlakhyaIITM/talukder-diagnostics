@@ -5,7 +5,7 @@ import { html, render, $, money, fmtDate, toast, confirmBox, todayISO, downloadC
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
-import { shell } from './shared.js';
+import { shell, rowsPage, moreRows, growRows } from './shared.js';
 import { PERIODS, periodRange } from '../../invoice.js';
 import { CATEGORIES, categoryName, categoryTotals } from '../../money.js';
 import { loadMoney, profitStrip, expenseDialog } from './money-shared.js';
@@ -59,7 +59,7 @@ export default async function expensesPage(root, { query }) {
     $('#ex-count', root).textContent = `${list.length} item${list.length === 1 ? '' : 's'} · ${money(list.reduce((s, r) => s + r.amount, 0))}`;
     render($('#ex-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table" id="ex-table">
       <thead><tr><th>Date</th><th>What for</th><th class="num">Amount</th><th><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody>${list.map((r) => {
+      <tbody>${rowsPage('expenses', JSON.stringify(f), list).map((r) => {
         if (r.kind === 'fee') {
           return html`<tr data-fee="${r.p.id}">
             <td data-label="Date">${fmtDate(r.day)}</td>
@@ -75,7 +75,7 @@ export default async function expensesPage(root, { query }) {
           <td data-label="Amount" class="num"><b>${money(e.amount)}</b></td>
           <td class="row-actions">${fixed ? html`<a class="btn btn-ghost btn-sm" href="#/admin/rent?month=${e.for_month}">Open</a>` : html`<button class="icon-btn" data-edit="${e.id}" aria-label="Edit expense of ${money(e.amount)}">${icon('edit')}</button>`}
             <button class="icon-btn" data-del="${e.id}" aria-label="Delete expense of ${money(e.amount)}">${icon('trash')}</button></td></tr>`;
-      })}</tbody></table></div>`
+      })}</tbody></table></div>${moreRows('expenses', list)}`
       : html`<div class="empty card card-pad"><div class="empty-icon">${icon('rupee')}</div><h2>Nothing spent in this period</h2><p>Add what the lab spends (kits, tests sent out, electricity, fuel…) and Money shows your profit. Rent and salaries have their own tab.</p><button class="btn btn-primary" data-add>${icon('plus')} Add expense</button></div>`);
     root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-selected', b.dataset.period === f.period));
     reveal($('#ex-dates', root), f.period === 'custom');
@@ -88,6 +88,7 @@ export default async function expensesPage(root, { query }) {
   $('#ex-from', root).addEventListener('change', (e) => { f.from = e.target.value; draw(); });
   $('#ex-to', root).addEventListener('change', (e) => { f.to = e.target.value; draw(); });
   root.addEventListener('click', async (e) => {
+    const more = e.target.closest('[data-more-rows]'); if (more) { growRows(root, 'expenses', draw); return; }
     const per = e.target.closest('[data-period]'); if (per) { f.period = per.dataset.period; draw(); if (f.period === 'custom') $('#ex-from', root).focus(); return; }
     const cat = e.target.closest('[data-cat]'); if (cat) { f.cat = cat.dataset.cat; draw(); return; }
     if (e.target.closest('[data-add]')) { if (await expenseDialog()) await refresh(); return; }

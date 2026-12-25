@@ -85,12 +85,17 @@ async function router() {
   if (isAdmin() && /^\/account(\/(?!profile)|$)/.test(path)) { go('#/admin'); return; }
   if (m.route.guard === 'admin' && !isAdmin()) { render(root, html`<div class="container empty"><h2>Admins only</h2><p>This area is for lab staff.</p><a class="btn btn-primary" href="#/">Go home</a></div>`); done(); return; }
 
-  render(root, html`<div class="page-loading"><div class="spinner"></div></div>`);
+  // the page's shape stands in until the page draws itself (shown only if loading takes over 300ms)
+  render(root, skeleton(path));
+  // pages that draw into root replace it; pages that add their own box drop it as soon as the box has content
+  const sk = root.firstElementChild;
+  const drop = () => { if (!sk.isConnected || [...root.children].some((c) => c !== sk && !c.contains(sk) && c.childNodes.length)) { sk.remove(); mo.disconnect(); } };
+  const mo = new MutationObserver(drop); mo.observe(root, { childList: true, subtree: true });
   try {
     const mod = await m.route.page();
-    if (token !== navToken) return;
-    root.innerHTML = '';
+    if (token !== navToken) { mo.disconnect(); return; }
     cleanup = await mod.default(root, { params: m.params, query, path });
+    mo.disconnect(); if (token === navToken) sk.remove(); // loaded: never leave it behind
   } catch (e) {
     console.error(e);
     if (token !== navToken) return;
@@ -406,10 +411,23 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------
+// A grey outline of the page that is loading: a list for the staff pages, cards for the catalog.
+function skeleton(path) {
+  const n = (k, el) => Array.from({ length: k }, () => el);
+  const head = html`<span class="sk sk-title"></span><span class="sk sk-line sk-w60"></span>`;
+  let body;
+  if (/^\/(admin|collector|invoice)/.test(path)) body = html`<span class="sk sk-bar"></span><div class="sk-rows">${n(7, html`<span class="sk sk-row"></span>`)}</div>`;
+  else if (/^\/(tests|packages|offers)$/.test(path)) body = html`<span class="sk sk-bar"></span><div class="sk-grid">${n(6, html`<span class="sk sk-card"></span>`)}</div>`;
+  else body = html`<div class="sk-grid">${n(3, html`<span class="sk sk-card"></span>`)}</div>`;
+  return html`<div class="container page-loading sk-page" role="status"><span class="sr-only">Loading…</span>${head}${body}</div>`;
+}
+
 async function boot() {
   match(parseHash().path)?.route.page().catch(() => {}); // fetch the first page's code while the data loads
   try {
-    await loadBase();
+    // a returning visitor's page draws from the saved catalog; if the fresh one differs, draw again
+    // (not while they are typing, so a search box or a form never loses what was typed)
+    await loadBase({ onFresh: () => { if (!document.activeElement?.matches('input, textarea, select') && !document.querySelector('.modal-backdrop')) router(); } });
   } catch (e) {
     console.error(e);
     $('#app').innerHTML = `<div class="container empty"><h2>Can’t connect right now</h2><p>${esc(e.message)}</p><button class="btn btn-primary" onclick="location.reload()">Try again</button></div>`;
