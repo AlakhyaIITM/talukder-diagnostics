@@ -768,5 +768,49 @@ await test('money: expenses and rent & salaries are admin-only; rent payments ar
   assert.ok(!(await admin.listExpenses()).some((x) => x.id === e.id));
 });
 
+await test('stock: admin-only; buying adds stock and a Materials expense; the costs window replaces what a booking used', async () => {
+  const { items, moves } = await admin.listStock();
+  assert.ok(items.length >= 30, 'the starting list is there');
+  const edta = items.find((i) => i.use_key === 'edta');
+  const left = () => admin.listStock().then((d) => d.moves.filter((m) => m.item_id === edta.id && m.lab_id === 'falakata').reduce((n, m) => n + m.qty, 0));
+  const before = moves.filter((m) => m.item_id === edta.id && m.lab_id === 'falakata').reduce((n, m) => n + m.qty, 0);
+  const exId = await admin.restock({ lab_id: 'falakata', lines: [{ item_id: edta.id, qty: 100 }], cost: 850, mode: 'Cash', note: 'live test' });
+  const ex = (await admin.listExpenses()).find((e) => e.id === exId);
+  assert.equal(ex.category, 'kits'); assert.equal(Number(ex.amount), 850);
+  assert.equal(await left(), before + 100);
+  await rejects(admin.restock({ lab_id: 'falakata', lines: [{ item_id: edta.id, qty: 0 }] }), /how many you bought/);
+  // the costs window, in one call
+  const bk = await A.createBooking({ patient_name: 'Costs test', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: T, slot_time: settings.slots[3], items: [{ id: 'cbc' }] });
+  const ph = (await admin.listReferrers()).find((r) => r.kind === 'pharmacy' && Number(r.fee_per_sample) > 0) || await admin.saveReferrer({ kind: 'pharmacy', name: 'Live Stock Point', fee_per_sample: 15 });
+  const doc = (await admin.listReferrers()).find((r) => r.kind === 'doctor');
+  if (doc) await rejects(admin.saveBookingCosts(bk.id, { sample_partner_id: doc.id }), /phlebotomist or a pharmacy/);
+  let saved = await admin.saveBookingCosts(bk.id, { sample_partner_id: ph.id, used: [{ item_id: edta.id, qty: 2 }], outside: 300, outside_note: 'GD Labs' });
+  assert.equal(saved.sample_partner_id, ph.id); assert.ok(saved.costs_checked_at);
+  assert.equal(await left(), before + 98);
+  saved = await admin.saveBookingCosts(bk.id, { used: [{ item_id: edta.id, qty: 1 }] });
+  assert.equal(await left(), before + 99, 'saving again replaces, never double counts');
+  const out = (await admin.listExpenses()).find((e) => e.booking_id === bk.id && e.category === 'outsourced');
+  assert.equal(Number(out.amount), 300);
+  // nobody else sees or changes stock, or calls the window
+  const rawA3 = await rawClient(phones.A, 'resetA9');
+  await denied(rawA3.from('inventory_items').select('*'), 'customer reads stock');
+  await denied(rawA3.from('inventory_moves').select('*'), 'customer reads stock moves');
+  assert.match((await rawA3.rpc('save_booking_costs', { bid: bk.id, drawn: null, partner: null, used: [], outside: 0, outside_note: '' })).error?.message || '', /not allowed/);
+  assert.match((await rawA3.rpc('restock', { lab: 'falakata', lines: [{ item_id: edta.id, qty: 5 }], cost: 0, spent: T, pay_mode: '', note: '' })).error?.message || '', /not allowed/);
+  const rawC3 = await rawClient(phones.C, 'collC1');
+  await denied(rawC3.from('inventory_moves').select('*'), 'collector reads stock moves');
+  // a customer can't mark their own booking's costs done
+  const { data: rb, error: rbErr } = await rawA3.from('bookings').insert({ patient_name: 'Costs raw', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: (await rawA3.auth.getUser()).data.user.id, costs_checked_at: new Date().toISOString() }).select().single();
+  if (!rbErr) assert.equal(rb.costs_checked_at, null, 'the database clears it for customers');
+  // tidy up
+  const adj = await admin.addStockMove({ item_id: edta.id, lab_id: 'falakata', qty: -99, note: 'live test' });
+  assert.equal(await left(), before);
+  await admin.deleteStockMove(adj.id);
+  await admin.saveBookingCosts(bk.id, { used: [] });
+  await admin.deleteExpense(out.id); await admin.deleteExpense(exId);
+  await admin.updateBooking(bk.id, { status: 'cancelled' });
+  if (rb?.id) await admin.updateBooking(rb.id, { status: 'cancelled' });
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

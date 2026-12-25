@@ -10,6 +10,7 @@ const SECTIONS = {
   invoices: () => import('./invoices.js'),
   expenses: () => import('./expenses.js'),
   rent: () => import('./rent.js'),
+  stock: () => import('./stock.js'),
   routes: () => import('./routes.js'),
   new: () => import('./walkin.js'),
   tests: () => import('./catalog.js'),
@@ -21,7 +22,7 @@ const SECTIONS = {
 
 // These pages show bookings and invoices, so they redraw themselves when one changes
 // (Supabase Realtime; in the demo, a change made in another tab).
-const LIVE = new Set(['', 'bookings', 'booking', 'reports', 'invoices', 'expenses', 'rent', 'routes']);
+const LIVE = new Set(['', 'bookings', 'booking', 'reports', 'invoices', 'expenses', 'rent', 'routes', 'stock']);
 const TYPING = /^(textarea|input:(text|search|number|tel|email|date|password|url))$/;
 
 export default async function adminPage(app, ctx) {
@@ -77,7 +78,7 @@ export default async function adminPage(app, ctx) {
     if (again) { again = false; refresh(); }
   }
 
-  const unwatch = api.watch(['bookings', 'invoices', 'expenses', 'recurring_costs'], (ev) => {
+  const unwatch = api.watch(['bookings', 'invoices', 'expenses', 'recurring_costs', 'inventory_moves'], (ev) => {
     if (ev.table === 'bookings' && ev.type === 'INSERT' && ev.row) toast(`New booking: ${ev.row.patient_name || 'a patient'}`);
     clearTimeout(timer); timer = setTimeout(refresh, 400); // one redraw for a burst of changes
   });

@@ -76,6 +76,7 @@ await test('register → book → admin collects, uploads report, bills → pati
   await p.click('.sheet-step [data-act="upload"]'); await p.waitForSelector('#report-form');
   await p.setInputFiles('#rep-file', { name: 'lipid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await p.click('#report-form [type=submit]'); await toastHas(p, /Report uploaded/);
+  await p.waitForSelector('#costs-form'); await p.click('#costs-form [type=submit]'); await toastHas(p, /Costs saved/);
   await p.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.report_path, booking.id);
   const d = await db(p);
   const done = d.bookings.find((b) => b.id === booking.id);
@@ -106,7 +107,7 @@ const PAGES = {
   guest: ['#/', '#/tests', '#/packages', '#/test/vitd', '#/test/pkg-full', '#/offers', '#/contact', '#/cart', '#/login', '#/register', '#/nope'],
   customer: ['#/account', '#/account?tab=past', '#/account/tests', '#/account/family', '#/account/profile', '#/checkout',
     ...(custBooking ? [`#/account/booking/${custBooking.id}`] : [])],
-  admin: ['#/admin', '#/admin?tab=all', `#/admin/booking/${someBooking.id}`, `#/admin/booking/${someBooking.id}?details=1`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin?tab=upload', '#/admin/invoices', '#/admin/expenses', '#/admin/rent', '#/admin/referrals', '#/admin/routes',
+  admin: ['#/admin', '#/admin?tab=all', `#/admin/booking/${someBooking.id}`, `#/admin/booking/${someBooking.id}?details=1`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin?tab=upload', '#/admin/invoices', '#/admin/expenses', '#/admin/rent', '#/admin/stock', '#/admin/referrals', '#/admin/routes',
     '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals', '#/admin/referrals?tab=staff', '#/admin/referrals?tab=list', '#/admin/settings'],
   collector: ['#/collector'],
 };

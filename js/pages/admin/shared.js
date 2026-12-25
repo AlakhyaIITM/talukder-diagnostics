@@ -15,7 +15,7 @@ export const NAV = [
   ['tests', 'Setup', 'settings'],
 ];
 const GROUPS = {
-  invoices: [['invoices', 'Bills'], ['expenses', 'Expenses'], ['rent', 'Rent & salaries'], ['referrals', 'Service fees']],
+  invoices: [['invoices', 'Bills'], ['expenses', 'Expenses'], ['stock', 'Stock'], ['rent', 'Rent & salaries'], ['referrals', 'Service fees']],
   tests: [['tests', 'Tests & packages'], ['offers', 'Offers'], ['settings', 'Settings']],
 };
 const groupOf = (page) => Object.keys(GROUPS).find((g) => GROUPS[g].some(([k]) => k === page)) || page;

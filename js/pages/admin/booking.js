@@ -30,7 +30,7 @@ export default async function bookingAdmin(root, { id, query }) {
     render(root, shell('', 'Booking not found', html`<div class="empty card card-pad"><a class="btn btn-primary" href="#/admin">Back to Today</a></div>`));
     return;
   }
-  const [invoices, collectors, referrers, blacklist, expenses] = await Promise.all([api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listReferrers().catch(() => []), api.listBlacklist().catch(() => []), api.listExpenses().catch(() => [])]);
+  const [invoices, collectors, referrers, blacklist, expenses, stock] = await Promise.all([api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listReferrers().catch(() => []), api.listBlacklist().catch(() => []), api.listExpenses().catch(() => []), api.listStock().catch(() => ({ items: [], moves: [] }))]);
   const s = store.settings;
   const labs = labsOf(s);
   const inv = invoices.find((i) => i.booking_id === b.id);
@@ -52,6 +52,8 @@ export default async function bookingAdmin(root, { id, query }) {
   const src = inv || b; // the bill once it exists, the booking before
   const costs = bookingCost(expenses, b.id, bill.total);
   const partners = referrers.filter((r) => FEE_KINDS.includes(r.kind) && (r.active || r.id === b.sample_partner_id));
+  const usedHere = stock.moves.filter((m) => m.booking_id === b.id && m.reason === 'used').map((m) => `${stock.items.find((i) => i.id === m.item_id)?.name || 'Item'} × ${-m.qty}`);
+  const drawnDone = ['sample_collected', 'completed', 'ghosted'].includes(b.status);
   setTitle(`${b.booking_no} · Admin`);
 
   const stepBtn = () => {
@@ -119,7 +121,11 @@ export default async function bookingAdmin(root, { id, query }) {
           ${costs.list.length ? html`<ul class="cost-lines">${costs.list.map((e) => html`<li><span>${categoryName(e.category)}${e.note ? html` <span class="muted small">· ${e.note}</span>` : ''}</span>
               <span class="num">−${money(e.amount)} <button class="icon-btn icon-btn-sm" data-del-cost="${e.id}" aria-label="Delete cost of ${money(e.amount)}">${icon('trash')}</button></span></li>`)}</ul>
             <p class="small cost-margin">Cost <b class="num">${money(costs.cost)}</b> · Margin <b class="num ${costs.margin < 0 ? 'loss' : ''}">${money(costs.margin)}</b></p>` : ''}
-          ${b.status !== 'cancelled' ? html`<button class="link-btn small" data-add-cost>${icon('plus')} Add cost</button>` : ''}
+          ${usedHere.length ? html`<p class="small muted used-line">${icon('box')} Used: ${usedHere.join(' · ')}</p>` : ''}
+          <div class="row cost-actions">
+            ${drawnDone ? html`<button class="btn btn-sm ${b.status === 'completed' && !b.costs_checked_at ? 'btn-outline' : 'btn-ghost'}" data-act="costs" data-id="${b.id}">${icon('box')} ${b.costs_checked_at ? 'Change costs & materials' : 'Enter costs & materials'}</button>` : ''}
+            ${b.status !== 'cancelled' ? html`<button class="link-btn small" data-add-cost>${icon('plus')} Add cost</button>` : ''}
+          </div>
         </div>
         <div class="bill-report" id="report-box">
           ${b.report_path ? html`<span>${icon('file')} Report uploaded ${fmtDateTime(b.report_uploaded_at)}</span>

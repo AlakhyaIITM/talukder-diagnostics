@@ -1,6 +1,6 @@
 // DEMO backend — everything stored in this browser's localStorage.
 // Same interface as supabase.js so pages don't care which one runs.
-import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS, REFERRERS } from '../seed.js';
+import { CATALOG, OFFERS_REL, SETTINGS, DEMO_ADMIN, DEMO_CUSTOMER, DEMO_COLLECTORS, DEMO_PEOPLE, DEMO_REFERRERS, DEMO_TYPED_REFERRERS, REFERRERS, INVENTORY } from '../seed.js';
 import { labsOf } from '../labs.js';
 import { reportBlock, completeBlock } from '../invoice.js';
 import { cartTotals, invoiceTotals, invoiceLines, offerIsLive, syncPayments } from '../pricing.js';
@@ -32,11 +32,23 @@ function load() {
   if (db.settings && !db.settings.partner) { db.settings.partner = clone(SETTINGS.partner); save(); } // added after v5
   const missing = REFERRERS.filter((x) => db.referrers && !db.referrers.some((r) => r.name === x.name)); // added after v5
   if (!db.expenses) { db.expenses = []; db.recurring_costs = []; save(); } // added after v5
+  if (!db.inventory_items) { seedStock(db); save(); } // added after v5
   if (missing.length) { db.referrers.push(...missing.map((x) => ({ incentive_pct: 0, ...x, id: uid(), active: true, created_at: nowISO() }))); save(); }
   return db;
 }
 
 // ---------- seed ----------
+/** The starting stock list, with stock bought 20 days ago at each lab (EDTA tubes already low at the second lab). */
+function seedStock(d) {
+  d.inventory_items = INVENTORY.map((x) => ({ ...clone(x), id: uid(), active: true, created_at: nowISO() }));
+  d.inventory_moves = [];
+  const labs = labsOf(d.settings);
+  labs.forEach((lab, li) => d.inventory_items.forEach((it) => {
+    const qty = li === 1 && it.use_key === 'edta' ? Math.max(1, it.low_at - 10) : Math.max(it.low_at * 3, 5);
+    d.inventory_moves.push({ id: uid(), item_id: it.id, lab_id: lab.id, qty, reason: 'purchase', booking_id: null, expense_id: null, moved_on: addDays(todayISO(), -20), note: 'Opening stock', created_by: null, created_at: nowISO() });
+  }));
+}
+
 function rng(seed) { // mulberry32
   return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
@@ -245,6 +257,17 @@ function checkExpense(x, d) {
   return { spent_on: x.spent_on, amount, category, mode: String(x.mode || '').slice(0, 20), note: String(x.note || '').trim().slice(0, 200),
     booking_id: x.booking_id || null, recurring_id: x.recurring_id || null, for_month: x.recurring_id ? x.for_month : null };
 }
+function checkStockItem(x) {
+  const name = String(x.name || '').trim();
+  if (name.length < 1 || name.length > 80) throw new Error('Please enter a name');
+  if (!['tube', 'container', 'needle', 'consumable', 'kit'].includes(x.kind)) throw new Error('Choose what kind of item it is');
+  const low = Number(x.low_at || 0);
+  if (!(Number.isInteger(low) && low >= 0)) throw new Error('The reminder level must be a whole number');
+  return { name, kind: x.kind, use_key: String(x.use_key || '').slice(0, 20), for_tests: Array.isArray(x.for_tests) ? x.for_tests.filter(Boolean) : [],
+    unit: String(x.unit || 'pcs').trim().slice(0, 20) || 'pcs', low_at: low, active: x.active !== false, sort: Number(x.sort || 0) };
+}
+function checkLab(d, lab) { if (!labsOf(d.settings).some((l) => l.id === lab)) throw new Error('Which lab is it for?'); }
+const wholeQty = (q) => { const n = Number(q); if (!Number.isInteger(n)) throw new Error('Quantities must be whole numbers'); return n; };
 function checkRecurring(x) {
   const name = String(x.name || '').trim();
   if (!['rent', 'salary'].includes(x.kind)) throw new Error('Rent or salary?');
@@ -669,6 +692,54 @@ export const demoApi = {
     const ex = x.id && d.recurring_costs.find((l) => l.id === x.id);
     if (ex) Object.assign(ex, row); else d.recurring_costs.push({ ...row, id: uid(), created_at: nowISO() });
     save(); return clone(ex || d.recurring_costs[d.recurring_costs.length - 1]);
+  },
+
+  // ---------- stock ----------
+  async listStock() { requireAdmin(); const d = load(); return { items: clone(d.inventory_items).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)), moves: clone(d.inventory_moves).sort((a, b) => b.moved_on.localeCompare(a.moved_on) || b.created_at.localeCompare(a.created_at)) }; },
+  async saveStockItem(x) {
+    requireAdmin(); const d = load(); const row = checkStockItem(x);
+    const ex = x.id && d.inventory_items.find((i) => i.id === x.id);
+    if (x.id && !ex) throw new Error('Item not found');
+    if (!ex) row.sort = row.sort || Math.max(0, ...d.inventory_items.map((i) => i.sort || 0)) + 1;
+    if (ex) Object.assign(ex, row); else d.inventory_items.push({ ...row, id: uid(), created_at: nowISO() });
+    save(); return clone(ex || d.inventory_items[d.inventory_items.length - 1]);
+  },
+  /** A correction (count was off, broken, expired): qty is + or −. */
+  async addStockMove({ item_id, lab_id, qty, note = '' }) {
+    const u = requireAdmin(); const d = load(); checkLab(d, lab_id);
+    if (!d.inventory_items.some((i) => i.id === item_id)) throw new Error('Item not found');
+    const n = wholeQty(qty); if (!n) throw new Error('Enter how many to add or take away');
+    const row = { id: uid(), item_id, lab_id, qty: n, reason: 'adjust', booking_id: null, expense_id: null, moved_on: todayISO(), note: String(note).slice(0, 200), created_by: u.id, created_at: nowISO() };
+    d.inventory_moves.push(row); save(); return clone(row);
+  },
+  async deleteStockMove(id) { requireAdmin(); const d = load(); d.inventory_moves = d.inventory_moves.filter((m) => m.id !== id); save(); },
+  /** Buying stock: one Materials expense (when a cost is given) and the stock it adds. */
+  async restock({ lab_id, lines = [], cost = 0, spent_on = todayISO(), mode = '', note = '' }) {
+    const u = requireAdmin(); const d = load(); checkLab(d, lab_id);
+    if (spent_on > todayISO()) throw new Error('The date can’t be in the future');
+    const add = lines.map((l) => ({ ...l, qty: wholeQty(l.qty || 0) })).filter((l) => l.qty > 0);
+    if (add.some((l) => !d.inventory_items.some((i) => i.id === l.item_id))) throw new Error('Item not found');
+    if (!add.length) throw new Error('Enter how many you bought');
+    let ex = null;
+    if (Number(cost) > 0) { ex = { ...checkExpense({ spent_on, amount: cost, category: 'kits', mode, note: String(note || '').trim() || 'Stock bought' }, d), id: uid(), created_by: u.id, created_at: nowISO() }; d.expenses.push(ex); }
+    add.forEach((l) => d.inventory_moves.push({ id: uid(), item_id: l.item_id, lab_id, qty: l.qty, reason: 'purchase', booking_id: null, expense_id: ex?.id || null, moved_on: spent_on, note: String(note || '').slice(0, 200), created_by: u.id, created_at: nowISO() }));
+    save(); return ex ? ex.id : null;
+  },
+  /** The costs window after a report: who took the sample, what it used (replaces earlier), another lab's charge. */
+  async saveBookingCosts(id, { drawn_by = null, sample_partner_id = null, used = [], outside = 0, outside_note = '' } = {}) {
+    const u = requireAdmin(); const d = load(); const b = d.bookings.find((x) => x.id === id);
+    if (!b) throw new Error('Booking not found');
+    if (!b.lab_id) throw new Error('This booking has no lab');
+    const next = { ...b, drawn_by: drawn_by || null, sample_partner_id: sample_partner_id || null };
+    checkPartner(d, next);
+    const take = used.map((l) => ({ ...l, qty: wholeQty(l.qty || 0) })).filter((l) => l.qty > 0);
+    if (take.some((l) => !d.inventory_items.some((i) => i.id === l.item_id))) throw new Error('Item not found');
+    if (Number(outside) < 0) throw new Error('Amount can’t be negative');
+    Object.assign(b, next, { costs_checked_at: nowISO(), updated_at: nowISO() });
+    d.inventory_moves = d.inventory_moves.filter((m) => !(m.booking_id === id && m.reason === 'used'));
+    take.forEach((l) => d.inventory_moves.push({ id: uid(), item_id: l.item_id, lab_id: b.lab_id, qty: -l.qty, reason: 'used', booking_id: id, expense_id: null, moved_on: todayISO(), note: `Booking ${b.booking_no}`, created_by: u.id, created_at: nowISO() }));
+    if (Number(outside) > 0) d.expenses.push({ ...checkExpense({ spent_on: todayISO(), amount: outside, category: 'outsourced', mode: '', note: String(outside_note || '').trim() || 'Sent to another lab', booking_id: id }, d), id: uid(), created_by: u.id, created_at: nowISO() });
+    save(); return clone(b);
   },
 
   // ---------- customers ----------

@@ -846,4 +846,78 @@ await test('demo: expenses, rent lines, fees only for phlebotomists and collecti
   await api.updateBooking(b.id, { sample_partner_id: null });
 });
 
+console.log('stock');
+{
+  const { needsFor, suggestUse, stockOf, stockTable, lowStock } = await import('../js/inventory.js');
+  const { CATALOG, INVENTORY } = await import('../js/seed.js');
+  const cat = (id) => CATALOG.find((i) => i.id === id);
+  await test('needsFor: tube or container from the sample and category', () => {
+    assert.deepEqual(needsFor(cat('cbc')), ['edta']);
+    assert.deepEqual(needsFor(cat('hba1c')), ['edta']);
+    assert.deepEqual(needsFor(cat('fbs')), ['fluoride']);
+    assert.deepEqual(needsFor(cat('ptinr')), ['citrate']);
+    assert.deepEqual(needsFor(cat('esr')), ['esr']);
+    assert.deepEqual(needsFor(cat('lipid')), ['serum']);
+    assert.deepEqual(needsFor(cat('ure')), ['urine']);
+    assert.deepEqual(needsFor(cat('stool-routine')), ['stool']);
+    assert.deepEqual(needsFor(cat('fnac')), []); // brought in, nothing drawn
+    assert.deepEqual(needsFor(cat('pkg-full')).sort(), ['edta', 'fluoride', 'serum', 'urine']);
+  });
+  const stock = INVENTORY.map((x, i) => ({ ...x, id: `s${i}`, active: true }));
+  const idOf = (k) => stock.find((s) => s.use_key === k).id;
+  await test('suggestUse: one of each tube, a needle and swab for blood, one kit per rapid test', () => {
+    const used = suggestUse([{ id: 'cbc' }, { id: 'lipid' }, { id: 'kft' }, { id: 'ns1' }], cat, stock);
+    const q = Object.fromEntries(used.map((u) => [u.item_id, u.qty]));
+    assert.equal(q[idOf('edta')], 1); assert.equal(q[idOf('serum')], 1); // lipid + kft share one serum tube
+    assert.equal(q[idOf('needle')], 1); assert.equal(q[idOf('swab')], 1);
+    assert.equal(q[stock.find((s) => s.name === 'Dengue NS1 rapid kit').id], 1);
+    assert.equal(used.length, 5);
+    assert.deepEqual(suggestUse([{ id: 'ure' }], cat, stock), [{ item_id: idOf('urine'), qty: 1 }]); // no needle for urine
+    assert.deepEqual(suggestUse([{ id: 'cbc' }], cat, stock.map((s) => (s.use_key === 'edta' ? { ...s, active: false } : s))).map((u) => u.item_id), [idOf('needle'), idOf('swab')]);
+  });
+  await test('stockOf / stockTable / lowStock: per lab, low at or below the mark', () => {
+    const labs = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+    const edta = stock.find((s) => s.use_key === 'edta'); // low_at 50
+    const moves = [{ item_id: edta.id, lab_id: 'a', qty: 100 }, { item_id: edta.id, lab_id: 'a', qty: -60 }, { item_id: edta.id, lab_id: 'b', qty: 51 }];
+    assert.equal(stockOf(moves, edta.id, 'a'), 40);
+    const row = stockTable([edta], moves, labs)[0];
+    assert.deepEqual(row.byLab, { a: 40, b: 51 }); assert.deepEqual(row.low, ['a']);
+    assert.deepEqual(lowStock([edta], moves, labs).map((x) => [x.lab, x.left]), [['a', 40]]);
+    assert.deepEqual(lowStock([{ ...edta, low_at: 0 }], moves, labs), []); // no reminder set
+    assert.deepEqual(stockTable([{ ...edta, active: false }], [], labs), []); // hidden and empty: left out
+  });
+  await test('demo: buying stock records a Materials expense; the costs window takes off what a booking used', async () => {
+    const { items, moves } = await api.listStock();
+    assert.ok(items.length >= 30 && moves.length > 0);
+    const labs = (await api.getSettings()).labs; const lab = labs[0].id;
+    const edta = items.find((i) => i.use_key === 'edta');
+    const before = stockOf(moves, edta.id, lab);
+    const exId = await api.restock({ lab_id: lab, lines: [{ item_id: edta.id, qty: 100 }], cost: 850, mode: 'Cash', note: 'Medical supplier' });
+    const ex = (await api.listExpenses()).find((e) => e.id === exId);
+    assert.equal(ex.category, 'kits'); assert.equal(ex.amount, 850);
+    assert.equal(stockOf((await api.listStock()).moves, edta.id, lab), before + 100);
+    await assert.rejects(api.restock({ lab_id: lab, lines: [{ item_id: edta.id, qty: 0 }] }), /how many you bought/);
+    await assert.rejects(api.restock({ lab_id: 'nowhere', lines: [{ item_id: edta.id, qty: 1 }] }), /Which lab/);
+    const b = (await api.listBookings()).find((x) => x.lab_id === lab && x.status === 'completed');
+    const ph = (await api.listReferrers()).find((r) => r.kind === 'pharmacy');
+    const doc = (await api.listReferrers()).find((r) => r.kind === 'doctor');
+    await assert.rejects(api.saveBookingCosts(b.id, { sample_partner_id: doc.id }), /phlebotomist or a pharmacy/);
+    let saved = await api.saveBookingCosts(b.id, { sample_partner_id: ph.id, used: [{ item_id: edta.id, qty: 2 }], outside: 300, outside_note: 'GD Labs' });
+    assert.equal(saved.sample_partner_id, ph.id); assert.ok(saved.costs_checked_at);
+    assert.equal(stockOf((await api.listStock()).moves, edta.id, lab), before + 98);
+    // saving again replaces what it used (no double count); the other lab's charge is a cost on the booking
+    saved = await api.saveBookingCosts(b.id, { drawn_by: null, used: [{ item_id: edta.id, qty: 1 }] });
+    assert.equal(saved.sample_partner_id, null);
+    assert.equal(stockOf((await api.listStock()).moves, edta.id, lab), before + 99);
+    assert.ok((await api.listExpenses()).some((e) => e.booking_id === b.id && e.category === 'outsourced' && e.amount === 300));
+    const adj = await api.addStockMove({ item_id: edta.id, lab_id: lab, qty: -4, note: 'Broken' });
+    assert.equal(stockOf((await api.listStock()).moves, edta.id, lab), before + 95);
+    await api.deleteStockMove(adj.id);
+    await assert.rejects(api.addStockMove({ item_id: edta.id, lab_id: lab, qty: 1.5 }), /whole numbers/);
+    const it = await api.saveStockItem({ name: 'Test strips', kind: 'kit', unit: 'strips', low_at: 5 });
+    assert.equal((await api.saveStockItem({ ...it, low_at: 10 })).low_at, 10);
+    await assert.rejects(api.saveStockItem({ name: 'Bad', kind: 'spaceship' }), /kind of item/);
+  });
+}
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

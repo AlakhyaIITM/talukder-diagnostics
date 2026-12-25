@@ -27,7 +27,9 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    14. `supabase/migrations/20270104000000_no_show.sql`: **No-show** (the patient didn't come; an advance is kept), reopening a no-show, and payments are final (no refunds: a recorded payment can't be removed, a paid invoice can't be deleted)
    15. `supabase/migrations/20270105000000_simple_admin.sql`: remembers when a report was sent to the patient on WhatsApp (the admin's last step)
    16. `supabase/migrations/20270106000000_money.sql`: expenses, rent & salaries, and service fees (per sample only; never for doctors or labs)
-   17. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+   17. `supabase/migrations/20270107000000_hardening.sql`: fixes from Supabase's security and performance advisors (no visible change)
+   18. `supabase/migrations/20270108000000_inventory.sql`: stock of tubes, containers, needles and kits at each lab, and the costs window after each report
+   19. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)

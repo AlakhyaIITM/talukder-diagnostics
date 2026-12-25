@@ -150,7 +150,7 @@ export function makeSupabaseApi(sb, CONFIG) {
       const uidNow = await requireUid();
       const isAdmin = (profileCache ?? await loadProfile())?.role === 'admin';
       const row = clean({ ...payload, user_id: isAdmin ? (payload.user_id || null) : uidNow, source: isAdmin ? (payload.source || 'walkin') : 'online' });
-      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'drawn_by', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode', 'report_sent_at', 'sample_partner_id']) delete row[k]; } // the database enforces this too
+      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'drawn_by', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode', 'report_sent_at', 'sample_partner_id', 'costs_checked_at']) delete row[k]; } // the database enforces this too
       return chk(await sb.from('bookings').insert(row).select().single());
     },
     async listMyBookings() {
@@ -299,6 +299,40 @@ export function makeSupabaseApi(sb, CONFIG) {
 
     // ---------- customers ----------
     /** Customers and collectors (everyone except admins). */
+    // ---------- stock ----------
+    async listStock() {
+      const [items, moves] = await Promise.all([
+        chk(await sb.from('inventory_items').select('*').order('sort').order('name')),
+        fetchAll(() => sb.from('inventory_moves').select('*').order('moved_on', { ascending: false }).order('created_at', { ascending: false }).order('id')),
+      ]);
+      return { items, moves };
+    },
+    async saveStockItem(x) {
+      const row = { name: String(x.name || '').trim(), kind: x.kind, use_key: String(x.use_key || '').slice(0, 20), for_tests: Array.isArray(x.for_tests) ? x.for_tests.filter(Boolean) : [],
+        unit: String(x.unit || 'pcs').trim().slice(0, 20) || 'pcs', low_at: Number(x.low_at || 0), active: x.active !== false };
+      if (!row.name) throw new Error('Please enter a name');
+      if (!(Number.isInteger(row.low_at) && row.low_at >= 0)) throw new Error('The reminder level must be a whole number');
+      if (x.id) return chk(await sb.from('inventory_items').update(row).eq('id', x.id).select().single());
+      const last = chk(await sb.from('inventory_items').select('sort').order('sort', { ascending: false }).limit(1));
+      return chk(await sb.from('inventory_items').insert({ ...row, sort: (last[0]?.sort || 0) + 1 }).select().single());
+    },
+    async addStockMove({ item_id, lab_id, qty, note = '' }) {
+      const n = Number(qty);
+      if (!Number.isInteger(n) || !n) throw new Error('Enter how many to add or take away');
+      return chk(await sb.from('inventory_moves').insert({ item_id, lab_id, qty: n, reason: 'adjust', note: String(note).slice(0, 200) }).select().single());
+    },
+    async deleteStockMove(id) { chk(await sb.from('inventory_moves').delete().eq('id', id)); },
+    async restock({ lab_id, lines = [], cost = 0, spent_on = todayISO(), mode = '', note = '' }) {
+      if (lines.some((l) => !Number.isInteger(Number(l.qty || 0)))) throw new Error('Quantities must be whole numbers');
+      return chk(await sb.rpc('restock', { lab: lab_id, lines: lines.map((l) => ({ item_id: l.item_id, qty: Number(l.qty || 0) })), cost: Number(cost) || 0, spent: spent_on, pay_mode: mode, note }));
+    },
+    async saveBookingCosts(id, { drawn_by = null, sample_partner_id = null, used = [], outside = 0, outside_note = '' } = {}) {
+      if (used.some((l) => !Number.isInteger(Number(l.qty || 0)))) throw new Error('Quantities must be whole numbers');
+      if (Number(outside) < 0) throw new Error('Amount can’t be negative');
+      chk(await sb.rpc('save_booking_costs', { bid: id, drawn: drawn_by || null, partner: sample_partner_id || null, used: used.map((l) => ({ item_id: l.item_id, qty: Number(l.qty || 0) })), outside: Number(outside) || 0, outside_note }));
+      return this.getBooking(id);
+    },
+
     async listCustomers() { return fetchAll(() => sb.from('profiles').select('*').in('role', ['customer', 'collector']).order('created_at', { ascending: false }).order('id')); },
     async listCollectors() { return chk(await sb.from('profiles').select('*').eq('role', 'collector').order('name')); },
     async setRole(userId, role, labId = '') { chk(await sb.rpc('admin_set_role', { target_user: userId, new_role: role, lab: labId || '' })); },

@@ -138,11 +138,31 @@ Two different things go wrong, and the booking page has a small link for each:
 
 ### Expenses
 
-Everything the lab spends, day to day. **+ Add expense**: what for (outsourced tests, kits & reagents, electricity & internet, travel & fuel, repairs & equipment, other), the amount, the date, how you paid and a note.
+Everything the lab spends, day to day. **+ Add expense**: what for (sent to another lab, materials & kits, electricity & internet, travel & fuel, repairs & equipment, other), the amount, the date, how you paid and a note.
 - The chips at the top show the total for each kind; tap one to see only those.
 - The list also shows rent and salary payments and service fees, so everything that went out is in one place. Those are changed on their own tabs.
 - An expense can be edited or deleted (they're your own records; patient payments stay final).
 - **For one booking:** on the booking page, under the bill, **+ Add cost** (e.g. ₹600 for a sample sent to GD Lab). The booking then shows *Cost ₹600 · Margin ₹…*.
+- Most booking costs are entered in the **costs window** after the report (below), so Expenses is left for the rest: materials you buy (Buy stock adds them), electricity, travel, repairs. Rent and salaries have their own tab.
+
+### The costs window, after each report
+
+When you upload a report, a small window asks three things about that booking:
+1. **Who took the sample?** You, a staff member, or a partner paid per sample (a phlebotomist or a pharmacy collection point). The fee shows underneath and goes to **Service fees** by itself.
+2. **Materials used:** already filled in from the tests (e.g. one EDTA tube for a CBC, one fluoride tube for sugar, a needle and a swab). Change a count with **−** / **+**, or add another item. They come off that lab's stock.
+3. **Paid to another lab** (optional): the amount and what for. It goes to Expenses as *Sent to another lab*, tied to the booking.
+
+Busy? Tap **Later**. **Today** reminds you of reports this month without costs, and the booking page has **Enter costs & materials** (or **Change costs & materials** to fix them).
+
+Doctors and referrers are never paid, so the window doesn't ask about them: referrals are only counted (see *Service fees and referrals*).
+
+### Stock
+
+**Money → Stock** shows what each lab has: tubes (by cap colour), urine and stool containers, needles and swabs, and rapid kits. Tap a lab to see only that one.
+- **Running low:** an item at or below its *Remind me at* number shows **Low**, and **Today** mentions it. **Buy what's low** opens the buy window ready for those items.
+- **Buy stock:** the lab, what you bought and how many, the total paid and the supplier. The stock goes up and the amount goes to Expenses as *Materials & kits*.
+- **Correct:** take away broken or expired items, or fix the count after you count the shelf. A correction can be undone from **Recent changes**.
+- **Add item** / the pencil: the name, what it's counted in, the reminder level, and which tests it's suggested for. Untick *Show in lists* for something you no longer use.
 
 ### Rent & salaries
 

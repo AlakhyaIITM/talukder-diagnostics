@@ -49,8 +49,8 @@ The **referral report stays a count**: who sends patients, how many, how much wa
 An expense is: **date, amount, category, paid by (cash/UPI/card/bank), note**, and optionally **the booking it was for**.
 
 Categories (fixed, short):
-- **Outsourced tests**: e.g. a sample sent to GD Lab. Usually tied to a booking.
-- **Kits & reagents**
+- **Sent to another lab**: e.g. a sample sent to GD Lab. Usually tied to a booking, entered in the costs window after the report.
+- **Materials & kits**: tubes, containers, needles, rapid kits, reagents. Buying stock on the Stock tab adds one of these.
 - **Rent**: has its own tab (3.5)
 - **Salaries**: has its own tab (3.5). Per-sample fees go through Service fees.
 - **Electricity & internet**

@@ -130,6 +130,22 @@ await test('booking sheet: one button at a time, from sample taken to report sen
   await A.click('#report-form [type=submit]'); await toastHas(A, /Choose the report file/);
   await A.setInputFiles('#rep-file', { name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await A.click('#report-form [type=submit]'); await toastHas(A, /Report uploaded/);
+  // then the costs window: who took the sample, materials (suggested from the tests), another lab's charge
+  await A.waitForSelector('#costs-form');
+  assert.ok(await A.$$eval('#co-used [data-use]', (els) => els.length) >= 2, 'materials suggested from the booked tests');
+  assert.match(await A.textContent('#costs-form'), /Doctors and referrers are never paid/);
+  const firstUse = await A.getAttribute('#co-used [data-use]', 'data-use');
+  await A.click(`#co-used [data-use="${firstUse}"] [data-step="1"]`);
+  await A.fill('#co-outside', '250'); await A.fill('#co-note', 'Vitamin D sent out');
+  await A.click('#costs-form [type=submit]'); await toastHas(A, /Costs saved/);
+  await A.waitForSelector('.used-line');
+  const dc = await db(A);
+  const usedMoves = dc.inventory_moves.filter((m) => m.booking_id === b.id && m.reason === 'used');
+  assert.ok(usedMoves.length >= 2 && usedMoves.every((m) => m.qty < 0 && m.lab_id === b.lab_id));
+  assert.equal(usedMoves.find((m) => m.item_id === firstUse).qty, -2, 'the stepper added one');
+  assert.ok(dc.bookings.find((x) => x.id === b.id).costs_checked_at);
+  assert.ok(dc.expenses.some((e) => e.booking_id === b.id && e.category === 'outsourced' && e.amount === 250));
+  assert.match(await A.textContent('[data-act="costs"]'), /Change costs/);
   // last step: tell the patient
   await A.waitForSelector('.sheet-step [data-act="send"]');
   assert.match(decodeURIComponent(await A.getAttribute('.sheet-step [data-act="send"]', 'href')), /is ready/);
@@ -166,6 +182,8 @@ await test('today: take payment, upload and send straight from the rows; collect
   await A.setInputFiles('#rep-file', { name: 'cbc-report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await A.click('#report-form [type=submit]');
   await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.report_path, b.id, { polling: 100, timeout: 8000 });
+  await A.waitForSelector('#costs-form'); await A.click('#costs-form [data-close]'); // later
+  await A.waitForSelector('#costs-form', { state: 'detached' });
   await A.click('[data-tab="send"]');
   await A.waitForFunction(() => document.querySelectorAll('#td-list a[data-act="send"]').length === 1);
   const msg = decodeURIComponent(await A.getAttribute('#td-list a[data-act="send"]', 'href'));
@@ -997,11 +1015,11 @@ const stripNum = async (p, name) => {
 await test('expenses: add, edit and delete; the profit strip on every Money tab follows', async () => {
   await nav(A, '#/admin/expenses'); await A.waitForSelector('#profit-strip');
   const tabs = await A.$$eval('.sub-tabs a', (a) => a.map((x) => x.textContent.trim()));
-  assert.deepEqual(tabs, ['Bills', 'Expenses', 'Rent & salaries', 'Service fees']);
+  assert.deepEqual(tabs, ['Bills', 'Expenses', 'Stock', 'Rent & salaries', 'Service fees']);
   const exp0 = await stripNum(A, 'Expenses'); const profit0 = await stripNum(A, 'Profit');
   await A.click('.admin-actions [data-add]'); await A.waitForSelector('#expense-form');
   await A.click('#expense-form [type=submit]'); assert.match(await A.textContent('#expense-form .form-error'), /amount/);
-  await A.click('#expense-form .pay-chip:has-text("Kits & reagents")');
+  await A.click('#expense-form .pay-chip:has-text("Materials & kits")');
   await A.fill('#ex-amount', '500'); await A.fill('#ex-note', 'CBC reagent');
   await A.click('#expense-form [type=submit]'); await toastHas(A, /₹500 added/);
   await A.waitForFunction((n) => /₹/.test(document.querySelector('#profit-strip')?.textContent) && document.querySelector('#ex-table'), null);
@@ -1205,10 +1223,59 @@ await test('bestseller: only one item has the label; moving it asks first, and t
   if (cur) { await A.click(`[data-best="${cur}"]`); await A.click('.modal [data-ok]'); await toastHas(A, /is now the bestseller/); }
 });
 
+await test('stock: low reminder, buy stock (with its expense), correct a count, add and edit an item', async () => {
+  // Today points at what is running low and at reports without costs
+  await nav(A, '#/admin');
+  await A.waitForSelector('a[href="#/admin/stock"]');
+  assert.match(await A.textContent('#app'), /running low/i);
+  await nav(A, '#/admin?tab=all&costs=todo'); await A.waitForSelector('#td-costs');
+  await nav(A, '#/admin/stock'); await A.waitForSelector('#st-tube');
+  assert.match(await A.textContent('#st-low'), /EDTA/);
+  let d = await db(A);
+  const edta = d.inventory_items.find((i) => i.use_key === 'edta');
+  const lab2 = (await A.$$eval('[data-lab]', (els) => els.map((e) => e.dataset.lab))).filter(Boolean)[1];
+  const count = async () => Number(await A.textContent(`tr[data-stock="${edta.id}"] td:nth-child(2) b`)); // one lab shown
+  assert.ok(await A.$(`tr[data-stock="${edta.id}"] .badge`), 'EDTA flagged low');
+  // buy what's low: the dialog comes ready for that lab and item
+  const exp0 = (await db(A)).expenses.length;
+  await A.click('[data-buy-low]'); await A.waitForSelector('#buy-form');
+  assert.equal(await A.inputValue('#buy-lab'), lab2);
+  assert.equal(await A.inputValue('#buy-lines li:first-child select'), edta.id);
+  await A.click('#buy-form [type=submit]'); assert.match(await A.textContent('#buy-form .form-error'), /how many/);
+  await A.fill('#buy-lines li:first-child input', '100'); await A.fill('#buy-cost', '450'); await A.fill('#buy-note', 'Medico Surgicals');
+  await A.click('#buy-form [type=submit]'); await toastHas(A, /Stock added · ₹450 in Expenses/);
+  await A.waitForFunction((id) => !document.querySelector(`tr[data-stock="${id}"] .badge`), edta.id);
+  d = await db(A);
+  const exp = d.expenses.at(-1);
+  assert.equal(d.expenses.length, exp0 + 1); assert.deepEqual([exp.category, exp.amount], ['kits', 450]);
+  assert.ok(d.inventory_moves.some((m) => m.item_id === edta.id && m.lab_id === lab2 && m.qty === 100 && m.reason === 'purchase' && m.expense_id === exp.id));
+  // correct a count at one lab
+  await A.click(`[data-lab="${lab2}"]`); await A.waitForFunction(() => location.hash.includes('lab='));
+  const before = await count();
+  await A.click(`[data-adjust="${edta.id}"]`); await A.waitForSelector('#adjust-form');
+  assert.equal(await A.inputValue('#adj-lab'), lab2);
+  await A.fill('#adj-qty', '3'); await A.fill('#adj-note', 'Broken');
+  await A.click('#adjust-form [type=submit]'); await toastHas(A, /Count corrected/);
+  await A.waitForFunction(([id, n]) => Number(document.querySelector(`tr[data-stock="${id}"] td:nth-child(2) b`)?.textContent) === n, [edta.id, before - 3]);
+  // undo it from Recent changes
+  await A.click('#st-move-list li:first-child [data-del-move]'); await A.click('.modal [data-ok]'); await toastHas(A, /Correction undone/);
+  await A.waitForFunction(([id, n]) => Number(document.querySelector(`tr[data-stock="${id}"] td:nth-child(2) b`)?.textContent) === n, [edta.id, before]);
+  // add an item, then edit it
+  await A.click('.admin-actions [data-item]'); await A.waitForSelector('#item-form');
+  await A.click('#item-form [type=submit]'); assert.match(await A.textContent('#item-form .form-error'), /name/);
+  await A.fill('#it-name', 'Dengue NS1 kit'); await A.selectOption('#it-kind', 'kit'); await A.fill('#it-unit', 'tests'); await A.fill('#it-low', '5');
+  await A.click('#item-form [type=submit]'); await toastHas(A, /Item added/);
+  await A.waitForSelector('#st-kit tr:has-text("Dengue NS1 kit")');
+  const kit = (await db(A)).inventory_items.find((i) => i.name === 'Dengue NS1 kit');
+  assert.deepEqual([kit.kind, kit.unit, kit.low_at], ['kit', 'tests', 5]);
+  await A.click(`[data-edit="${kit.id}"]`); await A.fill('#it-low', '8'); await A.click('#item-form [type=submit]'); await toastHas(A, /Item saved/);
+  assert.equal((await db(A)).inventory_items.find((i) => i.id === kit.id).low_at, 8);
+});
+
 await test('admin pages fit a phone screen', async () => {
   const p = await page({ width: 375, height: 760 }, { isMobile: true, hasTouch: true });
   await login(p, '9999999999', 'admin123');
-  for (const h of ['#/admin', '#/admin?tab=all', '#/admin?tab=upload', '#/admin?tab=send', '#/admin/invoices?period=all', '#/admin/routes', '#/collector', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals?period=all', '#/admin/referrals?tab=report&period=all', '#/admin/referrals?tab=list', '#/admin/expenses?period=all', '#/admin/rent', '#/admin/settings']) {
+  for (const h of ['#/admin', '#/admin?tab=all', '#/admin?tab=upload', '#/admin?tab=send', '#/admin/invoices?period=all', '#/admin/routes', '#/collector', '#/admin/new', '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals?period=all', '#/admin/referrals?tab=report&period=all', '#/admin/referrals?tab=list', '#/admin/expenses?period=all', '#/admin/rent', '#/admin/stock', '#/admin/settings']) {
     await nav(p, h);
     const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 1, `${h} overflows by ${overflow}px`);

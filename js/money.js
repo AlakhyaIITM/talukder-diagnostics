@@ -7,8 +7,8 @@
 // (a pharmacy collection point). Never a % of the bill and never to a doctor (NMC rules).
 
 export const CATEGORIES = [
-  ['outsourced', 'Outsourced tests'],
-  ['kits', 'Kits & reagents'],
+  ['kits', 'Materials & kits'],
+  ['outsourced', 'Sent to another lab'],
   ['rent', 'Rent'],
   ['salaries', 'Salaries'],
   ['utilities', 'Electricity & internet'],

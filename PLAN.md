@@ -376,6 +376,12 @@ Bugs found and fixed during this phase:
 
 **Done when:** all tests pass in CI and the site is usable by keyboard and on a small phone. ✔
 
+### Phase 8A: Costs window & stock ✅
+- [x] After each report upload, a costs window: who took the sample (lab staff, or a phlebotomist / pharmacy partner paid per sample via Service fees), materials used (suggested from the tests: EDTA for haematology and HbA1c, citrate for clotting, fluoride for sugar, serum for the rest, urine/stool/sputum containers, needle and swab for blood, rapid kits by test), and an optional charge from another lab. **Later** is allowed; Today counts reports this month without costs
+- [x] Doctors and referrers are never paid (NMC rules): no "doctor booking charge" or "referral charge", referrals are only counted
+- [x] Money → Stock: count per item per lab (a ledger of purchases, uses and corrections), Low badge and a reminder on Today, Buy stock records a Materials & kits expense, corrections can be undone, items can be added and edited
+- [x] Database: `inventory_items`, `inventory_moves`, `bookings.costs_checked_at`, RPCs `save_booking_costs` and `restock`; admin only (RLS), customers can't call them (live tests)
+
 ### Phase 9: Go-live & handover
 Done together with the lab owner, using **his** accounts.
 - [ ] `docs/SETUP.md`, step by step with what to click:

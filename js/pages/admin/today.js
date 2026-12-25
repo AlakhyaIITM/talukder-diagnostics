@@ -13,6 +13,9 @@ import { STAGES, stageOf, billOf } from '../../stage.js';
 import { shell, whenText, testsText } from './shared.js';
 import { wireActions, stepButton } from './actions.js';
 import { recurringMonth, monthOf } from '../../money.js';
+import { lowStock } from '../../inventory.js';
+import { labsOf } from '../../labs.js';
+import { store } from '../../store.js';
 
 const WHEN = [['all', 'Any date'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['week', 'Next 7 days'], ['past', 'Past']];
 const STATUS = [['any', 'Any status'], ['pending', 'New'], ['confirmed', 'Confirmed'], ['sample_collected', 'Sample taken'], ['completed', 'Completed'], ['no_show', 'No-show'], ['ghosted', 'Unpaid'], ['cancelled', 'Cancelled']];
@@ -22,9 +25,9 @@ const FROM_STATUS = { pending: 'confirm', confirmed: 'collect', remaining: '' };
 export default async function todayPage(root, { query, params }) {
   setTitle('Today · Admin');
   const section = (params?.rest || '').split('/')[0];
-  const [bookings, invoices, collectors, items, lines, expenses] = await Promise.all([
+  const [bookings, invoices, collectors, items, lines, expenses, stock] = await Promise.all([
     api.listBookings(), api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listItems({ includeInactive: true }).catch(() => []),
-    api.listRecurring().catch(() => []), api.listExpenses().catch(() => []),
+    api.listRecurring().catch(() => []), api.listExpenses().catch(() => []), api.listStock().catch(() => ({ items: [], moves: [] })),
   ]);
   const today = todayISO();
   const invOf = (b) => invoices.find((i) => i.booking_id === b.id);
@@ -39,6 +42,7 @@ export default async function todayPage(root, { query, params }) {
     type: query.get('type') || 'all',
     status: oldStatus && !(oldStatus in FROM_STATUS) && oldStatus !== 'all' ? oldStatus : query.get('st') || 'any',
     rx: query.get('tests') === 'none', // booked with a prescription, tests not set yet
+    costs: query.get('costs') === 'todo', // reports this month without costs entered
   };
 
   const searchHit = (b) => {
@@ -47,11 +51,14 @@ export default async function todayPage(root, { query, params }) {
     const hay = `${b.booking_no} ${b.patient_name} ${(b.items || []).map((l) => l.name).join(' ')}`.toLowerCase();
     return hay.includes(q) || (digits.length >= 4 && (b.phone || '').includes(digits));
   };
+  // a report uploaded this month whose costs (sampler, materials, other lab) weren't entered
+  const costsTodo = (b) => b.status === 'completed' && !b.costs_checked_at && monthOf((b.report_uploaded_at || '').slice(0, 10)) === monthOf(today);
   const inTab = (b, tab) => tab === 'all' || st(b).key === tab;
   const allFilters = (b) => {
     if (f.type !== 'all' && b.collection_type !== f.type) return false;
     if (f.status !== 'any' && b.status !== f.status) return false;
     if (f.rx && (b.items || []).length) return false;
+    if (f.costs && !costsTodo(b)) return false;
     const d = b.slot_date;
     if (f.when === 'today' && d !== today) return false;
     if (f.when === 'tomorrow' && d !== addDays(today, 1)) return false;
@@ -76,12 +83,16 @@ export default async function todayPage(root, { query, params }) {
   const staleUnpaid = bookings.filter((b) => st(b).key === 'pay' && b.slot_date < addDays(today, -7)).length;
   const rxToRead = live.filter((b) => ['pending', 'confirmed', 'sample_collected'].includes(b.status) && rxOnly(b)).length;
   const emptyPkgs = items.filter((i) => i.type === 'package' && i.active && !(i.includes || []).length).length;
+  const costsMissing = bookings.filter(costsTodo).length;
+  const low = lowStock(stock.items, stock.moves, labsOf(store.settings));
   const overdue = recurringMonth(lines, expenses, monthOf(today), today).filter((r) => r.overdue).length;
   const notes = [
     [rxToRead, `prescription booking${rxToRead === 1 ? '' : 's'} to read: call the patient and set the tests`, '#/admin?tab=all&tests=none', 'file'],
     [noCollector(today), 'home visits today without a collector', `#/admin/routes?date=${today}`, 'home'],
     [noCollector(addDays(today, 1)), 'home visits tomorrow without a collector', `#/admin/routes?date=${addDays(today, 1)}`, 'home'],
     [staleUnpaid, 'samples over a week old, not paid: if the patient isn’t answering, open it and choose “Didn’t pay”', '#/admin?tab=pay', 'clock'],
+    [low.length, `stock item${low.length === 1 ? '' : 's'} running low: ${low.slice(0, 3).map((x) => `${x.item.name} (${x.left} left)`).join(', ')}${low.length > 3 ? '…' : ''}`, '#/admin/stock', 'box'],
+    [costsMissing, `report${costsMissing === 1 ? '' : 's'} this month without costs: who took the sample and what it used`, '#/admin?tab=all&costs=todo', 'box'],
     [overdue, `rent or salar${overdue === 1 ? 'y' : 'ies'} past the due day this month`, '#/admin/rent', 'rupee'],
     [emptyPkgs, `package${emptyPkgs === 1 ? '' : 's'} with no tests listed: add what ${emptyPkgs === 1 ? 'it includes' : 'they include'}`, '#/admin/tests?type=package&missing=tests', 'flask'],
   ].filter(([n]) => n);
@@ -107,6 +118,7 @@ export default async function todayPage(root, { query, params }) {
         </div>
       </div>
     </div>
+    ${f.costs ? html`<p class="notice" id="td-costs">${icon('box')} <span>Only reports this month without costs. Open one and choose “Enter costs & materials”. <button class="link-btn" data-all-costs>Show all</button></span></p>` : ''}
     ${f.rx ? html`<p class="notice" id="td-rx">${icon('file')} <span>Only bookings made with a prescription whose tests aren’t set yet. <button class="link-btn" data-all-tests>Show all</button></span></p>` : ''}
     <p class="muted small result-line" id="td-count" aria-live="polite"></p>
     <div id="td-list"></div>`));
@@ -155,7 +167,7 @@ export default async function todayPage(root, { query, params }) {
     const p = new URLSearchParams();
     p.set('tab', f.tab);
     if (f.q) p.set('q', f.q);
-    if (f.tab === 'all') { if (f.when !== 'all') p.set('when', f.when); if (f.type !== 'all') p.set('type', f.type); if (f.status !== 'any') p.set('st', f.status); if (f.rx) p.set('tests', 'none'); }
+    if (f.tab === 'all') { if (f.when !== 'all') p.set('when', f.when); if (f.type !== 'all') p.set('type', f.type); if (f.status !== 'any') p.set('st', f.status); if (f.rx) p.set('tests', 'none'); if (f.costs) p.set('costs', 'todo'); }
     history.replaceState(null, '', `#/admin?${p}`); // no re-render
   };
   draw();
@@ -163,6 +175,7 @@ export default async function todayPage(root, { query, params }) {
   root.addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]'); if (t) { f.tab = t.dataset.tab; draw(); return; }
     const ty = e.target.closest('[data-type]'); if (ty) { f.type = ty.dataset.type; draw(); return; }
+    if (e.target.closest('[data-all-costs]')) { f.costs = false; $('#td-costs', root)?.remove(); draw(); }
     if (e.target.closest('[data-all-tests]')) { f.rx = false; $('#td-rx', root)?.remove(); draw(); }
   });
   $('#td-when', root).addEventListener('change', (e) => { f.when = e.target.value; draw(); });

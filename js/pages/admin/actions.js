@@ -1,6 +1,7 @@
 // The steps of a booking as dialogs, shared by the Today queue and the booking page.
 // A button anywhere is <button data-act="<step>" data-id="<booking id>">; wireActions() runs it.
-// Steps: confirm, collect, set_tests, pay, upload, send, noshow, unpaid, reopen, restore, edit_bill.
+// Steps: confirm, collect, set_tests, pay, upload, send, noshow, unpaid, reopen, restore, edit_bill, costs.
+// After an upload the costs window opens (who took the sample, materials used, another lab's charge).
 import { html, render, money, fmtDate, toast, busy, modal, confirmBox, todayISO, formData } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
@@ -13,6 +14,7 @@ import { stageOf, billOf, collectorPayment } from '../../stage.js';
 import { whenText, waTemplates } from './shared.js';
 import { confirmDialog } from './confirm.js';
 import { invoiceDialog, recordPaymentDialog } from './invoice-form.js';
+import { costsDialog } from './costs.js';
 
 /** The booking's bill; made from the booking (with any money the collector took) if there isn't one yet. */
 export async function ensureInvoice(b) {
@@ -152,7 +154,8 @@ export function wireActions(root, ctx, done) {
       else if (act === 'collect') r = await collectDialog(b, inv, collectors);
       else if (act === 'set_tests') r = await testsDialog(b);
       else if (act === 'pay') r = await payDialog(b);
-      else if (act === 'upload') r = await uploadDialog(b);
+      else if (act === 'upload') { r = await uploadDialog(b); if (r && !r.costs_checked_at) r = (await costsDialog(r)) || r; }
+      else if (act === 'costs') r = await costsDialog(b);
       else if (act === 'edit_bill') r = inv ? await invoiceDialog({ booking: b, invoice: inv }) : await invoiceDialog({ booking: b });
       else if (act === 'noshow') r = await noShowDialog(b, inv);
       else if (act === 'unpaid') r = await ghostDialog(b, inv);
