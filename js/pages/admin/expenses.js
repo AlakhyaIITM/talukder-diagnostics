@@ -1,7 +1,7 @@
 // Admin → Money → Expenses: everything that went out in a period. Day-to-day costs are added and
 // edited here; rent and salary payments come from their own tab; service fees from Service fees.
 //   #/admin/expenses?period=last&cat=kits
-import { html, render, $, money, fmtDate, toast, confirmBox, todayISO, downloadCsv } from '../../ui.js';
+import { html, render, $, money, fmtDate, toast, confirmBox, todayISO, downloadCsv, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
@@ -78,7 +78,7 @@ export default async function expensesPage(root, { query }) {
       })}</tbody></table></div>`
       : html`<div class="empty card card-pad"><div class="empty-icon">${icon('rupee')}</div><h2>Nothing spent in this period</h2><p>Add what the lab spends (kits, tests sent out, electricity, fuel…) and Money shows your profit. Rent and salaries have their own tab.</p><button class="btn btn-primary" data-add>${icon('plus')} Add expense</button></div>`);
     root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-selected', b.dataset.period === f.period));
-    $('#ex-dates', root).hidden = f.period !== 'custom';
+    reveal($('#ex-dates', root), f.period === 'custom');
     const p = periodQ(); if (f.cat) p.set('cat', f.cat);
     history.replaceState(null, '', `#/admin/expenses${p.size ? `?${p}` : ''}`);
   };

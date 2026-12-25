@@ -3,7 +3,7 @@
 // booking, the materials it used, and what another lab charged. The fee is typed each time (it
 // differs per booking), with this booking's profit shown above it; Service fees adds them up.
 // Doctors and referrers are never paid.
-import { html, money, toast, busy, modal, formData } from '../../ui.js';
+import { html, money, toast, busy, modal, formData, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store, itemById } from '../../store.js';
@@ -100,7 +100,7 @@ export async function costsDialog(b) {
     form.addEventListener('change', (e) => {
       if (e.target.id === 'co-who') {
         const v = e.target.value;
-        form.querySelector('#co-fee-f').hidden = v === 'me';
+        reveal(form.querySelector('#co-fee-f'), v !== 'me');
         form.querySelector('#co-fee-who').textContent = nameOfWho(v) || 'Their';
       }
       if (e.target.id === 'co-add' && e.target.value) {

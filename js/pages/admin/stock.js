@@ -2,7 +2,7 @@
 // Buying stock adds it here and records a Materials expense; the costs window after each report
 // takes off what the booking used; a correction fixes a count. Items at or below their mark are flagged.
 //   #/admin/stock?lab=falakata
-import { html, render, $, money, fmtDate, toast, busy, modal, formData, confirmBox, todayISO } from '../../ui.js';
+import { html, render, $, money, fmtDate, toast, busy, modal, formData, confirmBox, todayISO, flipList } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
@@ -73,7 +73,8 @@ export default async function stockPage(root, { query }) {
   };
   draw();
 
-  const refresh = async () => { data = await api.listStock(); draw(); };
+  // after a change, rows that stay slide to their new place (a deleted item's neighbours close the gap)
+  const refresh = async () => { data = await api.listStock(); flipList(root, 'tr[data-stock], #st-move-list li', (el) => el.dataset.stock || el.dataset.move, draw); };
   root.addEventListener('change', async (e) => {
     const sw = e.target.closest('[data-show]'); if (!sw) return;
     const it = data.items.find((i) => i.id === sw.dataset.show);

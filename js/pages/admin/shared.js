@@ -5,6 +5,14 @@ import { icon } from '../../icons.js';
 import { store, itemById } from '../../store.js';
 import { priceOf, dueOf } from '../../pricing.js';
 import { reviewUrlFor, reviewMessage } from '../../reviews.js';
+import { go } from '../../nav.js';
+
+// After an action on a page (confirm, sample taken, a cost added) the page draws itself again.
+// The live pages register a redraw that swaps the new page in off-screen, keeping the scroll and
+// focus, with rows sliding to their new places; elsewhere it falls back to opening the page again.
+let redrawHook = null;
+export const setRedraw = (fn) => { redrawHook = fn; };
+export const redraw = (hash = location.hash) => (redrawHook && hash === location.hash ? redrawHook() : go(hash));
 
 // The menu: New booking, then five places. Money and Setup hold several pages, shown as tabs on top.
 export const NAV = [

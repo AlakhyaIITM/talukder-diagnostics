@@ -2,7 +2,7 @@
 // picker used by staff (walk-in and the booking page), and the reports. Incentives depend on the lab's profit, so
 // nothing is worked out here: the reports count bookings, samples and money billed, and the admin
 // records whatever amount they decide to pay.
-import { html } from './ui.js';
+import { html, reveal } from './ui.js';
 
 export const KINDS = { doctor: ['Doctor', 'Doctors'], pharmacy: ['Pharmacy', 'Pharmacies'], lab: ['Lab', 'Labs'], phlebotomist: ['Phlebotomist', 'Phlebotomists'] };
 const OTHER = 'other';
@@ -51,7 +51,7 @@ export function wireReferrerField(form, { referrers = [], add = null } = {}) {
       } else sel.value = prev;
       sel.focus();
     }
-    box.hidden = sel.value !== OTHER;
+    reveal(box, sel.value === OTHER);
     if (!box.hidden) box.querySelector('input').focus();
     prev = sel.value;
   });

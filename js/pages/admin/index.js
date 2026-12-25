@@ -1,6 +1,7 @@
 // Admin panel router: #/admin/<section>[/<id>]
 import { api } from '../../api/index.js';
 import { html, render, toast } from '../../ui.js';
+import { setRedraw } from './shared.js';
 
 const SECTIONS = {
   '': () => import('./today.js'),
@@ -62,6 +63,7 @@ export default async function adminPage(app, ctx) {
     const focusId = root.contains(document.activeElement) ? document.activeElement.id : '';
     const query = new URLSearchParams(location.hash.split('?')[1] || '');
     query.delete('report'); // don't jump to the upload box again
+    const before = rowTops(root);
     const next = document.createElement('div');
     next.className = 'no-enter';
     next.hidden = true; app.append(next);
@@ -71,6 +73,7 @@ export default async function adminPage(app, ctx) {
       if (typeof pageCleanup === 'function') pageCleanup();
       root.remove(); next.hidden = false; root = next; pageCleanup = c; dirty = false; watchEdits(root);
       window.scrollTo(0, y);
+      settleRows(root, before);
       if (focusId) root.querySelector(`#${CSS.escape(focusId)}`)?.focus({ preventScroll: true });
       document.body.dataset.live = String(Date.now()); // for automated tests
     } catch (e) { next.remove(); console.error(e); }
@@ -78,9 +81,33 @@ export default async function adminPage(app, ctx) {
     if (again) { again = false; refresh(); }
   }
 
+  setRedraw(() => refresh(true));
   const unwatch = api.watch(['bookings', 'invoices', 'expenses', 'recurring_costs', 'inventory_moves'], (ev) => {
     if (ev.table === 'bookings' && ev.type === 'INSERT' && ev.row) toast(`New booking: ${ev.row.patient_name || 'a patient'}`);
     clearTimeout(timer); timer = setTimeout(refresh, 400); // one redraw for a burst of changes
   });
-  return () => { alive = false; clearTimeout(timer); unwatch(); hidePill(); if (typeof pageCleanup === 'function') pageCleanup(); };
+  return () => { alive = false; setRedraw(null); clearTimeout(timer); unwatch(); hidePill(); if (typeof pageCleanup === 'function') pageCleanup(); };
+}
+
+// Rows keep their place across a redraw: a row that stays slides from where it was (240ms ease-out),
+// so when one leaves (confirmed, paid, deleted) its neighbours close the gap; a row that arrives
+// (a new booking from the live feed) fades in. Only rows on screen move; none under reduced motion.
+const ROWS = '[data-key], tr[data-stock], tr[data-expense], tr[data-row], tr[data-referrer], tr[data-fee], [data-move]';
+const keyOf = (el) => { const d = el.dataset; return d.key || d.stock || d.expense || d.row || d.referrer || d.fee || d.move; };
+function rowTops(root) {
+  const m = new Map();
+  for (const el of root.querySelectorAll(ROWS)) { const r = el.getBoundingClientRect(); if (r.height) m.set(keyOf(el), r.top); }
+  return m;
+}
+function settleRows(root, before) {
+  if (!before.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const vh = window.innerHeight;
+  for (const el of root.querySelectorAll(ROWS)) {
+    if (!el.animate) return;
+    const r = el.getBoundingClientRect();
+    if (!r.height || r.bottom < 0 || r.top > vh) continue;
+    const was = before.get(keyOf(el));
+    if (was == null) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    else if (Math.abs(was - r.top) > 1) el.animate([{ translate: `0 ${was - r.top}px` }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+  }
 }

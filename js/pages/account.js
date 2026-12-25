@@ -1,6 +1,6 @@
 // Customer dashboard: #/account (bookings), #/account/booking/:id, #/account/tests (past tests with reports,
 // invoices and prescriptions), #/account/family, #/account/profile
-import { html, raw, render, $, money, toast, busy, formData, fmtDate, fmtDateTime, statusBadge, modal, confirmBox, waLink, todayISO } from '../ui.js';
+import { html, raw, render, $, money, toast, busy, formData, fmtDate, fmtDateTime, statusBadge, modal, confirmBox, waLink, todayISO, flipList } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, notify, addToCart, itemById } from '../store.js';
@@ -354,7 +354,15 @@ async function familyView(root, shell) {
     if (del) {
       const f = fam.find((x) => x.id === del.dataset.del);
       if (!(await confirmBox(`Remove ${f.name} from your family members? Past bookings stay as they are.`, { okText: 'Remove', danger: true }))) return;
-      try { await api.deleteFamily(f.id); toast(`${f.name} removed`); go('#/account/family'); } catch (ex) { toast(ex.message, 'error'); }
+      try {
+        await api.deleteFamily(f.id); toast(`${f.name} removed`);
+        fam.splice(fam.indexOf(f), 1);
+        const grid = root.querySelector('.family-grid');
+        if (!fam.length || !grid) { go('#/account/family'); return; } // the last one: show the empty state
+        // the others close the gap instead of the page reloading
+        flipList(grid, '.family-card', (el) => el.querySelector('[data-del]')?.dataset.del, () => del.closest('.family-card').remove());
+        grid.querySelector('[data-del]')?.focus();
+      } catch (ex) { toast(ex.message, 'error'); }
     }
   });
 }

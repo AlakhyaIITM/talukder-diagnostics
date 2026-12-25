@@ -5,7 +5,7 @@
 // Fees are only for work done: taking a sample (a phlebotomist) or collecting it (a pharmacy collection
 // point). The admin types the fee on each booking in the costs window; this tab adds them up. Nothing
 // for referring a patient, never to a doctor or a lab.
-import { html, render, $, money, fmtDate, toast, busy, formData, modal, confirmBox, todayISO, downloadCsv, validPhone, normalizePhone } from '../../ui.js';
+import { html, render, $, money, fmtDate, toast, busy, formData, modal, confirmBox, todayISO, downloadCsv, validPhone, normalizePhone, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
@@ -48,10 +48,10 @@ export function referrerForm(ref = {}) {
     form.addEventListener('change', (e) => {
       if (e.target.name !== 'kind') return;
       form.querySelectorAll('.pay-chip').forEach((c) => c.classList.toggle('active', c.querySelector('input').checked));
-      form.querySelector('#rr-nmc').hidden = e.target.value !== 'doctor';
-      form.querySelector('#rr-lab').hidden = e.target.value !== 'lab';
+      reveal(form.querySelector('#rr-nmc'), e.target.value === 'doctor');
+      reveal(form.querySelector('#rr-lab'), e.target.value === 'lab');
       form.querySelector('#rr-fee-hint').textContent = FEE_HINT[e.target.value] || '';
-      form.querySelector('#rr-fee-hint').hidden = !FEE_HINT[e.target.value];
+      reveal(form.querySelector('#rr-fee-hint'), !!FEE_HINT[e.target.value]);
     });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -201,7 +201,7 @@ export default async function referralsPage(root, { query }) {
     root.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === f.tab));
     root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-selected', b.dataset.period === f.period));
     root.querySelectorAll('[data-kind]').forEach((b) => { const on = b.dataset.kind === f.kind; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
-    $('#rf-dates', root).hidden = f.period !== 'custom' || f.tab === 'list';
+    reveal($('#rf-dates', root), f.period === 'custom' && f.tab !== 'list');
     $('#rf-kinds', root).hidden = f.tab === 'fees';
     const [sf, st] = range();
     render($('#money-strip', root), profitStrip({ invoices, expenses: money_.expenses, payouts }, sf, st, { q: periodQ().toString() }));

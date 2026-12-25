@@ -3,7 +3,7 @@
 // what's been paid and what's still due. They see nothing else of the lab's.
 //   #/collector              visits
 //   #/collector?tab=earnings&month=2026-12-01
-import { html, render, $, money, todayISO, addDays, fmtDate, fmtDateTime, toast, busy, modal, waLink, statusBadge } from '../ui.js';
+import { html, render, $, money, todayISO, addDays, fmtDate, fmtDateTime, toast, busy, modal, waLink, statusBadge, reveal } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, isAdmin, itemById } from '../store.js';
@@ -159,7 +159,7 @@ export default async function collectorPage(root, ctx = {}) {
     const sync = () => {
       const mode = form.elements.mode.value;
       form.querySelectorAll('.pay-chip').forEach((c) => c.classList.toggle('active', c.querySelector('input').checked));
-      m.el.querySelector('#amt-field').hidden = mode === NOT_PAID;
+      reveal(m.el.querySelector('#amt-field'), mode !== NOT_PAID);
     };
     sync();
     form.addEventListener('change', sync);

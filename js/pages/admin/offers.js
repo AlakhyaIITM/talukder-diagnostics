@@ -1,5 +1,5 @@
 // Admin: automatic offers and coupon codes.
-import { html, render, $, money, toast, busy, formData, modal, confirmBox, fmtDate, todayISO, addDays } from '../../ui.js';
+import { html, render, $, money, toast, busy, formData, modal, confirmBox, fmtDate, todayISO, addDays, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { refreshCatalog } from '../../store.js';
@@ -91,7 +91,7 @@ export default async function offersPage(root) {
         <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">${o.id ? 'Save' : 'Create'}</button></div>
       </form>`, { wide: true });
     const form = m.el.querySelector('#offer-form');
-    form.addEventListener('change', (e) => { if (e.target.name === 'applies_to') m.el.querySelector('#of-items-box').hidden = e.target.value !== 'selected'; });
+    form.addEventListener('change', (e) => { if (e.target.name === 'applies_to') reveal(m.el.querySelector('#of-items-box'), e.target.value === 'selected'); });
     form.addEventListener('input', (e) => {
       e.target.removeAttribute('aria-invalid');
       if (e.target.id === 'of-items-q') { const q = e.target.value.toLowerCase(); m.el.querySelectorAll('#of-items .check').forEach((l) => { l.hidden = !l.dataset.name.includes(q); }); }

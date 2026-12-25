@@ -1288,6 +1288,7 @@ await test('stock: low reminder, buy stock (with its expense), correct a count, 
   await A.waitForSelector('#st-kit tr:has-text("Dengue NS1 kit")');
   const kit = (await db(A)).inventory_items.find((i) => i.name === 'Dengue NS1 kit');
   assert.deepEqual([kit.kind, kit.unit, kit.low_at], ['kit', 'tests', 5]);
+  await A.waitForSelector('#item-form', { state: 'detached' }); // the Add dialog has finished closing
   await A.click(`[data-edit="${kit.id}"]`); await A.fill('#it-low', '8'); await A.click('#item-form [type=submit]'); await toastHas(A, /Item saved/);
   assert.equal((await db(A)).inventory_items.find((i) => i.id === kit.id).low_at, 8);
   // hide it from the Shown switch (it stays listed), show it again
@@ -1308,6 +1309,37 @@ await test('stock: low reminder, buy stock (with its expense), correct a count, 
   await A.waitForFunction((id) => !document.querySelector(`tr[data-stock="${id}"]`), kit.id);
   d = await db(A);
   assert.ok(!d.inventory_items.some((i) => i.id === kit.id) && !d.inventory_moves.some((m) => m.item_id === kit.id));
+});
+
+await test('feel: an action on Today redraws in place (no reload), the row leaves and its neighbours slide up; busy buttons keep their width; a choice reveals its fields with a fade', async () => {
+  await nav(A, '#/admin?tab=confirm'); await A.waitForSelector('#td-list tr[data-key] [data-act="confirm"]');
+  const nav0 = await A.evaluate(() => document.body.dataset.nav);
+  const live0 = await A.evaluate(() => document.body.dataset.live || '');
+  const id = await A.$eval('#td-list tr[data-key]', (r) => r.dataset.key);
+  await A.click(`tr[data-key="${id}"] [data-act="confirm"]`); await A.waitForSelector('#confirm-form');
+  await A.click('#confirm-form [type=submit]'); await toastHas(A, /Confirmed/);
+  await A.waitForFunction((x) => !document.querySelector(`#td-list tr[data-key="${x}"]`), id);
+  assert.equal(await A.evaluate(() => document.body.dataset.nav), nav0, 'the page was not opened again (no spinner, no jump to the top)');
+  assert.notEqual(await A.evaluate(() => document.body.dataset.live || ''), live0, 'it was redrawn in place');
+  // busy(): same width, its own label, the original comes back
+  const b = await A.evaluate(async () => {
+    const { busy } = await import('/js/ui.js');
+    const el = document.createElement('button'); el.className = 'btn btn-primary'; el.innerHTML = '<svg width="16" height="16"></svg> Save the changes'; document.body.append(el);
+    const w = el.offsetWidth; busy(el, true, 'Saving…'); const w2 = el.offsetWidth; const t = el.textContent; const dis = el.disabled;
+    busy(el, true, 'Uploading…'); const t2 = el.textContent;
+    busy(el, false); const back = el.innerHTML.includes('Save the changes') && !el.disabled && !el.style.minWidth; el.remove();
+    return { w, w2, t, t2, dis, back };
+  });
+  assert.ok(b.w2 >= b.w, `busy button shrank: ${b.w} → ${b.w2}`);
+  assert.deepEqual([b.t, b.t2, b.dis, b.back], ['Saving…', 'Uploading…', true, true]);
+  // reveal(): the address appears with a fade when "home" is chosen, not on the first draw
+  await nav(A, '#/admin/new'); await A.waitForSelector('#walkin');
+  assert.equal(await A.$eval('#wk-addr-box', (el) => el.getAnimations().length), 0);
+  const anims = await A.evaluate(() => { document.querySelector('label.option-card:has(input[name="collection"][value="home"])').click(); const el = document.querySelector('#wk-addr-box'); return el.hidden ? -1 : el.getAnimations().length; });
+  assert.ok(anims > 0, 'the address box fades in');
+  // the page spinner waits 300ms before it shows, so a quick page never flashes it
+  const sp = await A.evaluate(() => { const w = document.createElement('div'); w.className = 'page-loading'; w.innerHTML = '<div class="spinner"></div>'; document.body.append(w); const cs = getComputedStyle(w.firstChild); const r = [cs.opacity, cs.animationDelay]; w.remove(); return r; });
+  assert.equal(sp[0], '0'); assert.match(sp[1], /0\.3s/);
 });
 
 await test('admin pages fit a phone screen', async () => {

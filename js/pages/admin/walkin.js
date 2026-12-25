@@ -1,5 +1,5 @@
 // Admin: new walk-in or phone booking (customer may or may not have an account).
-import { html, render, $, money, toast, busy, todayISO, validPhone, normalizePhone, debounce } from '../../ui.js';
+import { html, render, $, money, toast, busy, todayISO, validPhone, normalizePhone, debounce, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { labsOf } from '../../labs.js';
 import { api } from '../../api/index.js';
@@ -102,7 +102,7 @@ export default async function walkin(root, { query }) {
     st.customer = validPhone(ph) ? customers.find((c) => c.phone === ph) || null : null;
     const hint = $('#wk-match', root);
     const listed = validPhone(ph) && blacklist.find((x) => x.phone === ph);
-    const warn = $('#wk-black', root); warn.hidden = !listed;
+    const warn = $('#wk-black', root); reveal(warn, !!listed);
     if (listed) warn.textContent = `Blacklisted: ${listed.name || 'this patient'} ${Number(listed.amount_due) > 0 ? `left ₹${Number(listed.amount_due).toLocaleString('en-IN')} unpaid${listed.reason ? ` (${listed.reason})` : ''}. Ask them to clear it first` : `missed a booking${listed.reason ? ` (${listed.reason})` : ''}. Consider asking for an advance`}; you can still book if you choose.`;
     if (st.customer) {
       hint.innerHTML = html`${icon('check')} Account found: <b>${st.customer.name}</b>. The booking will show in their dashboard.`.s;
@@ -134,10 +134,10 @@ export default async function walkin(root, { query }) {
     if (drop) { st.items = st.items.filter((i) => i.id !== drop.dataset.drop); drawItems(); }
   });
   form.addEventListener('change', (e) => {
-    if (e.target.name === 'status' && $('#wk-drawn-box', root)) $('#wk-drawn-box', root).hidden = e.target.value !== 'sample_collected';
+    if (e.target.name === 'status' && $('#wk-drawn-box', root)) reveal($('#wk-drawn-box', root), e.target.value === 'sample_collected');
     if (e.target.name === 'collection') {
       st.collection = e.target.value;
-      $('#wk-addr-box', root).hidden = st.collection !== 'home';
+      reveal($('#wk-addr-box', root), st.collection === 'home');
       drawItems();
     }
   });

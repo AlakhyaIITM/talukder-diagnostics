@@ -1,5 +1,5 @@
 // Admin: invoices — period and payment filters, search, totals, record payments, CSV export.
-import { html, render, $, money, fmtDate, debounce, normalizePhone, todayISO, downloadCsv } from '../../ui.js';
+import { html, render, $, money, fmtDate, debounce, normalizePhone, todayISO, downloadCsv, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
@@ -81,7 +81,7 @@ export default async function invoicesPage(root, { query }) {
       : html`<div class="empty card card-pad"><h2>No invoices here</h2><p>Invoices are created from a booking: open it and tap “Create invoice”.</p></div>`);
     root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-selected', b.dataset.period === f.period));
     root.querySelectorAll('[data-pay]').forEach((b) => { const on = b.dataset.pay === f.pay; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
-    $('#inv-dates', root).hidden = f.period !== 'custom';
+    reveal($('#inv-dates', root), f.period === 'custom');
     const p = new URLSearchParams();
     if (f.period !== 'month') p.set('period', f.period);
     if (f.pay !== 'all') p.set('pay', f.pay);

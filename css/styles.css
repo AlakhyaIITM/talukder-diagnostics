@@ -299,7 +299,8 @@ body.on-hero #site-header :focus-visible { outline-color: #fff; }
 .user-menu.open .user-dropdown { display: block; transform-origin: top right; animation: pop-in var(--fast) var(--ease-out); } /* grows from the button that opened it */
 @keyframes pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
 .user-dropdown a, .user-dropdown button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 40px; padding: 8px 10px; border-radius: 10px; color: var(--ink); background: none; border: 0; font: inherit; cursor: pointer; text-decoration: none; }
-.user-dropdown a:hover, .user-dropdown button:hover, .user-dropdown a:focus-visible { background: var(--fill-2); text-decoration: none; }
+.user-dropdown a:focus-visible { background: var(--fill-2); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .user-dropdown a:hover, .user-dropdown button:hover { background: var(--fill-2); text-decoration: none; } }
 
 /* ---------------------------------------------------------------------
    Hero
@@ -995,7 +996,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .family-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .family-info span { color: var(--muted); font-size: .86rem; }
 .family-actions { display: flex; }
-.family-actions .icon-btn:first-child:hover { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .family-actions .icon-btn:first-child:hover { color: var(--ink); } }
 .profile-grid { display: grid; gap: 18px; align-items: start; }
 @media (min-width: 900px) { .profile-grid { grid-template-columns: 1.4fr 1fr; } }
 .phone-input.is-readonly { background: var(--fill-2); }
@@ -1353,7 +1354,11 @@ body.has-cart-bar main { padding-bottom: 84px; }
 .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
 .empty > div { margin-top: 16px; }
 .page-loading { display: grid; place-items: center; min-height: 50vh; }
-.spinner { width: 28px; height: 28px; border: 3px solid var(--fill); border-top-color: var(--ink); border-radius: 50%; animation: spin .8s linear infinite; }
+.spinner { width: 28px; height: 28px; border: 3px solid var(--fill); border-top-color: var(--ink); border-radius: 50%; animation: spin .6s linear infinite; }
+/* a page that loads quickly shows no spinner at all: it fades in only after 300ms of waiting */
+.page-loading .spinner { animation: spin .6s linear infinite, fade 200ms 300ms var(--ease-out) both; }
+/* a busy button keeps its size; the label sits where the old one was */
+.busy-label { display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
 .toolbar .search-box { flex: 1; min-width: 220px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .1); padding: 4px 6px 4px 16px; }

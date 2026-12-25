@@ -2,7 +2,7 @@
 // A button anywhere is <button data-act="<step>" data-id="<booking id>">; wireActions() runs it.
 // Steps: confirm, collect, set_tests, pay, upload, send, noshow, unpaid, reopen, restore, edit_bill, costs.
 // After an upload the costs window opens (who took the sample, materials used, another lab's charge).
-import { html, render, money, fmtDate, toast, busy, modal, confirmBox, todayISO, formData } from '../../ui.js';
+import { html, render, money, fmtDate, toast, busy, modal, confirmBox, todayISO, formData, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { rxOnly } from '../../items.js';
@@ -62,8 +62,8 @@ export function collectDialog(b, inv, collectors = []) {
     const err = form.querySelector('.form-error');
     form.addEventListener('change', (e) => {
       if (e.target.name !== 'paid') return;
-      form.querySelector('#cl-amount-f').hidden = e.target.value !== 'part';
-      form.querySelector('#cl-mode-f').hidden = e.target.value === 'none';
+      reveal(form.querySelector('#cl-amount-f'), e.target.value === 'part');
+      reveal(form.querySelector('#cl-mode-f'), e.target.value !== 'none');
       if (e.target.value === 'part') form.elements.amount.focus();
     });
     form.addEventListener('submit', async (e) => {

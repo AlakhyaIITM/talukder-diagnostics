@@ -6,9 +6,9 @@
 import { html, raw, render, $, money, fmtDateTime, toast, busy, statusBadge, STATUS, normalizePhone, confirmBox } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
-import { setTitle, go } from '../../nav.js';
+import { setTitle } from '../../nav.js';
 import { GENDER } from '../../people.js';
-import { shell, waTemplates, priceChanges, whenText } from './shared.js';
+import { shell, waTemplates, priceChanges, whenText, redraw } from './shared.js';
 import { payBadge, paymentRows } from '../../invoice.js';
 import { paidOf, unpaidOf } from '../../pricing.js';
 import { rxOnly } from '../../items.js';
@@ -167,7 +167,7 @@ export default async function bookingAdmin(root, { id, query }) {
       </details>
     </div>`));
 
-  const reload = () => go(`#/admin/booking/${b.id}`);
+  const reload = () => redraw(`#/admin/booking/${b.id}`);
   wireActions(root, async () => ({ b, inv, collectors }), reload);
   $('#details', root).addEventListener('toggle', (e) => sessionStorage.setItem(OPEN_KEY, e.target.open ? '1' : '0'));
   // an old "Upload report" link (?report=1) opens the upload straight away

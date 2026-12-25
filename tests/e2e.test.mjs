@@ -417,7 +417,7 @@ await test('reduced-motion users get fades but no movement; the spinner still tu
   assert.deepEqual(moved, [], 'entrances move under reduced motion');
   assert.equal(await p.$eval('.hb-chip', (el) => getComputedStyle(el).animationName), 'none', 'no floating cards');
   const spin = await p.evaluate(() => { const s = document.createElement('div'); s.className = 'spinner'; document.body.append(s); const d = getComputedStyle(s).animationDuration; s.remove(); return d; });
-  assert.equal(spin, '0.8s', 'the loading spinner keeps its normal speed');
+  assert.equal(spin, '0.6s', 'the loading spinner keeps its normal speed');
   await ctx.close();
 });
 const hashIs = (page, re) => page.waitForFunction((src) => new RegExp(src).test(location.hash), re.source, { timeout: 10000, polling: 100 });

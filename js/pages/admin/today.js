@@ -7,10 +7,10 @@
 import { html, render, $, money, fmtDate, todayISO, addDays, debounce, normalizePhone, statusBadge } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
-import { setTitle, go } from '../../nav.js';
+import { setTitle } from '../../nav.js';
 import { rxOnly } from '../../items.js';
 import { STAGES, stageOf, billOf } from '../../stage.js';
-import { shell, whenText, testsText } from './shared.js';
+import { shell, whenText, testsText, redraw } from './shared.js';
 import { wireActions, stepButton } from './actions.js';
 import { recurringMonth, monthOf } from '../../money.js';
 import { lowStock } from '../../inventory.js';
@@ -125,7 +125,7 @@ export default async function todayPage(root, { query, params }) {
 
   const row = (b) => {
     const s = st(b); const bill = billOf(b, invOf(b));
-    return html`<tr${s.late ? html` class="late"` : ''}>
+    return html`<tr data-key="${b.id}"${s.late ? html` class="late"` : ''}>
       <td data-label="Booking"><a class="strong-link" href="#/admin/booking/${b.id}" translate="no">${b.booking_no}</a>${b.source === 'walkin' ? html`<span class="mini-tag">Walk-in</span>` : ''}</td>
       <td data-label="Patient"><b>${b.patient_name}</b><span class="sub">+91 ${b.phone}</span></td>
       <td data-label="When">${whenText(b)}<span class="sub">${icon(b.collection_type === 'home' ? 'home' : 'pin')} ${b.collection_type === 'home' ? 'Home' : 'Lab'}</span></td>
@@ -181,5 +181,5 @@ export default async function todayPage(root, { query, params }) {
   $('#td-when', root).addEventListener('change', (e) => { f.when = e.target.value; draw(); });
   $('#td-status', root).addEventListener('change', (e) => { f.status = e.target.value; draw(); });
   $('#td-q', root).addEventListener('input', debounce((e) => { f.q = e.target.value.trim(); draw(); }, 150));
-  wireActions(root, async (id) => { const b = bookings.find((x) => x.id === id); return { b, inv: b && invOf(b), collectors }; }, () => go(location.hash));
+  wireActions(root, async (id) => { const b = bookings.find((x) => x.id === id); return { b, inv: b && invOf(b), collectors }; }, () => redraw());
 }

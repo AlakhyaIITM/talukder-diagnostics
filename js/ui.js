@@ -258,6 +258,15 @@ export function flipList(container, sel, key, change) {
   });
 }
 
+/** Show or hide a block that depends on a choice (more fields, a date range): it fades in only
+ *  when it newly appears, never on the first draw or when it was already showing. */
+export function reveal(el, show) {
+  if (!el) return;
+  const was = el.hidden;
+  el.hidden = !show;
+  if (show && was) enterFx(el);
+}
+
 /** Something that just appeared because of a choice (more fields, a preview): 180ms fade with a 4px drop; fade only under reduced motion. */
 export function enterFx(el) {
   if (!el?.animate) return;
@@ -265,10 +274,22 @@ export function enterFx(el) {
   el.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, translate: '0 -4px' }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' });
 }
 
+/** A button while its request runs: the label crossfades to `text` (as Add → Added does on the home page)
+ *  and the button keeps its width, so nothing beside it moves. Off: the original label comes back. */
 export function busy(btn, on = true, text = 'Please wait…') {
   if (!btn) return;
-  if (on) { btn.dataset.txt = btn.innerHTML; btn.disabled = true; btn.textContent = text; }
-  else { btn.disabled = false; if (btn.dataset.txt) btn.innerHTML = btn.dataset.txt; }
+  if (on) {
+    const cur = btn.querySelector(':scope > .busy-label');
+    if (cur && btn.dataset.txt) { if (cur.textContent !== text) { cur.textContent = text; swapFx(cur, { duration: 160 }); } return; } // next step, same button
+    btn.dataset.txt = btn.innerHTML;
+    if (btn.offsetWidth) btn.style.minWidth = `${btn.offsetWidth}px`;
+    btn.disabled = true;
+    const label = document.createElement('span'); label.className = 'busy-label'; label.textContent = text;
+    btn.replaceChildren(label); swapFx(label, { duration: 160 });
+  } else {
+    btn.disabled = false; btn.style.minWidth = '';
+    if (btn.dataset.txt) { btn.innerHTML = btn.dataset.txt; delete btn.dataset.txt; }
+  }
 }
 
 export const emptyState = (msg, action = '') => html`<div class="empty">${msg}${action ? html`<div>${action}</div>` : ''}</div>`;
