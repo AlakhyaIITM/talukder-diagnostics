@@ -22,6 +22,9 @@ async function newPage(viewport) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  // anything the site's Content-Security-Policy (from _headers) blocks fails the test
+  await page.exposeFunction('__cspViolation', (v) => errors.push(`CSP blocked ${v}`));
+  await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => window.__cspViolation(`${e.effectiveDirective} ${e.blockedURI}`)));
   page.on('console', (m) => { if (m.type() === 'error' && !/maps|google|favicon|ERR_|net::/i.test(m.text())) errors.push(`console: ${m.text()}`); });
   // keep tests offline-safe: block the Google Maps iframe
   await page.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<body style="background:#e2e8f0"></body>' }));

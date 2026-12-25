@@ -890,6 +890,20 @@ console.log('stock');
     assert.deepEqual(lowStock([edta], moves, labs).map((x) => [x.lab, x.left]), [['a', 40]]);
     assert.deepEqual(lowStock([{ ...edta, low_at: 0 }], moves, labs), []); // no reminder set
     assert.deepEqual(stockTable([{ ...edta, active: false }], [], labs), []); // hidden and empty: left out
+    assert.equal(stockTable([{ ...edta, active: false }], [], labs, { all: true }).length, 1); // the Stock page lists it, to show it again or delete it
+  });
+  await test('demo: an admin adds, hides, shows and deletes a stock item; its records go with it', async () => {
+    const it = await api.saveStockItem({ name: 'Widal slide kit', kind: 'kit', unit: 'tests', low_at: 5 });
+    const lab = (await api.getSettings()).labs[0].id;
+    await api.addStockMove({ item_id: it.id, lab_id: lab, qty: 20, note: 'counted' });
+    await api.saveStockItem({ ...it, active: false });
+    let s = await api.listStock();
+    assert.equal(s.items.find((i) => i.id === it.id).active, false);
+    await api.saveStockItem({ ...it, active: true });
+    await api.deleteStockItem(it.id);
+    s = await api.listStock();
+    assert.ok(!s.items.some((i) => i.id === it.id) && !s.moves.some((m) => m.item_id === it.id));
+    await assert.rejects(api.deleteStockItem(it.id), /not found/);
   });
   await test('demo: buying stock records a Materials expense; the costs window takes off what a booking used', async () => {
     const { items, moves } = await api.listStock();

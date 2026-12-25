@@ -162,7 +162,9 @@ Doctors and referrers are never paid, so the window doesn't ask about them: refe
 - **Running low:** an item at or below its *Remind me at* number shows **Low**, and **Today** mentions it. **Buy what's low** opens the buy window ready for those items.
 - **Buy stock:** the lab, what you bought and how many, the total paid and the supplier. The stock goes up and the amount goes to Expenses as *Materials & kits*.
 - **Correct:** take away broken or expired items, or fix the count after you count the shelf. A correction can be undone from **Recent changes**.
-- **Add item** / the pencil: the name, what it's counted in, the reminder level, and which tests it's suggested for. Untick *Show in lists* for something you no longer use.
+- **Add item** (top right, or **Add** next to a section such as *Rapid kits*) / the pencil: the name, what it's counted in, the reminder level, and which tests it's suggested for.
+- **Shown** switch: turn it off for something you no longer use. It stays in the list (greyed) with its history, but isn't offered when buying or in the costs window. Turn it on again any time.
+- **Bin:** deletes the item and its stock records (bought, used, corrected). Money already spent stays in Expenses. To keep the history, switch it off instead.
 
 ### Rent & salaries
 

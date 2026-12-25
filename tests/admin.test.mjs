@@ -20,6 +20,9 @@ async function page(viewport = { width: 1280, height: 900 }, extra = {}) {
   const ctx = await browser.newContext({ viewport, ...extra });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  // anything the site's Content-Security-Policy (from _headers) blocks fails the test
+  await p.exposeFunction('__cspViolation', (v) => errors.push(`CSP blocked ${v}`));
+  await p.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => window.__cspViolation(`${e.effectiveDirective} ${e.blockedURI}`)));
   p.on('console', (m) => { if (m.type() === 'error' && !/maps|favicon|ERR_|net::/i.test(m.text()) && !/googleapis\.com/.test(m.location()?.url || '')) errors.push(`console: ${m.text()}`); });
   await p.route(/google\.com\/maps/, (r) => r.fulfill({ status: 200, body: '' }));
   return p;
@@ -1240,7 +1243,7 @@ await test('bestseller: only one item has the label; moving it asks first, and t
   if (cur) { await A.click(`[data-best="${cur}"]`); await A.click('.modal [data-ok]'); await toastHas(A, /is now the bestseller/); }
 });
 
-await test('stock: low reminder, buy stock (with its expense), correct a count, add and edit an item', async () => {
+await test('stock: low reminder, buy stock (with its expense), correct a count, add, edit, hide and delete an item', async () => {
   // Today points at what is running low and at reports without costs
   await nav(A, '#/admin');
   await A.waitForSelector('a[href="#/admin/stock"]');
@@ -1287,6 +1290,24 @@ await test('stock: low reminder, buy stock (with its expense), correct a count, 
   assert.deepEqual([kit.kind, kit.unit, kit.low_at], ['kit', 'tests', 5]);
   await A.click(`[data-edit="${kit.id}"]`); await A.fill('#it-low', '8'); await A.click('#item-form [type=submit]'); await toastHas(A, /Item saved/);
   assert.equal((await db(A)).inventory_items.find((i) => i.id === kit.id).low_at, 8);
+  // hide it from the Shown switch (it stays listed), show it again
+  await A.click(`tr[data-stock="${kit.id}"] .switch`); await toastHas(A, /Dengue NS1 kit hidden/);
+  await A.waitForSelector(`tr.is-hidden[data-stock="${kit.id}"]`);
+  assert.equal((await db(A)).inventory_items.find((i) => i.id === kit.id).active, false);
+  await A.click(`tr[data-stock="${kit.id}"] .switch`); await toastHas(A, /Dengue NS1 kit shown/);
+  // add straight into a section: the kind comes chosen
+  await A.click('[data-item="container"]'); await A.waitForSelector('#item-form');
+  assert.equal(await A.inputValue('#it-kind'), 'container');
+  await A.click('.modal [data-close]');
+  // delete it: the warning counts its records
+  await A.click(`[data-adjust="${kit.id}"]`); await A.fill('#adj-qty', '2'); await A.click('#adjust-form .pay-chip:nth-child(2)'); await A.click('#adjust-form [type=submit]'); await toastHas(A, /Count corrected/);
+  await A.waitForSelector('#adjust-form', { state: 'detached' });
+  await A.click(`[data-del-item="${kit.id}"]`); await A.waitForSelector('.modal [data-ok]');
+  assert.match(await A.textContent('.modal'), /1 stock record/);
+  await A.click('.modal [data-ok]'); await toastHas(A, /Dengue NS1 kit deleted/);
+  await A.waitForFunction((id) => !document.querySelector(`tr[data-stock="${id}"]`), kit.id);
+  d = await db(A);
+  assert.ok(!d.inventory_items.some((i) => i.id === kit.id) && !d.inventory_moves.some((m) => m.item_id === kit.id));
 });
 
 await test('admin pages fit a phone screen', async () => {

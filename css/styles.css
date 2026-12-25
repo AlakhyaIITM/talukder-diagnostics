@@ -1078,6 +1078,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 /* Stock */
 .stock-table caption { text-align: left; font-weight: var(--w-semibold); padding: 4px 0 8px; }
 .stock-table + .table-wrap, .table-wrap + .table-wrap { margin-top: 14px; }
+.stock-kind + .stock-kind { margin-top: 18px; }
+.stock-kind-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.stock-kind-head h2 { font-size: 1rem; margin: 0; }
+.stock-none { margin: 0; padding: 10px 0 4px; }
 .stock-sub { font-size: 1.05rem; margin: 22px 0 8px; }
 .move-list li { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto 44px; gap: 10px; align-items: center; background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 6px 6px 6px 12px; font-size: .92rem; }
 .move-what { display: grid; gap: 1px; min-width: 0; }

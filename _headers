@@ -1,0 +1,14 @@
+# Cloudflare Pages response headers (https://developers.cloudflare.com/pages/configuration/headers/).
+# tools/serve.mjs applies the same "/*" block locally, so the browser tests run under this policy.
+# The Supabase project URL in connect-src and img-src must match js/config.js.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wvvpoiqdhtsunorhsary.supabase.co https://*.googleusercontent.com https://*.ggpht.com; connect-src 'self' https://wvvpoiqdhtsunorhsary.supabase.co wss://wvvpoiqdhtsunorhsary.supabase.co https://places.googleapis.com; frame-src https://www.google.com https://maps.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(self), microphone=(), payment=(), usb=(), interest-cohort=()
+
+# Pictures change rarely; a day in the browser cache, then checked again.
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

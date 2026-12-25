@@ -322,6 +322,11 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
       const last = chk(await sb.from('inventory_items').select('sort').order('sort', { ascending: false }).limit(1));
       return chk(await sb.from('inventory_items').insert({ ...row, sort: (last[0]?.sort || 0) + 1 }).select().single());
     },
+    /** Its stock records go too (on delete cascade); expenses stay. */
+    async deleteStockItem(id) {
+      const gone = chk(await sb.from('inventory_items').delete().eq('id', id).select('id'));
+      if (!gone.length) throw new Error('Item not found');
+    },
     async addStockMove({ item_id, lab_id, qty, note = '' }) {
       const n = Number(qty);
       if (!Number.isInteger(n) || !n) throw new Error('Enter how many to add or take away');

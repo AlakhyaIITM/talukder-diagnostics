@@ -159,7 +159,7 @@ try {
   await p.goto(B + '#/admin/customers'); await p.waitForSelector('#cu-q');
   await p.fill('#cu-q', colPhone); await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length === 1, null, { polling: 100, timeout: 15000 });
   await p.click('[data-role]'); await p.selectOption('#rl-lab', 'falakata'); await p.click('.modal [data-promote]');
-  await text('Collector · Falakata');
+  await text('Phlebotomist · Falakata');
   const colRow = await service.from('profiles').select('role, lab_id').eq('id', cs.data.user.id).single();
   if (colRow.data?.role !== 'collector' || colRow.data?.lab_id !== 'falakata') throw new Error('collector role not saved: ' + JSON.stringify(colRow.data || colRow.error));
   await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
@@ -197,10 +197,10 @@ try {
   await p.goto(B + '#/admin/referrals?tab=list'); await p.waitForSelector('.admin-actions [data-add-ref]');
   const refName = `Smoke Pharmacy ${colPhone.slice(-4)}`;
   await p.click('.admin-actions [data-add-ref]'); await p.click('#referrer-form label.pay-chip:has(input[value="pharmacy"])');
-  await p.fill('#rr-name', refName); await p.fill('#rr-fee', '20'); await p.click('#referrer-form [type=submit]');
+  await p.fill('#rr-name', refName); await p.click('#referrer-form [type=submit]');
   await text(refName);
   const rr = await service.from('referrers').select('id, kind, fee_per_sample, active').eq('name', refName).single();
-  if (rr.error || rr.data.kind !== 'pharmacy' || Number(rr.data.fee_per_sample) !== 20) throw new Error('referrer not saved: ' + JSON.stringify(rr.data || rr.error));
+  if (rr.error || rr.data.kind !== 'pharmacy' || Number(rr.data.fee_per_sample) !== 0) throw new Error('referrer not saved: ' + JSON.stringify(rr.data || rr.error));
   await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
   await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
   await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');
@@ -223,7 +223,7 @@ try {
   const ex = await service.from('expenses').select('id, amount, category').eq('note', 'Smoke expense').single();
   if (ex.error || Number(ex.data.amount) !== 123) throw new Error('expense not saved: ' + JSON.stringify(ex.data || ex.error));
   await service.from('expenses').delete().eq('id', ex.data.id);
-  step('pharmacy with a fee per sample, picked on a walk-in drawn by the collector; referral report and fees count it; an expense saved');
+  step('pharmacy (referrers are never paid), picked on a walk-in drawn by the phlebotomist; referral report and fees count it; an expense saved');
 
   // Google review link: set in settings → button on the contact page, structured data in <head>
   await p.goto(B + '#/admin/settings'); await p.waitForSelector('#lb-review_url-0');
@@ -239,7 +239,7 @@ try {
   if (errs.length) throw new Error('browser errors: ' + errs.join(' | '));
   console.log(`\n${n} passed`);
 } catch (e) {
-  console.error('  ✗', e.message.split('\n').slice(0, process.env.SMOKE_DEBUG ? 12 : 1).join('\n'));
+  console.error('  ✗', e.message.split('\n').slice(0, process.env.SMOKE_DEBUG ? 12 : 1).join('\n'), (e.stack || '').split('\n').find((l) => l.includes('live-ui-smoke')) || '');
   process.exitCode = 1;
 } finally {
   await browser.close(); srv.close();

@@ -1,0 +1,14 @@
+# Cloudflare Pages: files in the repo that are not part of the website are not served.
+# (Redirects apply even when a file exists at the path.)
+/tests/*      /  302
+/tools/*      /  302
+/supabase/*   /  302
+/docs/*       /  302
+/.github/*    /  302
+/node_modules/*  /  302
+/package.json       /  302
+/package-lock.json  /  302
+/README.md    /  302
+/PLAN.md      /  302
+/_headers     /  302
+/_redirects   /  302

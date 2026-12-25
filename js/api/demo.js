@@ -705,6 +705,14 @@ export const demoApi = {
     if (ex) Object.assign(ex, row); else d.inventory_items.push({ ...row, id: uid(), created_at: nowISO() });
     save(); return clone(ex || d.inventory_items[d.inventory_items.length - 1]);
   },
+  /** Deleting an item takes its stock records with it (expenses stay). */
+  async deleteStockItem(id) {
+    requireAdmin(); const d = load();
+    if (!d.inventory_items.some((i) => i.id === id)) throw new Error('Item not found');
+    d.inventory_items = d.inventory_items.filter((i) => i.id !== id);
+    d.inventory_moves = d.inventory_moves.filter((m) => m.item_id !== id);
+    save();
+  },
   /** A correction (count was off, broken, expired): qty is + or −. */
   async addStockMove({ item_id, lab_id, qty, note = '' }) {
     const u = requireAdmin(); const d = load(); checkLab(d, lab_id);

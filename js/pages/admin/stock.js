@@ -39,21 +39,26 @@ export default async function stockPage(root, { query }) {
 
   const draw = () => {
     const ls = shown();
-    const table = stockTable(data.items, data.moves, ls);
+    const table = stockTable(data.items, data.moves, ls, { all: true });
     const low = lowStock(data.items, data.moves, ls);
     render($('#st-low', root), low.length ? html`<div class="notice notice-warn" role="note">${icon('box')}<div><b>Running low:</b> ${low.map((x) => `${x.item.name} at ${labOf(x.lab)} (${x.left} left)`).join(' · ')}
       <div><button class="btn btn-sm btn-outline" data-buy-low>Buy what's low</button></div></div></div>` : '');
-    render($('#st-list', root), table.length ? html`${KINDS.map(([k, t]) => {
+    render($('#st-list', root), data.items.length ? html`${KINDS.map(([k, t]) => {
       const rows = table.filter((r) => r.item.kind === k);
-      if (!rows.length) return '';
-      return html`<div class="table-wrap"><table class="table admin-table stock-table" id="st-${k}"><caption>${t}</caption>
-        <thead><tr><th>Item</th>${ls.map((l) => html`<th class="num">${l.name}</th>`)}<th class="num">Remind at</th><th><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody>${rows.map((r) => html`<tr data-stock="${r.item.id}" ${r.item.active === false ? 'class="muted"' : ''}>
-          <td data-label="Item"><b>${r.item.name}</b>${r.item.active === false ? html`<span class="sub">Hidden</span>` : ''}</td>
+      return html`<section class="stock-kind" aria-labelledby="st-h-${k}">
+        <div class="stock-kind-head"><h2 id="st-h-${k}">${t} <span class="muted small">${rows.length}</span></h2>
+          <button class="btn btn-ghost btn-sm" data-item="${k}" aria-label="Add to ${t}">${icon('plus')} Add</button></div>
+        ${rows.length ? html`<div class="table-wrap"><table class="table admin-table stock-table" id="st-${k}"><caption class="sr-only">${t}</caption>
+        <thead><tr><th>Item</th>${ls.map((l) => html`<th class="num">${l.name}</th>`)}<th class="num">Remind at</th><th>Shown</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>${rows.map((r) => html`<tr data-stock="${r.item.id}" class="${r.item.active === false ? 'is-hidden' : ''}">
+          <td data-label="Item"><b>${r.item.name}</b>${r.item.active === false ? html`<span class="sub">Hidden · not offered after reports or when buying</span>` : ''}</td>
           ${ls.map((l) => html`<td data-label="${l.name}" class="num"><b>${r.byLab[l.id]}</b> <span class="muted small">${r.item.unit}</span>${r.low.includes(l.id) ? html` <span class="badge st-pending">Low</span>` : ''}</td>`)}
           <td data-label="Remind at" class="num">${Number(r.item.low_at) ? r.item.low_at : html`<span class="muted">—</span>`}</td>
+          <td data-label="Shown"><label class="switch"><input type="checkbox" data-show="${r.item.id}" ${r.item.active !== false ? 'checked' : ''} aria-label="Shown: ${r.item.name}"><span></span></label></td>
           <td class="row-actions"><button class="btn btn-ghost btn-sm" data-adjust="${r.item.id}">Correct</button>
-            <button class="icon-btn" data-edit="${r.item.id}" aria-label="Edit ${r.item.name}">${icon('edit')}</button></td></tr>`)}</tbody></table></div>`;
+            <button class="icon-btn" data-edit="${r.item.id}" aria-label="Edit ${r.item.name}">${icon('edit')}</button>
+            <button class="icon-btn" data-del-item="${r.item.id}" aria-label="Delete ${r.item.name}">${icon('trash')}</button></td></tr>`)}</tbody></table></div>`
+        : html`<p class="muted small stock-none">Nothing here yet.</p>`}</section>`;
     })}`
     : html`<div class="empty card card-pad"><div class="empty-icon">${icon('box')}</div><h2>No stock items yet</h2><p>Add the tubes, containers and kits the lab uses.</p><button class="btn btn-primary" data-item>${icon('plus')} Add item</button></div>`);
     const recent = data.moves.filter((m) => !f.lab || m.lab_id === f.lab).slice(0, 30);
@@ -69,6 +74,13 @@ export default async function stockPage(root, { query }) {
   draw();
 
   const refresh = async () => { data = await api.listStock(); draw(); };
+  root.addEventListener('change', async (e) => {
+    const sw = e.target.closest('[data-show]'); if (!sw) return;
+    const it = data.items.find((i) => i.id === sw.dataset.show);
+    sw.disabled = true;
+    try { await api.saveStockItem({ ...it, active: sw.checked }); toast(sw.checked ? `${it.name} shown` : `${it.name} hidden`); await refresh(); $(`[data-show="${it.id}"]`, root)?.focus(); }
+    catch (ex) { sw.checked = !sw.checked; sw.disabled = false; toast(ex.message, 'error'); }
+  });
   root.addEventListener('click', async (e) => {
     const lab = e.target.closest('[data-lab]'); if (lab) { f.lab = lab.dataset.lab; draw(); return; }
     if (e.target.closest('[data-buy]')) { if (await buyDialog(data, labs, f.lab || labs[0]?.id)) await refresh(); return; }
@@ -78,7 +90,17 @@ export default async function stockPage(root, { query }) {
       if (await buyDialog(data, labs, at, low.filter((x) => x.lab === at).map((x) => x.item.id))) await refresh();
       return;
     }
-    if (e.target.closest('[data-item]')) { if (await itemDialog()) await refresh(); return; }
+    const add = e.target.closest('[data-item]'); if (add) { if (await itemDialog(add.dataset.item ? { kind: add.dataset.item } : {})) await refresh(); return; }
+    const del = e.target.closest('[data-del-item]');
+    if (del) {
+      const it = data.items.find((i) => i.id === del.dataset.delItem);
+      const n = data.moves.filter((m) => m.item_id === it.id).length;
+      const msg = n ? `Delete ${it.name}? Its ${n} stock record${n === 1 ? '' : 's'} (bought, used, corrected) go with it. Money already spent stays in Expenses. To keep the history, switch it off under Shown instead.`
+        : `Delete ${it.name}?`;
+      if (!(await confirmBox(msg, { okText: 'Delete', danger: true }))) return;
+      try { await api.deleteStockItem(it.id); toast(`${it.name} deleted`); await refresh(); } catch (ex) { toast(ex.message, 'error'); }
+      return;
+    }
     const ed = e.target.closest('[data-edit]'); if (ed) { if (await itemDialog(data.items.find((i) => i.id === ed.dataset.edit))) await refresh(); return; }
     const adj = e.target.closest('[data-adjust]'); if (adj) { if (await adjustDialog(data.items.find((i) => i.id === adj.dataset.adjust), labs, f.lab || labs[0]?.id)) await refresh(); return; }
     const dm = e.target.closest('[data-del-move]');
@@ -195,8 +217,7 @@ function itemDialog(x = {}) {
             <p class="small muted">A reminder shows when a lab has this many or fewer. 0 = no reminder.</p></div>
           <div class="field"><label for="it-use">Suggest after each report as</label><select id="it-use" name="use_key">${USE_KEYS.map(([k, t]) => html`<option value="${k}" ${k === (x.use_key || '') ? 'selected' : ''}>${t}</option>`)}</select></div>
         </div>
-        ${x.id ? html`<label class="check"><input type="checkbox" name="active" ${x.active !== false ? 'checked' : ''}> Show in lists</label>` : ''}
-        <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">${icon('check')} Save</button></div>
+                <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">${icon('check')} Save</button></div>
       </form>`, { onClose: () => resolve(saved) });
     const form = m.el.querySelector('#item-form');
     const err = form.querySelector('.form-error');
@@ -208,7 +229,7 @@ function itemDialog(x = {}) {
       if (!(Number.isInteger(low) && low >= 0)) { err.textContent = 'The reminder level must be a whole number.'; err.hidden = false; form.elements.low_at.focus(); return; }
       const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
       try {
-        saved = await api.saveStockItem({ ...(x.id ? { id: x.id, sort: x.sort, for_tests: x.for_tests } : {}), name: d.name, kind: d.kind, unit: d.unit, low_at: low, use_key: d.use_key, active: x.id ? !!form.elements.active.checked : true });
+        saved = await api.saveStockItem({ ...(x.id ? { id: x.id, sort: x.sort, for_tests: x.for_tests } : {}), name: d.name, kind: d.kind, unit: d.unit, low_at: low, use_key: d.use_key, active: x.id ? x.active !== false : true });
         toast(x.id ? 'Item saved' : 'Item added'); m.close();
       } catch (ex) { busy(btn, false); err.textContent = ex.message; err.hidden = false; }
     });

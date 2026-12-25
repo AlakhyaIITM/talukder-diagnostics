@@ -31,10 +31,11 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    18. `supabase/migrations/20270108000000_inventory.sql`: stock of tubes, containers, needles and kits at each lab, and the costs window after each report
    19. `supabase/migrations/20270109000000_phlebotomists.sql`: phlebotomist logins see only their visits and their own fees; the fee is typed per booking
    20. `supabase/migrations/20270110000000_password_length.sql`: passwords need at least 8 characters
-   21. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+   21. `supabase/migrations/20270111000000_policy_split.sql`: one read rule per table (Supabase performance advisor; no visible change)
+   22. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.
-4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.)
+4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.) On the same page set **Minimum password length** to **8**, as the website asks for.
 5. **Project Settings → API**: copy the **Project URL** and the **anon public** key. Never copy the `service_role` key anywhere.
 
 ## 2. Website
@@ -50,6 +51,8 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
 2. Go to [Cloudflare Pages](https://pages.cloudflare.com) → **Create** → **Connect to Git** → choose this repo.
    - Framework preset: **None**. Build command: *(empty)*. Output directory: `/`.
    - **Save and deploy.** The site is live at `https://<name>.pages.dev` in a minute. A custom domain can be added later under **Custom domains**.
+   - Nothing else to set in Cloudflare: `_headers` (security headers, browser caching of pictures) and `_redirects` (the repo's tests, tools, docs and database files are not served) come with the repo. If the Supabase project ever changes, update its address in `_headers` as well as in `js/config.js`, or the site can't reach it.
+   - Back in Supabase → **Authentication → URL Configuration**: set **Site URL** to the live address (e.g. `https://talukder-diagnostics.pages.dev`, or your domain once added) and add it under **Redirect URLs**.
 3. GitHub → this repo → **Settings → Secrets and variables → Actions** → add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (same values). The keep-alive job uses them to stop the free database from pausing after a week without visits.
 
 ## 3. Admin account

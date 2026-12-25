@@ -94,16 +94,17 @@ export const stockOf = (moves, itemId, labId) =>
 
 /**
  * One row per item: stock at each lab, and the labs where it is at or below its low mark.
- * labs: [{id, name}]. Inactive items are left out unless they still have stock.
+ * labs: [{id, name}]. Inactive items are left out unless they still have stock, or `all` is set
+ * (the Stock page lists everything, so a hidden item can be shown again or deleted).
  */
-export function stockTable(stock = [], moves = [], labs = []) {
+export function stockTable(stock = [], moves = [], labs = [], { all = false } = {}) {
   return stock
     .map((s) => {
       const byLab = Object.fromEntries(labs.map((l) => [l.id, stockOf(moves, s.id, l.id)]));
       const low = s.active !== false && Number(s.low_at) > 0 ? labs.filter((l) => byLab[l.id] <= Number(s.low_at)).map((l) => l.id) : [];
       return { item: s, byLab, low, total: Object.values(byLab).reduce((a, b) => a + b, 0) };
     })
-    .filter((r) => r.item.active !== false || r.total !== 0)
+    .filter((r) => all || r.item.active !== false || r.total !== 0)
     .sort((a, b) => (a.item.sort || 0) - (b.item.sort || 0) || a.item.name.localeCompare(b.item.name));
 }
 
