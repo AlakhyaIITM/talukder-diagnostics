@@ -44,7 +44,8 @@ export async function loadBase({ onFresh } = {}) {
   const cached = DEMO_MODE ? null : readCatalog();
   const fresh = Promise.all([api.getSettings(), api.listItems(), api.listOffers()]).then(([settings, items, offers]) => ({ settings, items, offers }));
   if (cached) {
-    store.profile = await api.getProfile();
+    // offline: open from the saved copy, signed out for now (the session itself stays)
+    store.profile = await api.getProfile().catch((e) => { if (navigator.onLine) throw e; return null; });
     applyCatalog(cached, { trimCart: false }); // a stale copy mustn't empty the cart of a test added since
     fresh.then((cat) => {
       if (store.profile?.role !== 'admin') writeCatalog(cat);

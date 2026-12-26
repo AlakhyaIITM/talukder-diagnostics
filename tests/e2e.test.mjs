@@ -855,6 +855,62 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   await ctx.close();
 });
 
+await test('phone app: works offline with the bar; the card asks once after login; Profile switches; log out turns this phone off', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, permissions: ['notifications'] });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/'); await p.waitForSelector('.hero h1');
+  assert.equal(await p.evaluate(() => navigator.serviceWorker.ready.then((r) => !!r.active)), true, 'service worker running');
+  const saved = () => p.evaluate(() => Promise.all(['js/app.js', 'js/search.js', 'js/photos.js'].map((f) => caches.match(new URL(f, location.href).href))).then((r) => r.every(Boolean)));
+  for (let t = Date.now(); !(await saved()); await p.waitForTimeout(200)) assert.ok(Date.now() - t < 15000, 'the first page’s files are saved for offline');
+  assert.equal(await p.isVisible('#net-bar'), false);
+  assert.equal(await p.$('.app-card'), null, 'no card on a first look at the site');
+  // no connection: the page still opens, with the bar
+  await ctx.setOffline(true);
+  await p.reload(); await p.waitForSelector('.hero h1');
+  assert.ok(await p.isVisible('#net-bar')); assert.match(await p.textContent('#net-bar'), /offline/);
+  await ctx.setOffline(false);
+  await p.waitForFunction(() => document.querySelector('#net-bar').hidden);
+  // after login: one card, a tap turns it on, it doesn't come back
+  await p.goto(BASE + '#/login?next=' + encodeURIComponent('#/account'));
+  await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await hashIs(p, /#\/account$/);
+  await p.waitForSelector('.app-card'); assert.match(await p.textContent('.app-card'), /Get updates on this phone/);
+  await p.click('[data-card-on]');
+  await p.waitForFunction(() => !document.querySelector('.app-card'));
+  assert.equal(await p.evaluate(() => localStorage.getItem('td_push_demo')), '1');
+  await p.reload(); await p.waitForSelector('.booking-list, .empty'); await p.waitForTimeout(300);
+  assert.equal(await p.$('.app-card'), null, 'closed for good');
+  // Profile: this phone on; what to send, offers off until chosen
+  await p.goto(BASE + '#/account/profile'); await p.waitForSelector('#nt-push');
+  assert.equal(await p.isChecked('#nt-push'), true);
+  assert.equal(await p.isChecked('[data-kind=booking]'), true); assert.equal(await p.isChecked('[data-kind=offers]'), false);
+  assert.equal(await p.$('[data-kind=new_booking]'), null, 'customers don’t see the lab’s kinds');
+  await p.click('.notify-row:has([data-kind=offers]) .switch');
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem('td_demo_v5')).users.find((u) => u.phone === '9876543210').notify_prefs?.offers === true);
+  await p.click('.notify-phone .switch');
+  await p.waitForFunction(() => document.querySelector('#nt-push') && !document.querySelector('#nt-push').checked);
+  assert.equal(await p.evaluate(() => localStorage.getItem('td_push_demo')), null);
+  await p.click('.notify-phone .switch');
+  await p.waitForFunction(() => localStorage.getItem('td_push_demo') === '1');
+  // log out: this phone stops getting that person's messages
+  await p.click('.profile-grid [data-logout]');
+  await p.waitForFunction(() => localStorage.getItem('td_push_demo') === null);
+  await ctx.close();
+});
+await test('phone app: the admin gets the lab’s switches; a blocked browser explains how to allow', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.addInitScript(() => { Object.defineProperty(Notification, 'permission', { get: () => 'denied' }); });
+  await p.goto(BASE + '#/login?next=' + encodeURIComponent('#/account/profile'));
+  await p.fill('#f-phone', '9999999999'); await p.fill('#f-pass', 'admin123'); await p.click('#auth-form [type=submit]');
+  await p.waitForSelector('#notify-card .notice');
+  assert.match(await p.textContent('#nt-phone'), /blocked/);
+  assert.deepEqual(await p.$$eval('[data-kind]', (els) => els.map((e) => e.dataset.kind)), ['new_booking', 'collected', 'late', 'unassigned', 'stock', 'dues', 'daily', 'payments']);
+  await ctx.close();
+});
+
 await test('all routes render without JS errors on mobile', async () => {
   for (const h of ['#/', '#/tests', '#/packages', '#/offers', '#/contact', '#/test/vitd', '#/cart', '#/login', '#/register']) {
     await go(mobile, h);

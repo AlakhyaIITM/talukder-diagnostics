@@ -653,6 +653,7 @@ await test('realtime: the admin hears about a new booking and its changes; a cus
   const C = newApi(); const cp = rnd();
   await C.signUp({ name: 'Realtime Other', phone: cp, password: 'rtother1' });
   const offC = C.watch(['bookings'], (e) => heard.other.push(e));
+  try {
   await new Promise((r) => setTimeout(r, 2500)); // let both channels join
   const b = await A.createBooking(homeBooking({ lab_id: 'falakata' }));
   await admin.updateBooking(b.id, { status: 'confirmed' });
@@ -661,7 +662,7 @@ await test('realtime: the admin hears about a new booking and its changes; a cus
   assert.ok(await until(() => heard.admin.some((e) => e.type === 'UPDATE' && e.row.id === b.id && e.row.status === 'confirmed')), 'admin got the change');
   await new Promise((r) => setTimeout(r, 1000));
   assert.ok(!heard.other.some((e) => e.row?.id === b.id), 'another customer never sees it');
-  offA(); offC();
+  } finally { offA(); offC(); } // a failure mustn't leave the channels open (the run would never end)
 });
 
 console.log('\nCustomer ghosted & blacklist');
@@ -837,6 +838,195 @@ await test('stock: admin-only; buying adds stock and a Materials expense; the co
   await admin.deleteExpense(out.id); await admin.deleteExpense(exId);
   await admin.updateBooking(bk.id, { status: 'cancelled' });
   if (rb?.id) await admin.updateBooking(rb.id, { status: 'cancelled' });
+});
+
+console.log('\nPhone notifications');
+const lastNote = async () => (await service.from('notifications').select('id').order('id', { ascending: false }).limit(1)).data?.[0]?.id || 0;
+const notesSince = async (id) => (await service.from('notifications').select('*').gt('id', id).order('id')).data;
+const IST = (day, hm) => `${day}T${hm}:00+05:30`;
+const tick = async (at) => { const { error } = await service.rpc('push_tick', { at }); assert.ifError(error); };
+await test('a booking’s life sends the right messages to the lab, the patient and the phlebotomist, never naming tests or amounts to the patient', async () => {
+  await admin.setRole(ctx.C.id, 'collector', 'falakata');
+  let mark = await lastNote();
+  const bk = await A.createBooking(homeBooking({ lab_id: 'falakata', ...(await freeSlot()) }));
+  let n = await notesSince(mark);
+  assert.equal(n.length, 1); assert.equal(n[0].audience, 'admins'); assert.equal(n[0].kind, 'new_booking');
+  assert.equal(n[0].title, `New booking ${bk.booking_no}`); assert.match(n[0].body, /Home Visit · Home visit · /); assert.equal(n[0].url, `#/admin/booking/${bk.id}`);
+
+  mark = await lastNote();
+  await admin.updateBooking(bk.id, { status: 'confirmed', slot_time: settings.slots[0] });
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.kind, x.title]), [[ctx.A.id, 'booking', 'Booking confirmed']], 'one message: the confirmation carries the new time');
+  assert.ok(n[0].body.includes(settings.slots[0])); assert.equal(n[0].url, `#/account/booking/${bk.id}`);
+
+  mark = await lastNote();
+  await admin.setRoute([bk.id], ctx.C.id);
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.kind, x.url]), [[ctx.C.id, 'visits', '#/collector']]); assert.match(n[0].title, /^New visit: /);
+
+  mark = await lastNote();
+  await admin.updateBooking(bk.id, { slot_time: settings.slots[1] });
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.title.split(':')[0]]), [[ctx.A.id, 'Booking moved'], [ctx.C.id, 'Visit moved']]);
+
+  mark = await lastNote();
+  await admin.updateBooking(bk.id, { address: 'Ward 9, Falakata' });
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.title.split(':')[0]]), [[ctx.C.id, 'Address changed']]);
+
+  mark = await lastNote();
+  await C.markCollected(bk.id, { amount: 250, mode: 'UPI' });
+  n = await notesSince(mark);
+  assert.equal(n.length, 1); assert.equal(n[0].kind, 'collected'); assert.equal(n[0].audience, 'admins');
+  assert.equal(n[0].title, `Collector C took the sample: ${bk.booking_no}`); assert.match(n[0].body, /₹250 upi taken/);
+
+  // payments: the patient hears; the other admins hear, but not the one who typed it
+  const inv = await admin.createInvoice(bk.id, {});
+  mark = await lastNote();
+  await admin.addPayment(inv.id, { amount: 100, mode: 'Cash' });
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.audience, x.kind]), [[ctx.A.id, null, 'payment'], [null, 'admins', 'payments']]);
+  assert.match(n[0].body, /still has a balance/); assert.equal(n[1].exclude_user, ctx.admin.id); assert.match(n[1].body, /^₹100 by Admin/);
+  mark = await lastNote();
+  await admin.addPayment(inv.id, { amount: Number(inv.total) - 100, mode: 'UPI' });
+  n = await notesSince(mark);
+  assert.match(n[0].body, /fully paid/);
+
+  mark = await lastNote();
+  await admin.uploadReport(await admin.getBooking(bk.id), pdf());
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.kind, x.title]), [[ctx.A.id, 'report', 'Your report is ready']]);
+
+  // nothing a patient sees on the lock screen names a test or an amount
+  const mine = (await service.from('notifications').select('*').eq('user_id', ctx.A.id)).data;
+  assert.ok(mine.length >= 4);
+  for (const x of mine) assert.ok(!/₹|CBC|Complete Blood|\d+\.\d\d/.test(x.title + x.body), `patient message shows too much: ${x.title} / ${x.body}`);
+  ctx.pushBk = bk;
+});
+await test('cancelling: by the patient tells the lab; by the lab tells the patient; the phlebotomist hears either way', async () => {
+  const one = await A.createBooking(homeBooking({ lab_id: 'falakata', ...(await freeSlot()) }));
+  await admin.setRoute([one.id], ctx.C.id);
+  let mark = await lastNote();
+  await A.cancelBooking(one.id);
+  let n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.audience, x.title.split(':')[0]]), [[null, 'admins', 'Cancelled by the patient'], [ctx.C.id, null, 'Visit cancelled']]);
+  const two = await A.createBooking(homeBooking({ lab_id: 'falakata', ...(await freeSlot()) }));
+  mark = await lastNote();
+  await admin.updateBooking(two.id, { status: 'cancelled' });
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.title]), [[ctx.A.id, 'Booking cancelled']]);
+  // taken away from one phlebotomist
+  const three = await A.createBooking(homeBooking({ lab_id: 'falakata', ...(await freeSlot()) }));
+  await admin.setRoute([three.id], ctx.C.id);
+  mark = await lastNote();
+  await admin.updateBooking(three.id, { collector_id: null });
+  n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.user_id, x.title.split(':')[0]]), [[ctx.C.id, 'Visit taken off your list']]);
+  await admin.updateBooking(three.id, { status: 'cancelled' });
+});
+await test('prescription booking and walk-ins: the lab hears about a prescription; a walk-in sends nothing', async () => {
+  const path = await A.uploadPrescription(new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'rx-push.jpg', { type: 'image/jpeg' }));
+  let mark = await lastNote();
+  const b = await A.createBooking({ patient_name: 'Rx Push', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', ...(await freeSlot()), items: [], prescription_path: path });
+  let n = await notesSince(mark);
+  assert.equal(n.length, 1); assert.equal(n[0].title, `Prescription booking ${b.booking_no}`); assert.match(n[0].body, /set the tests/);
+  await admin.updateBooking(b.id, { status: 'cancelled' });
+  mark = await lastNote();
+  const { data: wk, error } = await service.from('bookings').insert({ patient_name: 'Walk Push', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], source: 'walkin', status: 'confirmed' }).select().single();
+  assert.ifError(error);
+  assert.deepEqual(await notesSince(mark), []);
+  await service.from('bookings').update({ status: 'cancelled' }).eq('id', wk.id);
+});
+await test('offers: one message to customers who chose offers, when an offer first goes public; hidden coupons send nothing', async () => {
+  let mark = await lastNote();
+  await admin.saveOffer({ title: 'Push hidden', discount_type: 'flat', value: 10, applies_to: 'all', item_ids: [], coupon_code: 'PUSHHID', active: true, show_banner: false });
+  assert.deepEqual(await notesSince(mark), []);
+  mark = await lastNote();
+  await admin.saveOffer({ title: 'Push sale', description: '10% off this week', discount_type: 'percent', value: 10, applies_to: 'all', item_ids: [], coupon_code: null, active: true, show_banner: true });
+  const o = (await admin.listOffers({ includeAll: true })).find((x) => x.title === 'Push sale');
+  let n = await notesSince(mark);
+  assert.deepEqual(n.map((x) => [x.audience, x.kind, x.title, x.dedupe]), [['offers', 'offers', 'New offer: Push sale', `offer:${o.id}`]]);
+  mark = await lastNote();
+  await admin.saveOffer({ ...o, value: 12 });
+  await admin.saveOffer({ ...o, active: false }); await admin.saveOffer({ ...o, active: true });
+  assert.deepEqual(await notesSince(mark), [], 'once per offer');
+  for (const x of (await admin.listOffers({ includeAll: true })).filter((x) => x.title.startsWith('Push '))) await admin.deleteOffer(x.id);
+});
+await test('scheduled: 7 PM reminder (with the fasting note), late visit, 6 PM unassigned, 9 AM dues, 9 PM close; each once', async () => {
+  const D = addDays(T, 10), D1 = addDays(D, 1);
+  const fastTest = items.find((i) => /fasting 8/i.test(i.preparation || '')) || items.find((i) => /^fasting/i.test(i.preparation || ''));
+  assert.ok(fastTest, 'a fasting test in the catalogue');
+  const t = cartTotals([fastTest], offers, null, settings, 'home');
+  const bk = await A.createBooking({ patient_name: 'Remind Me', phone: phones.A, collection_type: 'home', address: 'Ward 2, Falakata', lab_id: 'falakata', slot_date: D1, slot_time: settings.slots[0], items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount, coupon_code: null, coupon_discount: 0, home_charge: t.homeCharge, total: t.total });
+  await admin.updateBooking(bk.id, { status: 'confirmed' });
+  let mark = await lastNote();
+  await tick(IST(D, '18:40')); // nothing scheduled at 18:40
+  assert.deepEqual((await notesSince(mark)).filter((x) => x.kind !== 'late'), []);
+  await tick(IST(D, '19:05')); await tick(IST(D, '19:10'));
+  let n = (await notesSince(mark)).filter((x) => x.dedupe === `remind:${bk.id}`);
+  assert.equal(n.length, 1, 'one reminder'); assert.equal(n[0].user_id, ctx.A.id); assert.equal(n[0].title, 'Your visit is tomorrow');
+  assert.match(n[0].body, /We come to your address\. A test needs fasting/); assert.ok(!n[0].body.includes(fastTest.name));
+  // 6 PM the day before: the visit has no phlebotomist
+  mark = await lastNote();
+  await tick(IST(D, '18:00'));
+  n = (await notesSince(mark)).filter((x) => x.kind === 'unassigned');
+  assert.equal(n.length, 1); assert.match(n[0].title, /home visits? tomorrow without a phlebotomist/); assert.equal(n[0].url, `#/admin/routes?date=${D1}`);
+  // on the day, 30 minutes past the start with no sample: the lab hears once
+  const start = (await import('../js/slots.js')).slotStartMinutes(settings.slots[0]);
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  mark = await lastNote();
+  await tick(IST(D1, hm(start + 29)));
+  assert.equal((await notesSince(mark)).filter((x) => x.dedupe === `late:${bk.id}`).length, 0, 'not yet');
+  await tick(IST(D1, hm(start + 30))); await tick(IST(D1, hm(start + 45)));
+  n = (await notesSince(mark)).filter((x) => x.dedupe === `late:${bk.id}`);
+  assert.equal(n.length, 1); assert.equal(n[0].audience, 'admins'); assert.match(n[0].body, /no phlebotomist/);
+  // 9 AM: rent due today and not paid
+  const due = Number(D.slice(8, 10));
+  const rc = await admin.saveRecurring({ kind: 'rent', name: `Push rent ${phones.A.slice(-4)}`, lab_id: 'falakata', amount: 5000, due_day: due });
+  mark = await lastNote();
+  await tick(IST(D, '09:05'));
+  n = (await notesSince(mark)).filter((x) => x.kind === 'dues');
+  assert.equal(n.length, 1); assert.ok(n[0].title.includes(rc.name)); assert.equal(n[0].dedupe, `dues:${D}`);
+  await service.from('recurring_costs').delete().eq('id', rc.id);
+  // 9 PM: the day in one line
+  mark = await lastNote();
+  await tick(IST(D, '21:00'));
+  n = (await notesSince(mark)).filter((x) => x.kind === 'daily');
+  assert.equal(n.length, 1); assert.match(n[0].title, /^Today: \d+ bookings, \d+ samples taken$/); assert.match(n[0].body, /reports to upload · ₹\d/);
+  await admin.updateBooking(bk.id, { status: 'cancelled' });
+});
+await test('nobody but the server writes notifications or runs the schedule; each person reads only their own', async () => {
+  const rawA4 = await rawClient(phones.A, 'resetA99');
+  const { data: seen } = await rawA4.from('notifications').select('user_id, audience');
+  assert.ok(seen.length > 0 && seen.every((x) => x.user_id === ctx.A.id), 'customer sees only own messages');
+  await denied(rawA4.from('notifications').insert({ user_id: ctx.B.id, kind: 'booking', title: 'Fake' }).select(), 'customer writes a notification');
+  assert.ok((await rawA4.rpc('notify', { p_user: ctx.B.id, p_audience: null, p_kind: 'booking', p_title: 'Fake', p_body: '', p_url: '#/' })).error, 'customer calls notify');
+  assert.ok((await rawA4.rpc('push_tick', {})).error, 'customer runs the schedule');
+  await denied(rawA4.from('push_config').select('*'), 'customer reads push_config');
+  const rawAdm = await rawClient(phones.admin, 'adminX12');
+  const { data: admSeen } = await rawAdm.from('notifications').select('audience').eq('audience', 'admins').limit(1);
+  assert.equal(admSeen.length, 1, 'admin reads the lab’s messages');
+});
+await test('phone subscriptions: saved to the signed-in person; a phone that changes account moves; only your own are visible', async () => {
+  const sub = { endpoint: `https://fcm.googleapis.com/fcm/send/test-${phones.A}`, keys: { p256dh: 'BPUBKEY', auth: 'AUTHKEY' } };
+  await A.savePushSubscription(sub, 'Test phone');
+  await A.savePushSubscription(sub, 'Test phone'); // again: no duplicate
+  let { data } = await service.from('push_subscriptions').select('*').eq('endpoint', sub.endpoint);
+  assert.equal(data.length, 1); assert.equal(data[0].user_id, ctx.A.id); assert.equal(data[0].user_agent, 'Test phone');
+  const rawB = await rawClient(phones.B, 'passB234');
+  assert.deepEqual((await rawB.from('push_subscriptions').select('id')).data, [], 'others can’t see it');
+  const B2 = newApi(); await B2.signIn({ phone: phones.B, password: 'passB234' });
+  await B2.savePushSubscription(sub);
+  ({ data } = await service.from('push_subscriptions').select('user_id').eq('endpoint', sub.endpoint));
+  assert.equal(data[0].user_id, ctx.B.id, 'the phone now belongs to B');
+  await rejects(A.savePushSubscription({ endpoint: 'http://evil', keys: { p256dh: 'x', auth: 'y' } }), /valid/);
+  assert.ok((await rawAnon.rpc('save_push_subscription', { p_endpoint: sub.endpoint, p_p256dh: 'x', p_auth: 'y' })).error, 'anon saves a subscription');
+  await denied(rawB.from('push_subscriptions').insert({ user_id: ctx.A.id, endpoint: 'https://x/1', p256dh: 'a', auth: 'b' }).select(), 'direct insert');
+  await B2.deletePushSubscription(sub.endpoint);
+  assert.equal((await service.from('push_subscriptions').select('id').eq('endpoint', sub.endpoint)).data.length, 0);
+  // the switches
+  const p = await A.setNotifyPrefs({ offers: true, report: false });
+  assert.deepEqual(p.notify_prefs, { offers: true, report: false });
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -23,6 +23,10 @@ export const CONFIG = {
   // If you add one, restrict it to this site's address in Google Cloud → Credentials.
   GOOGLE_MAPS_EMBED_KEY: '',
 
+  // Phone notifications: the PUBLIC half of the VAPID key pair (public by design). The private half
+  // is only in Supabase → Edge Functions → Secrets (VAPID_PRIVATE_KEY). See docs/SETUP.md, section 5.
+  PUSH_PUBLIC_KEY: 'BNIe6lQnyAT40E_reH1aKNH0U3Q1gMrvfSj6DGuGl0_ihGyOx2E5l1xOa2mrnbT3zRrXfC16kw5OWPsx6ObzEz4',
+
   COUNTRY_CODE: '91',
   CURRENCY: 'INR',
 };

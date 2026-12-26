@@ -10,6 +10,8 @@ import { rxOnly, testNames } from '../items.js';
 import { reviewButtons } from '../reviews.js';
 import { labsOf, labById } from '../labs.js';
 import { payBadge, paymentRows, payLine } from '../invoice.js';
+import { mountAppCard } from '../app-card.js';
+import { KINDS, kindOn, pushState, turnOn, turnOff } from '../push.js';
 import { paidOf, unpaidOf as dueOf } from '../pricing.js'; // customers see what is still owed, written off or not
 
 const TABS = [['', 'Bookings'], ['tests', 'My tests'], ['family', 'Family'], ['profile', 'Profile']];
@@ -59,7 +61,8 @@ async function bookingsList(root, shell, query) {
       <div class="stat-tile"><b class="num">${upcoming.length}</b><span>Upcoming</span></div>
       <a class="stat-tile" href="#/account/tests"><b class="num">${reports}</b><span>Reports ready</span></a>
       <div class="stat-tile"><b class="num">${all.length}</b><span>Total bookings</span></div>
-    </div>` : ''}
+    </div>
+    <div class="app-slot" data-app-slot></div>` : ''}
     <div class="row-between list-head">
       <div class="segmented" role="tablist" aria-label="Bookings">
         <button role="tab" aria-selected="${tab === 'upcoming'}" data-tab="upcoming">Upcoming${upcoming.length ? ` (${upcoming.length})` : ''}</button>
@@ -73,6 +76,7 @@ async function bookingsList(root, shell, query) {
         <p>${tab === 'past' ? 'Completed and cancelled bookings will show here, with reports and invoices.' : 'Book a test and we’ll collect the sample from your home.'}</p>
         <div class="row-center"><a class="btn btn-primary" href="#/tests">Book a test</a></div></div>`}
   `));
+  mountAppCard($('[data-app-slot]', root), store.profile?.role);
   root.addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]');
     if (t) go(t.dataset.tab === 'past' ? '#/account?tab=past' : '#/account');
@@ -395,6 +399,24 @@ function memberForm(f = null) {
   });
 }
 
+// The switch for this phone, by what the browser allows
+async function phoneSwitch(box) {
+  const state = await pushState().catch(() => 'unsupported');
+  if (!box.isConnected) return;
+  if (state === 'install') return render(box, html`<p class="small">On iPhone, notifications work from the app on your home screen: tap ${icon('share')} <b>Share</b> in Safari, choose <b>Add to Home Screen</b>, then open it and come back here.</p>`);
+  if (state === 'unsupported') return render(box, html`<p class="muted small">This browser can’t show notifications. Try Chrome on Android, or the app on your iPhone’s home screen.</p>`);
+  if (state === 'denied') return render(box, html`<p class="notice notice-warn small">Notifications are blocked for this site. Allow them in your browser’s site settings, then open this page again.</p>`);
+  render(box, html`<div class="notify-row notify-phone"><span id="nt-this"><b>This phone</b><span class="sub">${state === 'on' ? 'On' : 'Off'}</span></span>
+    <label class="switch"><input type="checkbox" id="nt-push" aria-labelledby="nt-this" ${state === 'on' ? 'checked' : ''}><span></span></label></div>`);
+  $('#nt-push', box).addEventListener('change', async (e) => {
+    e.target.disabled = true;
+    try {
+      if (e.target.checked) { await turnOn(); toast('Notifications are on for this phone'); } else { await turnOff(); toast('Notifications are off for this phone'); }
+    } catch (ex) { toast(ex.message); }
+    phoneSwitch(box);
+  });
+}
+
 // ---------------------------------------------------------------------
 // Profile + password
 // ---------------------------------------------------------------------
@@ -430,11 +452,32 @@ async function profileView(root, shell) {
         <div class="field"><label for="pw-new">New password</label><input id="pw-new" name="next" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters…"></div>
         <button class="btn btn-outline" type="submit">Update password</button>
       </form>
+      <section class="card card-pad" id="notify-card" aria-labelledby="nt-h"><h2 class="side-title" id="nt-h">Notifications</h2>
+        <div id="nt-phone" aria-live="polite"><p class="muted small">Checking this phone…</p></div>
+        <div class="notify-kinds" role="group" aria-labelledby="nt-what">
+          <p class="notify-what" id="nt-what">What to send</p>
+          ${(KINDS[p.role] || KINDS.customer).map(([k, t]) => html`<div class="notify-row"><span id="nk-${k}">${t}</span>
+            <label class="switch"><input type="checkbox" data-kind="${k}" aria-labelledby="nk-${k}" ${kindOn(p.notify_prefs, k) ? 'checked' : ''}><span></span></label></div>`)}
+          <p class="hint">For every phone you turn notifications on for.${p.role === 'customer' || !KINDS[p.role] ? ' Messages never show test names or results on the lock screen.' : ''}</p>
+        </div>
+      </section>
       <div class="card card-pad"><h2 class="side-title">Signed in</h2>
         <p class="muted small" style="margin:0 0 14px">as ${p.name} · +91 ${p.phone}</p>
         <button class="btn btn-ghost btn-block danger-text" data-logout>${icon('logout')} Log out</button></div>
     </div>
   </div>`, 'profile'));
+
+  phoneSwitch($('#nt-phone', root));
+  $('#notify-card', root).addEventListener('change', async (e) => {
+    const k = e.target.dataset.kind;
+    if (!k) return;
+    e.target.disabled = true;
+    try {
+      store.profile = await api.setNotifyPrefs({ ...(store.profile.notify_prefs || {}), [k]: e.target.checked });
+      toast(e.target.checked ? 'Turned on' : 'Turned off');
+    } catch (ex) { e.target.checked = !e.target.checked; toast(ex.message); }
+    e.target.disabled = false;
+  });
 
   const showErr = (form, msg, n) => { const err = form.querySelector('.form-error'); err.textContent = msg; err.hidden = false; if (n) { form.elements[n]?.setAttribute('aria-invalid', 'true'); form.elements[n]?.focus(); } };
   root.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));

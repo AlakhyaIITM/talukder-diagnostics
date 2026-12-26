@@ -276,6 +276,26 @@ A customer's phone number is their login, so only you can change it (ask the dev
 
 ---
 
+## Notifications on your phone
+
+The site can put a message on your phone's lock screen, like an app, even when the site is closed. Open **Profile → Notifications**, turn on **This phone**, and allow notifications when the phone asks. Do this on each phone you use. On an iPhone, first add the site to the home screen (**Share → Add to Home Screen**), open it from there, then turn it on.
+
+What the owner gets (each one can be switched off under **What to send**):
+
+- **New booking**: an online booking, a booking with only a prescription (set its tests), and a patient cancelling.
+- **Sample taken** by a phlebotomist, with the cash or UPI they took.
+- **Visit not started**: a home visit 30 minutes past its time with no sample taken.
+- **6 PM**: tomorrow's home visits that have no phlebotomist.
+- **9 AM**: stock running low (at labs whose stock is entered), and rent or salary due today.
+- **9 PM**: the day's close: bookings, samples taken, reports to upload, money received.
+- **Payments recorded by another login** (never your own).
+
+Phlebotomists get a message when a visit is given to them, moved, cancelled or taken away. Patients get: booking confirmed, moved or cancelled by the lab; a reminder at 7 PM the evening before (with a fasting note when a test needs it); report ready; payment received. Offers go only to patients who turned **New offers** on. A patient's messages never show test names, results or amounts on the lock screen.
+
+Logging out turns notifications off for that phone, so the next person using it doesn't get your messages.
+
+The site also opens without a connection: the tests and prices saved on the phone show, with a thin bar saying you're offline. Booking and the admin pages need a connection.
+
 ## Good to know
 
 - **Lists update by themselves.** Today, Home visits and the Money tabs, and an open booking, redraw when a booking or invoice changes, for example when a customer books online or another staff member records a payment. A new online booking pops up as **New booking: name**. If you're typing or have a dialog open, a **New changes · Refresh** button appears at the top instead, so nothing moves under your fingers.

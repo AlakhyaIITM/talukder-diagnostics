@@ -33,7 +33,9 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    20. `supabase/migrations/20270110000000_password_length.sql`: passwords need at least 8 characters
    21. `supabase/migrations/20270111000000_policy_split.sql`: one read rule per table (Supabase performance advisor; no visible change)
    22. `supabase/migrations/20270112000000_rls_initplan.sql`: the access rules check the role once per request instead of once per row (no visible change)
-   23. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+   23. `supabase/migrations/20270113000000_push.sql`: phone notifications (the messages, who gets them, and the 15-minute schedule). Nothing is sent until section 5 is done.
+   24. `supabase/migrations/20270113000001_push_tidy.sql`: fixes from Supabase's security advisor for the notifications (no visible change)
+   25. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.) On the same page set **Minimum password length** to **8**, as the website asks for.
@@ -112,6 +114,29 @@ The site describes each lab to Google (name, address, phone, email, map) as sche
 Tip: reply to every review, good or bad, from the Business Profile. Never offer discounts in exchange for reviews; Google removes those.
 
 ---
+
+## 5. Phone notifications (free)
+
+Messages to phones (new bookings for the owner, visits for phlebotomists, "report ready" for patients) go out through a small Supabase Edge Function, `supabase/functions/send-push`. They use Web Push, which costs nothing and needs no app store.
+
+1. **A key pair (once).** On any computer with Node.js:
+   ```sh
+   node -e "const c=require('crypto');const {privateKey:k}=c.generateKeyPairSync('ec',{namedCurve:'prime256v1'});const j=k.export({format:'jwk'});console.log('public ',Buffer.concat([Buffer.from([4]),Buffer.from(j.x,'base64url'),Buffer.from(j.y,'base64url')]).toString('base64url'));console.log('private',j.d)"
+   ```
+   Put the **public** value in `js/config.js` as `PUSH_PUBLIC_KEY`, then commit and push. The **private** value goes only into step 2. Never into the repo, a chat or an email.
+2. **Supabase → Edge Functions → Secrets**: add
+   - `VAPID_PUBLIC_KEY`: the public value
+   - `VAPID_PRIVATE_KEY`: the private value
+   - `VAPID_SUBJECT`: `mailto:` followed by the lab's email, e.g. `mailto:talukders.diagnostics@gmail.com`
+3. **Deploy the function** with "Verify JWT" **off**: it is called by the database, not by people, and it only ever sends a message the database has written, once. With the Supabase CLI: `npx supabase functions deploy send-push --no-verify-jwt --project-ref <ref>`. Or, in the dashboard: **Edge Functions → Deploy a new function → Via editor**, name it `send-push`, paste `supabase/functions/send-push/index.ts`, and turn off "Verify JWT" in its settings.
+4. **Tell the database where the function is.** In **SQL Editor** (with your project's address):
+   ```sql
+   insert into public.push_config (id, function_url) values (1, 'https://<ref>.supabase.co/functions/v1/send-push')
+   on conflict (id) do update set function_url = excluded.function_url;
+   ```
+5. **Check it.** On a phone, log in on the live site, open **Profile → Notifications** and turn on **This phone**. Make a booking from another login: the owner's phone gets **New booking**. In **SQL Editor**, `select kind, title, sent_at, sent_count, error from public.notifications order by id desc limit 10;` shows every message, when it went, to how many phones, and any error.
+
+Changing the key pair later means everyone turns notifications on again once. iPhones need iOS 16.4 or later and the site added to the home screen (the site explains the two taps).
 
 ## If something goes wrong
 

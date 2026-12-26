@@ -86,6 +86,18 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
       return profileCache;
     },
 
+    // ---- phone notifications ----
+    async savePushSubscription(sub, agent = '') {
+      await requireUid();
+      const j = typeof sub?.toJSON === 'function' ? sub.toJSON() : sub;
+      chk(await sb.rpc('save_push_subscription', { p_endpoint: j?.endpoint || '', p_p256dh: j?.keys?.p256dh || '', p_auth: j?.keys?.auth || '', p_agent: agent }));
+    },
+    async deletePushSubscription(endpoint) {
+      if (!endpoint) return;
+      chk(await sb.from('push_subscriptions').delete().eq('endpoint', endpoint));
+    },
+    async setNotifyPrefs(prefs) { return this.updateProfile({ notify_prefs: prefs || {} }); },
+
     // ---------- live updates ----------
     /**
      * Supabase Realtime: cb({ table, type, row }) for every insert, update or delete the signed-in

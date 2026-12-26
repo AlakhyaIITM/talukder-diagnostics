@@ -16,6 +16,7 @@ import { recurringMonth, monthOf } from '../../money.js';
 import { lowStock } from '../../inventory.js';
 import { labsOf } from '../../labs.js';
 import { store } from '../../store.js';
+import { mountAppCard } from '../../app-card.js';
 
 const WHEN = [['all', 'Any date'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['week', 'Next 7 days'], ['past', 'Past']];
 const STATUS = [['any', 'Any status'], ['pending', 'New'], ['confirmed', 'Confirmed'], ['sample_collected', 'Sample taken'], ['completed', 'Completed'], ['no_show', 'No-show'], ['ghosted', 'Unpaid'], ['cancelled', 'Cancelled']];
@@ -102,6 +103,7 @@ export default async function todayPage(root, { query, params }) {
     <p class="today-sub">${fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })} · <b>${todays.length}</b> visit${todays.length === 1 ? '' : 's'} today ·
       <a href="#/admin/invoices">${money(revenue)} received this month</a></p>
     ${notes.length ? html`<ul class="today-notes" aria-label="Worth a look">${notes.map(([n, t, href, ic]) => html`<li><a href="${href}">${icon(ic)}<b class="num">${n}</b> ${t}<span class="go">${icon('chevron')}</span></a></li>`)}</ul>` : ''}
+    <div class="app-slot" data-app-slot></div>
     <div class="filter-bar card card-pad">
       <div class="search-input"><span aria-hidden="true">${icon('search')}</span>
         <input id="td-q" type="search" placeholder="Name, phone or booking no…" aria-label="Search bookings" value="${f.q}" autocomplete="off" spellcheck="false"></div>
@@ -122,6 +124,7 @@ export default async function todayPage(root, { query, params }) {
     ${f.rx ? html`<p class="notice" id="td-rx">${icon('file')} <span>Only bookings made with a prescription whose tests aren’t set yet. <button class="link-btn" data-all-tests>Show all</button></span></p>` : ''}
     <p class="muted small result-line" id="td-count" aria-live="polite"></p>
     <div id="td-list"></div>`));
+  if (bookings.length) mountAppCard($('[data-app-slot]', root), 'admin'); // not on an empty first look
 
   const row = (b) => {
     const s = st(b); const bill = billOf(b, invOf(b));

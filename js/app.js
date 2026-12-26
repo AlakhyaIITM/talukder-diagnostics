@@ -8,6 +8,7 @@ import { reviewLabs, httpsUrl, applyJsonLd } from './reviews.js';
 import { refreshCartButtons } from './components.js';
 import { cartTotals, homeIsFree } from './pricing.js';
 import { go, setTitle } from './nav.js';
+import { registerWorker, syncPush, turnOff } from './push.js';
 
 // ---------------------------------------------------------------------
 // Routes: path pattern → page module. Pages export default (root, ctx).
@@ -99,7 +100,11 @@ async function router() {
   } catch (e) {
     console.error(e);
     if (token !== navToken) return;
-    render(root, html`<div class="container empty"><h2>Something went wrong</h2><p>${e.message}</p><button class="btn btn-primary" onclick="location.reload()">Reload</button></div>`);
+    const off = !navigator.onLine;
+    render(root, html`<div class="container empty"><h2>${off ? 'This page needs a connection' : 'Something went wrong'}</h2>
+      <p>${off ? 'It opens by itself when you’re back online.' : e.message}</p><button class="btn btn-primary" data-retry>${off ? 'Try again' : 'Reload'}</button></div>`);
+    $('[data-retry]', root)?.addEventListener('click', () => location.reload());
+    if (off) addEventListener('online', () => { if (token === navToken) router(); }, { once: true });
   }
   if (token === navToken) {
     done();
@@ -388,6 +393,7 @@ document.addEventListener('click', async (e) => {
   if (!t.closest('#user-menu')) $('#user-menu')?.classList.remove('open');
   if (t.closest('[data-logout]')) {
     e.preventDefault();
+    await turnOff().catch(() => {}); // the next person on this phone mustn't get this person's messages
     await api.signOut();
     store.profile = null; notify();
     toast('Logged out');
@@ -422,22 +428,40 @@ function skeleton(path) {
   return html`<div class="container page-loading sk-page" role="status"><span class="sr-only">Loading…</span>${head}${body}</div>`;
 }
 
+// No connection: a thin bar while it lasts (the saved tests and prices still open)
+function netBar() {
+  const bar = document.createElement('div');
+  bar.id = 'net-bar'; bar.className = 'net-bar'; bar.setAttribute('role', 'status'); bar.hidden = navigator.onLine;
+  bar.textContent = 'You’re offline. Saved tests and prices still open; booking needs a connection.';
+  document.body.prepend(bar);
+  addEventListener('offline', () => { bar.hidden = false; });
+  addEventListener('online', () => { bar.hidden = true; });
+}
+
 async function boot() {
   match(parseHash().path)?.route.page().catch(() => {}); // fetch the first page's code while the data loads
+  registerWorker();
+  netBar();
   try {
     // a returning visitor's page draws from the saved catalog; if the fresh one differs, draw again
     // (not while they are typing, so a search box or a form never loses what was typed)
     await loadBase({ onFresh: () => { if (!document.activeElement?.matches('input, textarea, select') && !document.querySelector('.modal-backdrop')) router(); } });
   } catch (e) {
     console.error(e);
-    $('#app').innerHTML = `<div class="container empty"><h2>Can’t connect right now</h2><p>${esc(e.message)}</p><button class="btn btn-primary" onclick="location.reload()">Try again</button></div>`;
+    const off = !navigator.onLine;
+    render($('#app'), html`<div class="container empty"><h2>${off ? 'You’re offline' : 'Can’t connect right now'}</h2>
+      <p>${off ? 'Connect to mobile data or Wi-Fi. The page opens by itself when you’re back online.' : e.message}</p>
+      <button class="btn btn-primary" data-retry>Try again</button></div>`);
+    $('[data-retry]')?.addEventListener('click', () => location.reload());
+    if (off) addEventListener('online', () => location.reload(), { once: true });
     return;
   }
   renderDemoBanner();
   renderHeader();
   renderFooter();
   subscribe(() => { renderHeader(); renderFooter(); renderFloating(); refreshCartButtons(); });
-  api.onAuthChange((p) => { store.profile = p; notify(); });
+  api.onAuthChange((p) => { store.profile = p; notify(); if (p) syncPush(p.id); });
+  if (store.profile) syncPush(store.profile.id);
   // the header's edge shows only when content is under it (Apple's scroll edge, not a fixed divider)
   const edge = () => document.body.classList.toggle('scrolled', window.scrollY > 2);
   window.addEventListener('scroll', edge, { passive: true }); edge();

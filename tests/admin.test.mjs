@@ -17,7 +17,7 @@ const test = async (name, fn) => {
   catch (e) { failed++; console.error('  ✗', name, '\n     ', e.message.split('\n').slice(0, 10).join('\n      '), (e.stack || '').split('\n').find((l) => l.includes('admin.test.mjs')) || ''); }
 };
 async function page(viewport = { width: 1280, height: 900 }, extra = {}) {
-  const ctx = await browser.newContext({ viewport, ...extra });
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', ...extra }); // requests timed with page.route must not go through sw.js
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   // anything the site's Content-Security-Policy (from _headers) blocks fails the test

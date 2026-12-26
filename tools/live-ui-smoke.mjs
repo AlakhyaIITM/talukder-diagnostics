@@ -14,7 +14,8 @@ const srv = await startServer(0);
 const B = `http://127.0.0.1:${srv.address().port}/`;
 let browser;
 for (const channel of ['msedge', 'chrome']) { try { browser = await chromium.launch({ channel }); break; } catch { /* next */ } }
-const p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+// no service worker: it would fetch the real js/config.js (the hosted project) past the route below
+const p = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' })).newPage();
 const errs = [];
 p.on('pageerror', (e) => errs.push(e.message));
 // failed HTTP calls, except the deliberate wrong-password login (Supabase answers 400 invalid_grant)

@@ -9,6 +9,10 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), geolocation=(self), microphone=(), payment=(), usb=(), interest-cohort=()
 
+# The service worker is checked on every visit, so a new version reaches phones at once.
+/sw.js
+  Cache-Control: no-cache
+
 # Pictures change rarely; a day in the browser cache, then checked again.
 /assets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

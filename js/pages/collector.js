@@ -12,6 +12,7 @@ import { needsFasting, testNames } from '../items.js';
 import { GENDER } from '../people.js';
 import { labById, labsOf, placeOf, mapsDirections, routeLinks, labPlace } from '../labs.js';
 import { PAYMENT_MODES } from '../invoice.js';
+import { mountAppCard } from '../app-card.js';
 
 const OPEN = ['pending', 'confirmed'];
 const NOT_PAID = 'Not paid';
@@ -46,9 +47,11 @@ export default async function collectorPage(root, ctx = {}) {
       <button type="button" class="chip" data-day="${today}">Today</button>
       <button type="button" class="chip" data-day="${tomorrow}">Tomorrow</button>
     </div>
+    <div class="app-slot" data-app-slot></div>
     <div id="cl-body"></div>
   </div>`);
   const body = $('#cl-body', root);
+  mountAppCard($('[data-app-slot]', root), isAdmin() ? 'admin' : 'collector');
 
   const stopCard = (b, i) => {
     const open = OPEN.includes(b.status);

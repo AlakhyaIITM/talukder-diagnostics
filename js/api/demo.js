@@ -319,6 +319,10 @@ export const demoApi = {
     const u = requireUser(); const { role, id, phone, lab_id, incentive_per_sample, ...safe } = patch;
     Object.assign(u, safe); save(); emit(); return profileOf(u);
   },
+  // phone notifications: the demo has no push server (js/push.js keeps the switch on this browser)
+  async savePushSubscription() { requireUser(); },
+  async deletePushSubscription() {},
+  async setNotifyPrefs(prefs) { return this.updateProfile({ notify_prefs: prefs || {} }); },
 
   // ---------- live updates ----------
   /**

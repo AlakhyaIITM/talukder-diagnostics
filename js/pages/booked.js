@@ -6,6 +6,7 @@ import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, itemById } from '../store.js';
 import { setTitle } from '../nav.js';
+import { mountAppCard } from '../app-card.js';
 
 export default async function bookedPage(root, { params }) {
   setTitle('Booking confirmed');
@@ -51,5 +52,7 @@ export default async function bookedPage(root, { params }) {
         <a class="btn btn-ghost btn-block" href="#/tests">Book another test</a>
       </div>
     </div>
+    <div class="app-slot" data-app-slot></div>
   </div>`);
+  mountAppCard(root.querySelector('[data-app-slot]'), store.profile?.role); // the moment updates matter most
 }
