@@ -817,6 +817,33 @@ await test('book with a prescription: hero link → login → no tests chosen �
   await ctx.close();
 });
 
+await test('checkout: "Use my current location" fills the address box from the GPS point and links the map', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['geolocation'], geolocation: { latitude: 26.5103, longitude: 89.2032 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  let asked = '';
+  await p.route('https://nominatim.openstreetmap.org/**', (r) => { asked = r.request().url(); r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify({ display_name: 'x', address: { road: 'Station Road', suburb: 'Ward 5', town: 'Falakata', county: 'Alipurduar', postcode: '735211' } }) }); });
+  await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await p.waitForSelector('.user-chip');
+  await p.goto(BASE + '#/test/lipid'); await p.click('aside [data-cart-id="lipid"]');
+  await p.goto(BASE + '#/checkout'); await p.waitForSelector('#checkout');
+  await p.click('label.option-card:has(input[value="home"])');
+  await p.fill('#c-addr', '');
+  await p.click('[data-locate]');
+  await p.waitForFunction(() => document.querySelector('#c-addr').value.includes('Falakata'));
+  assert.equal(await p.inputValue('#c-addr'), 'Station Road, Ward 5, Falakata, Alipurduar, PIN 735211');
+  assert.match(asked, /lat=26\.5103&lon=89\.2032/);
+  assert.match(await p.textContent('#loc-status'), /Location added/);
+  assert.match(await p.getAttribute('#loc-status a', 'href'), /maps\?q=26\.5103,89\.2032/);
+  // typed text is kept; the found place is added below it
+  await p.fill('#c-addr', 'Flat 2B, Green House');
+  await p.click('[data-locate]');
+  await p.waitForFunction(() => document.querySelector('#c-addr').value.includes('Falakata'));
+  assert.equal(await p.inputValue('#c-addr'), 'Flat 2B, Green House\nStation Road, Ward 5, Falakata, Alipurduar, PIN 735211');
+  await ctx.close();
+});
+
 await test('checkout retry after "slot is full" does not duplicate the family member', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p = await ctx.newPage();

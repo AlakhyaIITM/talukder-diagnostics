@@ -13,6 +13,20 @@ import { slotIsPast } from '../slots.js';
 import { RELATIONS, GENDER, ageFromDob } from '../people.js';
 import { go, setTitle } from '../nav.js';
 
+// The address for a GPS point, from OpenStreetMap's free lookup (only the point is sent, when the patient taps
+// "Use my current location"). The house number is often missing, so the patient checks it.
+async function placeName({ lat, lng }) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=en&lat=${lat}&lon=${lng}`, { signal: ctl.signal });
+    if (!r.ok) return '';
+    const j = await r.json(); const a = j.address || {};
+    const parts = [a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road, a.neighbourhood || a.suburb || a.hamlet, a.village || a.town || a.city, a.state_district || a.county, a.postcode ? `PIN ${a.postcode}` : ''];
+    const s = [...new Set(parts.filter(Boolean))].join(', ');
+    return s || (j.display_name || '').split(', ').slice(0, 5).join(', ');
+  } finally { clearTimeout(t); }
+}
+
 
 export default async function checkoutPage(app, { query } = {}) {
   const rxMode = query?.get('rx') === '1';
@@ -244,11 +258,28 @@ export default async function checkoutPage(app, { query } = {}) {
     if (e.target.closest('[data-locate]')) {
       const out = $('#loc-status', root);
       if (!navigator.geolocation) { out.textContent = 'Location isn’t available on this device. The address is enough.'; return; }
-      out.textContent = 'Finding you…';
+      const btn = e.target.closest('[data-locate]');
+      out.textContent = 'Finding you…'; btn.disabled = true;
       navigator.geolocation.getCurrentPosition(
-        (p) => { st.loc = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }; out.textContent = '✓ Location added. Our collector can navigate straight to you.'; },
-        () => { st.loc = null; out.textContent = 'Couldn’t get your location. The address is enough.'; },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+        async (p) => {
+          st.loc = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) };
+          const map = `https://www.google.com/maps?q=${st.loc.lat},${st.loc.lng}`;
+          out.textContent = 'Location found. Looking up the address…';
+          const addr = form.elements.address;
+          const place = await placeName(st.loc).catch(() => '');
+          btn.disabled = false;
+          if (place && !addr.value.trim()) { addr.value = place; addr.removeAttribute('aria-invalid'); }
+          else if (place && !addr.value.includes(place)) { addr.value = `${addr.value.trim()}\n${place}`; }
+          render(out, html`✓ Location added${place ? '. Add your house or flat number above if it’s missing' : ''}. <a href="${map}" target="_blank" rel="noopener">Check it on the map</a>`);
+          if (!place && !addr.value.trim()) { render(out, html`✓ Location added. <a href="${map}" target="_blank" rel="noopener">Check it on the map</a>. Please also type your address above.`); addr.focus(); }
+        },
+        (err) => {
+          btn.disabled = false; st.loc = null;
+          out.textContent = err && err.code === 1
+            ? 'Location is blocked for this site. Allow it in your browser’s site settings, or just type the address.'
+            : 'Couldn’t get your location (turn on GPS and try again). The address is enough.';
+        },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
       return;
     }
     if (e.target.closest('[data-drop-coupon]')) { setCoupon(null); err.hidden = true; drawSummary(); }
