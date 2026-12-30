@@ -244,7 +244,13 @@ export default async function checkoutPage(app, { query } = {}) {
     }
     if (t.name === 'date') {
       st.date = t.value;
-      st.counts = await api.slotCounts(st.date).catch(() => ({}));
+      // the old day's times wait, dimmed and still, until this day's free places are back
+      const box = $('#slot-box', root); box.classList.add('is-saving'); box.setAttribute('aria-busy', 'true');
+      const asked = st.date;
+      const counts = await api.slotCounts(asked).catch(() => ({}));
+      if (asked !== st.date) return; // another day was picked meanwhile
+      st.counts = counts;
+      box.classList.remove('is-saving'); box.removeAttribute('aria-busy');
       drawSlots(); swapFx($('#slot-box', root), { blur: false, duration: 150 }); // the new day's slots, not a flash
     }
     if (t.name === 'slot') st.slot = t.value;
@@ -332,7 +338,7 @@ export default async function checkoutPage(app, { query } = {}) {
         patient.fam = st.savedFam?.id || null;
       }
       const rx = f.prescription?.files?.[0];
-      if (rx && st.rxFile !== rx) { st.rxPath = await api.uploadPrescription(rx); st.rxFile = rx; }
+      if (rx && st.rxFile !== rx) { busy(btn, true, 'Uploading prescription…'); st.rxPath = await api.uploadPrescription(rx); st.rxFile = rx; busy(btn, true, 'Booking…'); }
       const prescription_path = rx ? st.rxPath : null;
 
       const booking = await api.createBooking({

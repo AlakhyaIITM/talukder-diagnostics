@@ -1,6 +1,6 @@
 // Customer dashboard: #/account (bookings), #/account/booking/:id, #/account/tests (past tests with reports,
 // invoices and prescriptions), #/account/family, #/account/profile
-import { html, raw, render, $, money, toast, busy, formData, fmtDate, fmtDateTime, statusBadge, modal, confirmBox, waLink, todayISO, flipList } from '../ui.js';
+import { html, raw, render, $, money, toast, busy, saving, formData, fmtDate, fmtDateTime, statusBadge, modal, confirmBox, waLink, todayISO, flipList } from '../ui.js';
 import { icon } from '../icons.js';
 import { api } from '../api/index.js';
 import { store, notify, addToCart, itemById } from '../store.js';
@@ -182,12 +182,14 @@ async function testsView(root, shell) {
     if (file.size > 3 * 1024 * 1024) { input.value = ''; toast('Please choose a file under 3 MB', 'error'); return; }
     const b = all.find((x) => x.id === input.dataset.rxUp);
     const label = input.closest('label'); label.classList.add('is-busy'); label.setAttribute('aria-busy', 'true');
+    const words = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); const was = words?.textContent;
+    if (words) words.textContent = ' Uploading…';
     try {
       const path = await api.uploadPrescription(file, b);
       const saved = await api.attachPrescription(b.id, path);
       all = all.map((x) => (x.id === b.id ? { ...x, ...saved } : x));
       toast('Prescription attached'); draw();
-    } catch (ex) { label.classList.remove('is-busy'); label.removeAttribute('aria-busy'); input.value = ''; toast(ex.message, 'error'); }
+    } catch (ex) { label.classList.remove('is-busy'); label.removeAttribute('aria-busy'); if (words) words.textContent = was; input.value = ''; toast(ex.message, 'error'); }
   });
 }
 
@@ -295,8 +297,10 @@ async function bookingDetail(root, id, shell) {
       busy(btn, false);
     }
     if (t.closest('[data-rx]')) {
-      const w = window.open('', '_blank');
+      const rb = t.closest('[data-rx]'); const w = window.open('', '_blank');
+      busy(rb, true, 'Opening…');
       try { const url = await api.prescriptionUrl(b.prescription_path); if (w) { w.opener = null; w.location = url; } else location.href = url; } catch (ex) { w?.close(); toast(ex.message, 'error'); }
+      busy(rb, false);
     }
     if (t.closest('[data-invoice]')) invoiceModal(inv);
     if (t.closest('[data-again]')) {
@@ -306,8 +310,9 @@ async function bookingDetail(root, id, shell) {
     }
     if (t.closest('[data-cancel]')) {
       if (!(await confirmBox(`Cancel booking ${b.booking_no}? The ${b.slot_time} slot will be released.`, { okText: 'Cancel booking', danger: true }))) return;
+      const cb = t.closest('[data-cancel]'); busy(cb, true, 'Cancelling…');
       try { await api.cancelBooking(b.id); toast('Booking cancelled'); go(`#/account/booking/${b.id}`); }
-      catch (ex) { toast(ex.message, 'error'); }
+      catch (ex) { busy(cb, false); toast(ex.message, 'error'); }
     }
   });
 }
@@ -357,6 +362,7 @@ async function familyView(root, shell) {
     if (del) {
       const f = fam.find((x) => x.id === del.dataset.del);
       if (!(await confirmBox(`Remove ${f.name} from your family members? Past bookings stay as they are.`, { okText: 'Remove', danger: true }))) return;
+      const card = del.closest('.family-card'); card?.classList.add('is-saving'); card?.setAttribute('aria-busy', 'true');
       try {
         await api.deleteFamily(f.id); toast(`${f.name} removed`);
         fam.splice(fam.indexOf(f), 1);
@@ -365,7 +371,7 @@ async function familyView(root, shell) {
         // the others close the gap instead of the page reloading
         flipList(grid, '.family-card', (el) => el.querySelector('[data-del]')?.dataset.del, () => del.closest('.family-card').remove());
         grid.querySelector('[data-del]')?.focus();
-      } catch (ex) { toast(ex.message, 'error'); }
+      } catch (ex) { card?.classList.remove('is-saving'); card?.removeAttribute('aria-busy'); toast(ex.message, 'error'); }
     }
   });
 }
@@ -408,7 +414,7 @@ async function phoneSwitch(box) {
   render(box, html`<div class="notify-row notify-phone"><span id="nt-this"><b>This phone</b><span class="sub">${state === 'on' ? 'On' : 'Off'}</span></span>
     <label class="switch"><input type="checkbox" id="nt-push" aria-labelledby="nt-this" ${state === 'on' ? 'checked' : ''}><span></span></label></div>`);
   $('#nt-push', box).addEventListener('change', async (e) => {
-    e.target.disabled = true;
+    saving(e.target, e.target.checked ? 'Turning on…' : 'Turning off…');
     try {
       if (e.target.checked) { await turnOn(); toast('Notifications are on for this phone'); } else { await turnOff(); toast('Notifications are off for this phone'); }
     } catch (ex) { toast(ex.message); }
@@ -470,12 +476,11 @@ async function profileView(root, shell) {
   $('#notify-card', root).addEventListener('change', async (e) => {
     const k = e.target.dataset.kind;
     if (!k) return;
-    e.target.disabled = true;
+    const s = saving(e.target);
     try {
       store.profile = await api.setNotifyPrefs({ ...(store.profile.notify_prefs || {}), [k]: e.target.checked });
-      toast(e.target.checked ? 'Turned on' : 'Turned off');
-    } catch (ex) { e.target.checked = !e.target.checked; toast(ex.message); }
-    e.target.disabled = false;
+      s.ok(); toast(e.target.checked ? 'Turned on' : 'Turned off');
+    } catch (ex) { s.fail(); e.target.checked = !e.target.checked; toast(ex.message); }
   });
 
   const showErr = (form, msg, n) => { const err = form.querySelector('.form-error'); err.textContent = msg; err.hidden = false; if (n) { form.elements[n]?.setAttribute('aria-invalid', 'true'); form.elements[n]?.focus(); } };

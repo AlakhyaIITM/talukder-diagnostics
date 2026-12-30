@@ -844,6 +844,31 @@ await test('checkout: "Use my current location" fills the address box from the G
   await ctx.close();
 });
 
+await test('slow connection: a new day’s times wait dimmed until they load; Profile switches say Saving… then Saved', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/login'); await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await p.waitForSelector('.user-chip');
+  await p.goto(BASE + '#/test/lipid'); await p.click('aside [data-cart-id="lipid"]');
+  await p.goto(BASE + '#/checkout'); await p.waitForSelector('#checkout');
+  // every request now takes 800ms
+  await p.evaluate(async () => {
+    const { api } = await import('/js/api/index.js');
+    for (const k of ['slotCounts', 'setNotifyPrefs']) { const f = api[k].bind(api); api[k] = (...a) => new Promise((r) => setTimeout(r, 800)).then(() => f(...a)); }
+  });
+  await p.click('.date-chip:nth-child(3)');
+  await p.waitForSelector('#slot-box.is-saving[aria-busy="true"]');
+  await p.waitForSelector('#slot-box:not(.is-saving)');
+  await p.goto(BASE + '#/account/profile'); await p.waitForSelector('[data-kind=report]');
+  await p.click('.notify-row:has([data-kind=report]) .switch');
+  await p.waitForSelector('.notify-row:has([data-kind=report]) .save-state[data-state="busy"]');
+  assert.equal(await p.$eval('[data-kind=report]', (i) => i.disabled), true, 'waits while saving');
+  await p.waitForSelector('.notify-row:has([data-kind=report]) .save-state[data-state="ok"]');
+  assert.equal(await p.$eval('[data-kind=report]', (i) => i.disabled), false);
+  await ctx.close();
+});
+
 await test('checkout retry after "slot is full" does not duplicate the family member', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p = await ctx.newPage();
