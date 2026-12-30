@@ -337,3 +337,35 @@ export function downloadCsv(filename, rows) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/**
+ * Shows that a control which saves on its own is saving: "Saving…" beside it (the control waits meanwhile),
+ * then "✓ Saved" or "Not saved" for a moment. Returns { ok(text), fail(text), say(text) }.
+ */
+/** Dims the row (list item, table row, card) an icon button belongs to while its change is saved. */
+export function rowSaving(el, on = true) {
+  const row = el.closest('[data-stop], tr, li, .list-row, .card') || el;
+  row.classList.toggle('is-saving', on);
+  if (on) row.setAttribute('aria-busy', 'true'); else row.removeAttribute('aria-busy');
+}
+
+export function saving(el, label = 'Saving…') {
+  const host = el.closest('.switch') || el;
+  const onField = el.matches('select.input, input.input');
+  let tag = host.nextElementSibling?.classList.contains('save-state') ? host.nextElementSibling : null;
+  if (!tag) {
+    tag = document.createElement('span'); tag.className = `save-state${onField ? ' on-field' : ''}`; tag.setAttribute('role', 'status');
+    if (onField && getComputedStyle(host.parentElement).position === 'static') host.parentElement.style.position = 'relative';
+    host.after(tag);
+  }
+  if (onField) tag.style.top = `${el.offsetTop + el.offsetHeight / 2}px`; // the middle of the field, whatever sits above it
+  clearTimeout(tag._t);
+  tag.dataset.state = 'busy'; tag.textContent = label;
+  el.disabled = true; el.setAttribute('aria-busy', 'true');
+  const end = (state, text) => {
+    el.disabled = false; el.removeAttribute('aria-busy');
+    tag.dataset.state = state; tag.textContent = text;
+    tag._t = setTimeout(() => { tag.textContent = ''; delete tag.dataset.state; }, state === 'ok' ? 1800 : 4000);
+  };
+  return { ok: (t = '✓ Saved') => end('ok', t), fail: (t = 'Not saved') => end('error', t), say: (t) => { tag.textContent = t; } };
+}

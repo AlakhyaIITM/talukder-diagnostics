@@ -1,7 +1,7 @@
 // Admin → Money → Expenses: everything that went out in a period. Day-to-day costs are added and
 // edited here; rent and salary payments come from their own tab; service fees from Service fees.
 //   #/admin/expenses?period=last&cat=kits
-import { html, render, $, money, fmtDate, toast, confirmBox, todayISO, downloadCsv, reveal } from '../../ui.js';
+import { html, render, $, money, fmtDate, toast, rowSaving, confirmBox, todayISO, downloadCsv, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
@@ -97,7 +97,8 @@ export default async function expensesPage(root, { query }) {
     if (del) {
       const x = data.expenses.find((y) => y.id === del.dataset.del);
       if (!(await confirmBox(`Delete the ${categoryName(x.category).toLowerCase()} expense of ${money(x.amount)} on ${fmtDate(x.spent_on)}?`, { okText: 'Delete', danger: true }))) return;
-      try { await api.deleteExpense(x.id); toast('Expense deleted'); await refresh(); } catch (ex) { toast(ex.message, 'error'); }
+      rowSaving(del);
+      try { await api.deleteExpense(x.id); toast('Expense deleted'); await refresh(); } catch (ex) { rowSaving(del, false); toast(ex.message, 'error'); }
       return;
     }
     if (e.target.closest('[data-csv]')) {

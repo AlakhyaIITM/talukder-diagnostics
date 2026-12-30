@@ -2001,3 +2001,19 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .notify-phone { padding-top: 0; margin-bottom: 6px; box-shadow: none; }
 .notify-what { margin: 6px 0 0; font-size: .84rem; font-weight: var(--w-semibold); color: var(--muted); }
 .notify-kinds .hint { display: block; margin-top: 10px; font-size: .8rem; color: var(--muted); }
+
+/* Saving… / ✓ Saved beside a control that saves on its own (a select, a switch). Over the end of a full-width
+   field, so nothing below it moves; after anything else, in line. */
+.save-state { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: .8125rem; font-weight: var(--w-medium); color: var(--muted); white-space: nowrap; transition: opacity var(--fast) var(--ease); }
+.save-state:empty { opacity: 0; }
+.save-state[data-state="ok"] { color: var(--ok); }
+.save-state[data-state="error"] { color: var(--warn); }
+.save-state[data-state="busy"]::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: save-spin .7s linear infinite; }
+.save-state.on-field { position: absolute; right: 34px; top: 50%; translate: 0 -50%; margin: 0; padding: 0 6px; background: var(--card); pointer-events: none; }
+@keyframes save-spin { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .save-state[data-state="busy"]::before { animation-duration: 2s; } }
+/* a row someone else just changed (admin live updates) */
+.row-changed { animation: row-changed 1.6s var(--ease-out); }
+@keyframes row-changed { from { background-color: var(--brand-soft); } }
+/* a row being saved (Home visits order): dimmed and still until the new order is back */
+.is-saving { opacity: .55; pointer-events: none; transition: opacity var(--fast) var(--ease); }

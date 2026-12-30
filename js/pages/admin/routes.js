@@ -1,6 +1,6 @@
 // Admin: home-collection routes — pick a day and lab, give each home visit to a phlebotomist, set the order, open it in Google Maps.
 // Also where phlebotomists are added: each gets a login and sees only the visits given to them.
-import { html, render, $, money, todayISO, addDays, fmtDate, toast, statusBadge, modal, busy, formData } from '../../ui.js';
+import { html, render, $, money, todayISO, addDays, fmtDate, toast, statusBadge, modal, busy, rowSaving, saving, formData } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { store } from '../../store.js';
@@ -144,6 +144,7 @@ export default async function routesPage(root, ctx) {
       const i = ids.indexOf(b.id), j = i + Number(mv.dataset.move);
       if (j < 0 || j >= ids.length) return;
       [ids[i], ids[j]] = [ids[j], ids[i]];
+      const row = mv.closest('[data-stop]'); row?.classList.add('is-saving'); row?.setAttribute('aria-busy', 'true');
       await save(ids, b.collector_id);
       root.querySelector(`[data-stop="${b.id}"] [data-move="${mv.dataset.move}"]`)?.focus();
       return;
@@ -152,6 +153,7 @@ export default async function routesPage(root, ctx) {
     if (un) {
       const b = bookings.find((x) => x.id === un.dataset.unassign);
       const rest = routeOf(b.collector_id).filter((x) => x.id !== b.id).map((x) => x.id);
+      rowSaving(un);
       try { await api.setRoute([b.id], null); if (rest.length) await api.setRoute(rest, b.collector_id); toast(`${b.booking_no} is not assigned now`); }
       catch (ex) { toast(ex.message, 'error'); }
       await refresh();
@@ -163,7 +165,7 @@ export default async function routesPage(root, ctx) {
     const sel = e.target.closest('[data-assign]');
     if (sel && sel.value) {
       const c = collectors.find((x) => x.id === sel.value);
-      sel.disabled = true;
+      saving(sel, 'Adding…');
       await save([...routeOf(c.id).map((x) => x.id), sel.dataset.assign], c.id, `Added to ${c.name}’s route`);
     }
   });

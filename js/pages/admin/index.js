@@ -97,17 +97,22 @@ const ROWS = '[data-key], tr[data-stock], tr[data-expense], tr[data-row], tr[dat
 const keyOf = (el) => { const d = el.dataset; return d.key || d.stock || d.expense || d.row || d.referrer || d.fee || d.move; };
 function rowTops(root) {
   const m = new Map();
-  for (const el of root.querySelectorAll(ROWS)) { const r = el.getBoundingClientRect(); if (r.height) m.set(keyOf(el), r.top); }
+  for (const el of root.querySelectorAll(ROWS)) { const r = el.getBoundingClientRect(); if (r.height) m.set(keyOf(el), { top: r.top, text: el.textContent }); }
   return m;
 }
 function settleRows(root, before) {
-  if (!before.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!before.size) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const vh = window.innerHeight;
   for (const el of root.querySelectorAll(ROWS)) {
     if (!el.animate) return;
     const r = el.getBoundingClientRect();
     if (!r.height || r.bottom < 0 || r.top > vh) continue;
-    const was = before.get(keyOf(el));
+    const old = before.get(keyOf(el));
+    // a row someone else just changed is tinted for a moment, so the change is seen (a colour, so it stays with reduced motion)
+    if (old && old.text !== el.textContent) { el.classList.remove('row-changed'); void el.offsetWidth; el.classList.add('row-changed'); setTimeout(() => el.classList.remove('row-changed'), 1600); }
+    if (still) continue;
+    const was = old?.top;
     if (was == null) el.animate([{ opacity: 0, translate: '0 -4px' }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' }); // drops into the gap the others made
     else if (Math.abs(was - r.top) > 1) el.animate([{ translate: `0 ${was - r.top}px` }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.23, 1, .32, 1)' });
   }

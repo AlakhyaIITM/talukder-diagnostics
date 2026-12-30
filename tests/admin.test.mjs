@@ -811,8 +811,14 @@ await test('routes: assign a home visit, reorder, open the route in Maps; bookin
   assert.match(href, /26\.52%2C89\.2/, 'exact location used for the stop');
   await nav(A, '#/admin/booking/route-test'); await openDetails(A);
   assert.equal(await A.$eval('#bk-collector', (s) => s.selectedOptions[0].textContent), 'Ratan Barman · Falakata');
+  const fieldBox = await A.$eval('#bk-collector', (s) => s.closest('dl, section').getBoundingClientRect().height);
   await A.selectOption('#bk-collector', '');
   await toastHas(A, /Phlebotomist removed/);
+  // the change says it saved, over the end of the field: nothing below it moves
+  await A.waitForSelector('#bk-collector + .save-state[data-state="ok"]');
+  assert.match(await A.textContent('#bk-collector + .save-state'), /Saved/);
+  assert.equal(await A.$eval('#bk-collector', (s) => s.closest('dl, section').getBoundingClientRect().height), fieldBox);
+  assert.equal(await A.$eval('#bk-collector', (s) => s.disabled), false);
   assert.equal((await db(A)).bookings.find((b) => b.id === 'route-test').collector_id, null);
   await A.selectOption('#bk-collector', ratan.id);
   await toastHas(A, /Assigned to Ratan Barman/);

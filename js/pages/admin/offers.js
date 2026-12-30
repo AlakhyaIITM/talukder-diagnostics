@@ -1,5 +1,5 @@
 // Admin: automatic offers and coupon codes.
-import { html, render, $, money, toast, busy, formData, modal, confirmBox, fmtDate, todayISO, addDays, reveal } from '../../ui.js';
+import { html, render, $, money, toast, busy, saving, formData, modal, confirmBox, fmtDate, todayISO, addDays, reveal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { refreshCatalog } from '../../store.js';
@@ -47,8 +47,9 @@ export default async function offersPage(root) {
   root.addEventListener('change', async (e) => {
     const id = e.target.dataset.toggle; if (!id) return;
     const o = offers.find((x) => x.id === id);
-    try { await api.saveOffer({ ...o, active: e.target.checked }); toast(e.target.checked ? `${o.title} is on` : `${o.title} switched off`); await reload(); }
-    catch (ex) { toast(ex.message, 'error'); e.target.checked = !e.target.checked; }
+    const s = saving(e.target);
+    try { await api.saveOffer({ ...o, active: e.target.checked }); s.ok(); toast(e.target.checked ? `${o.title} is on` : `${o.title} switched off`); await reload(); }
+    catch (ex) { s.fail(); toast(ex.message, 'error'); e.target.checked = !e.target.checked; }
   });
   root.addEventListener('click', async (e) => {
     const nw = e.target.closest('[data-new]');

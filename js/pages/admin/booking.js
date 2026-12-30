@@ -3,7 +3,7 @@
 //   2. Tests & bill: what was booked, what is paid and due, the report.
 //   3. Details (folded): lab, phlebotomist, referred by, drawn by, prescription, notes.
 // Every step button runs from actions.js, the same code the Today queue uses.
-import { html, raw, render, $, money, fmtDateTime, toast, busy, statusBadge, STATUS, normalizePhone, confirmBox } from '../../ui.js';
+import { html, raw, render, $, money, fmtDateTime, toast, busy, saving, rowSaving, statusBadge, STATUS, normalizePhone, confirmBox } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { api } from '../../api/index.js';
 import { setTitle } from '../../nav.js';
@@ -184,7 +184,8 @@ export default async function bookingAdmin(root, { id, query }) {
     if (dc) {
       const x = costs.list.find((c) => c.id === dc.dataset.delCost);
       if (!(await confirmBox(`Delete the cost of ${money(x.amount)}?`, { okText: 'Delete', danger: true }))) return;
-      try { await api.deleteExpense(x.id); toast('Cost deleted'); reload(); } catch (ex) { toast(ex.message, 'error'); }
+      rowSaving(dc);
+      try { await api.deleteExpense(x.id); toast('Cost deleted'); reload(); } catch (ex) { rowSaving(dc, false); toast(ex.message, 'error'); }
       return;
     }
     if (e.target.closest('[data-report]')) openFile(() => api.reportUrl(b));
@@ -194,11 +195,10 @@ export default async function bookingAdmin(root, { id, query }) {
   root.addEventListener('change', async (e) => {
     const sel = e.target;
     if (sel.id === 'bk-collector') {
-      sel.disabled = true;
+      const s = saving(sel);
       // a new assignment goes to the end of that collector's day; reorder on Home visits
-      try { b = await api.updateBooking(b.id, { collector_id: sel.value || null, route_order: null }); toast(sel.value ? `Assigned to ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Phlebotomist removed'); }
-      catch (ex) { toast(ex.message, 'error'); sel.value = b.collector_id || ''; }
-      sel.disabled = false;
+      try { b = await api.updateBooking(b.id, { collector_id: sel.value || null, route_order: null }); s.ok(); toast(sel.value ? `Assigned to ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Phlebotomist removed'); }
+      catch (ex) { s.fail(); toast(ex.message, 'error'); sel.value = b.collector_id || ''; }
     }
     if (sel.id === 'bk-referrer') {
       let pick = sel.value;
@@ -208,35 +208,35 @@ export default async function bookingAdmin(root, { id, query }) {
         if (!saved) { sel.value = b.referrer_id || ''; sel.focus(); return; }
         pick = saved.id;
       }
-      sel.disabled = true;
+      const s = saving(sel);
       try {
         b = await api.updateBooking(b.id, pick ? { referrer_id: pick } : { referrer_id: null, referred_by: '' });
+        s.ok();
         if (pick !== sel.value) { reload(); toast(`Referred by ${b.referred_by}`); return; } // the new referrer joins the list
         toast(sel.value ? `Referred by ${b.referred_by}` : 'Referrer removed');
-      } catch (ex) { toast(ex.message, 'error'); sel.value = b.referrer_id || ''; }
-      sel.disabled = false;
+      } catch (ex) { s.fail(); toast(ex.message, 'error'); sel.value = b.referrer_id || ''; }
     }
     if (sel.id === 'bk-drawn') {
-      sel.disabled = true;
-      try { b = await api.updateBooking(b.id, { drawn_by: sel.value || null }); toast(sel.value ? `Drawn by ${sel.selectedOptions[0].textContent}` : 'Drawn by me'); }
-      catch (ex) { toast(ex.message, 'error'); sel.value = b.drawn_by || ''; }
-      sel.disabled = false;
+      const s = saving(sel);
+      try { b = await api.updateBooking(b.id, { drawn_by: sel.value || null }); s.ok(); toast(sel.value ? `Drawn by ${sel.selectedOptions[0].textContent}` : 'Drawn by me'); }
+      catch (ex) { s.fail(); toast(ex.message, 'error'); sel.value = b.drawn_by || ''; }
     }
     if (sel.id === 'bk-partner') {
-      sel.disabled = true;
-      try { b = await api.updateBooking(b.id, { sample_partner_id: sel.value || null }); toast(sel.value ? `Sample taken by ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Taken by the lab'); }
-      catch (ex) { toast(ex.message, 'error'); sel.value = b.sample_partner_id || ''; }
-      sel.disabled = false;
+      const s = saving(sel);
+      try { b = await api.updateBooking(b.id, { sample_partner_id: sel.value || null }); s.ok(); toast(sel.value ? `Sample taken by ${sel.selectedOptions[0].textContent.split(' · ')[0]}` : 'Taken by the lab'); }
+      catch (ex) { s.fail(); toast(ex.message, 'error'); sel.value = b.sample_partner_id || ''; }
     }
     if (sel.id === 'bk-rx') {
       const file = sel.files[0]; if (!file) return;
       if (file.size > 3 * 1024 * 1024) { sel.value = ''; toast('Please choose a file under 3 MB', 'error'); return; }
-      try { await api.attachPrescription(b.id, await api.uploadPrescription(file, b)); toast('Prescription attached'); reload(); }
-      catch (ex) { sel.value = ''; toast(ex.message, 'error'); }
+      const s = saving(sel, 'Uploading…');
+      try { await api.attachPrescription(b.id, await api.uploadPrescription(file, b)); s.ok('✓ Attached'); toast('Prescription attached'); reload(); }
+      catch (ex) { s.fail('Not attached'); sel.value = ''; toast(ex.message, 'error'); }
     }
     if (sel.id === 'bk-lab') {
-      try { b = await api.updateBooking(b.id, { lab_id: sel.value }); toast(`Lab: ${sel.selectedOptions[0].textContent}`); }
-      catch (ex) { toast(ex.message, 'error'); sel.value = b.lab_id || ''; }
+      const s = saving(sel);
+      try { b = await api.updateBooking(b.id, { lab_id: sel.value }); s.ok(); toast(`Lab: ${sel.selectedOptions[0].textContent}`); }
+      catch (ex) { s.fail(); toast(ex.message, 'error'); sel.value = b.lab_id || ''; }
     }
   });
 
