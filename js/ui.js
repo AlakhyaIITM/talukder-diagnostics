@@ -326,7 +326,8 @@ export function debounce(fn, ms = 200) {
 const csvCell = (v) => {
   if (typeof v === 'number') return String(v);
   const s = String(v ?? '');
-  return /^[=+\-@]/.test(s) ? `"'${s.replace(/"/g, '""')}"` : /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; // no spreadsheet formulas
+  // no spreadsheet formulas (a leading tab or carriage return also starts one in Excel); a bare CR breaks the row
+  return /^[=+\-@\t\r]/.test(s) ? `"'${s.replace(/"/g, '""')}"` : /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 /** Download rows (first row = headings) as a CSV file that Excel opens with ₹ and Bengali names intact. */
 export function downloadCsv(filename, rows) {

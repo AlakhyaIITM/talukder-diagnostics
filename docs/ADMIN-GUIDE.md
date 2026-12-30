@@ -86,7 +86,7 @@ The booking page has three parts:
 
 **New booking** (the button at the top of the menu).
 1. Pick the **lab** (Falakata or Jateswar).
-2. Type the customer's mobile number. If they have an account, their details fill in and the booking shows in their account.
+2. Type the customer's mobile number. If it has an account, its details fill in. Anyone can sign up with any number, so ask the patient whether the account is theirs; only then tick **The patient says this account is theirs** to show the booking in their account. Left unticked, it's a walk-in booking with no account.
 3. Search and add tests or packages.
 4. Choose lab or home, the date, and a time (or **Walk-in**).
 5. **Referred by:** pick from the list, **Someone else** to type a name, or **+ Add a new referrer…**.
@@ -195,20 +195,20 @@ Customers see their bill, with each payment and any balance, in **My bookings** 
 **Setup → Offers.**
 - **Automatic offer:** applies by itself (e.g. 15% off Vitamin D this month).
 - **Coupon:** the customer types a code (e.g. `SENIOR15`). Codes are 3–20 letters/numbers. Tick **Show on the website** to list it in the cart; leave it unticked for a private code you share on WhatsApp.
-- Options: % or flat ₹, all tests or selected ones, minimum order, maximum discount, start and end dates.
+- Options: % or flat ₹, all tests or selected ones, minimum order, maximum discount, start and end dates. A coupon takes its % only off the tests it is for. **Uses per customer** limits how many bookings one account can use a coupon on (blank = no limit).
 - Badges show **Live**, **Scheduled**, **Expired** or **Off**. The switch turns an offer off without deleting it.
 
 ## Patients
 
 **Patients.** Search by name or phone. Each row shows bookings and value.
 - **WhatsApp** the customer, or start a **new booking** for them.
-- **Reset password:** for "I forgot my password" messages. The site makes a temporary password (or type one), then opens WhatsApp with a message containing it. Ask them to change it under **My account → Profile**.
+- **Reset password:** for "I forgot my password" messages. The site makes a temporary password (or type one, with letters and numbers), then opens WhatsApp with a message containing it. Ask them to change it under **My account → Profile**.
 
 A customer's phone number is their login, so only you can change it (ask the developer).
 
 ## Phlebotomists & home visits
 
-**Add a phlebotomist: Home visits → Add phlebotomist.** Type their name, mobile number, a first password (8 characters or more) and the lab they work from. They log in on this website with that phone and password, and can change the password themselves. Someone who already has a customer account: **Patients** → find them → **Make phlebotomist**. To undo, open the same button and press **Make customer again**.
+**Add a phlebotomist: Home visits → Add phlebotomist.** Type their name, mobile number, a first password (8 characters or more) and the lab they work from. They log in on this website with that phone and password, and can change the password themselves. If the number already has an account, first check with the phlebotomist that it is theirs (anyone can sign up with any number): **Patients** → find it → **Reset password**, give them the new password in person, then **Make phlebotomist**. To undo, open the same button and press **Make customer again**.
 
 **Who takes the sample, chosen when you confirm.** The confirm window asks **Who will take the sample?**: **Me**, one of your phlebotomists, or a pharmacy collection point (e.g. Radha Rani Medical, which has no login). A phlebotomist then sees the visit in their app. You can change it later inside the booking (**Details**).
 
@@ -261,7 +261,7 @@ A customer's phone number is their login, so only you can change it (ask the dev
   - Add a lab with **Add a lab**; the first lab is the main one.
   - **Google review link** and **Google Maps page link** for each lab (from its Google Business Profile; see [SETUP.md](SETUP.md#google-business-profile-free)). Once set, the site shows **Rate us on Google** and **Photos & reviews** buttons, and customers see the button after a completed visit. Links must start with `https://`.
 - **Home collection:** on/off, fee, and when it is free (always / above an order value / never). Currently free, shown as ~~₹100~~ FREE.
-- **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book.
+- **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book. Online, a customer can pick only one of these slots, and not one that has already started. One account can have at most 10 bookings waiting and make 15 a day (for more, they call the lab and you book them).
 - **Reports & bills:** pathologist name, registration number, quality line for the footer, invoice footer note.
 - **Home page:** years of service and happy patients (shown under the headline).
 - **Lab photos:** add photos of your labs (front, reception, collection room). They show on the home page under **Inside our labs** and are saved as soon as you add them, so you don't need to press Save. Give each one a caption, change the order with the arrows, or remove it. Photos are made smaller before upload, and you can add up to 12.

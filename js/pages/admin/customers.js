@@ -10,8 +10,11 @@ import { labsOf, labById } from '../../labs.js';
 /** Easy-to-read temporary password: no look-alike characters (0/O, 1/l). */
 export function tempPassword(len = 8) {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const a = new Uint32Array(len); crypto.getRandomValues(a);
-  return [...a].map((n) => chars[n % chars.length]).join('');
+  for (;;) { // letters and numbers both, as admin_reset_password() asks
+    const a = new Uint32Array(len); crypto.getRandomValues(a);
+    const p = [...a].map((n) => chars[n % chars.length]).join('');
+    if (/[a-z]/.test(p) && /\d/.test(p)) return p;
+  }
 }
 
 export default async function customersPage(root) {
@@ -45,7 +48,7 @@ export default async function customersPage(root) {
   const draw = () => {
     drawBlack();
     const digits = normalizePhone(q);
-    const list = customers.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()) || (digits.length >= 3 && c.phone.includes(digits)))
+    const list = customers.filter((c) => !q || (c.name || '').toLowerCase().includes(q.toLowerCase()) || (digits.length >= 3 && (c.phone || '').includes(digits)))
       .sort((a, b) => (stats.get(b.id)?.last || '').localeCompare(stats.get(a.id)?.last || ''));
     const nCol = list.filter((c) => c.role === 'collector').length;
     $('#cu-count', root).textContent = `${list.length} account${list.length === 1 ? '' : 's'}${nCol ? ` · ${nCol} phlebotomist${nCol === 1 ? '' : 's'}` : ''}`;
@@ -115,7 +118,7 @@ export default async function customersPage(root) {
       <div class="row-end"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-do>Set password</button></div>`);
     m.el.querySelector('[data-do]').addEventListener('click', async (ev) => {
       const btn = ev.currentTarget; const val = m.el.querySelector('#rp-pass').value.trim();
-      if (val.length < 8) { toast('Password must be at least 8 characters', 'error'); return; }
+      if (val.length < 8 || !/[A-Za-z]/.test(val) || !/\d/.test(val)) { toast('The password needs at least 8 characters, with letters and numbers', 'error'); return; }
       busy(btn, true, 'Saving…');
       try {
         await api.adminResetPassword(c.id, val);

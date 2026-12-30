@@ -1,6 +1,9 @@
 // send-push: sends one row of public.notifications to the phones of the people it is for.
 // Called by the database (pg_net, trigger push_dispatch) with { id }. It only ever sends a row that has
 // not been sent, and marks it sent first, so a repeated or outside call can't send anything twice.
+// Only the database may call it: push_dispatch sends public.push_config.caller_secret in the x-push-secret
+// header, and a call without that secret is refused before its body is read
+// (supabase/migrations/20270114000000_push_caller_secret.sql; run it before deploying this version).
 // Secrets (Supabase → Edge Functions → Secrets): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import webpush from 'npm:web-push@3.6.7';
@@ -12,9 +15,21 @@ if (VAPID_PUBLIC && VAPID_PRIVATE) webpush.setVapidDetails(Deno.env.get('VAPID_S
 
 const OFF_UNLESS_CHOSEN = new Set(['offers']); // marketing: only for those who turned it on
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
+// compares every character, so the time taken doesn't tell how much of the secret matched
+const sameText = (a: string, b: string) => {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+};
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  // the database's own call only: the secret it sends must be the one it keeps in push_config
+  const given = req.headers.get('x-push-secret') || '';
+  if (!given) return json({ error: 'not allowed' }, 401);
+  const { data: cfg } = await sb.from('push_config').select('caller_secret').eq('id', 1).maybeSingle();
+  if (!cfg?.caller_secret || !sameText(given, String(cfg.caller_secret))) return json({ error: 'not allowed' }, 401);
   // keys not set yet: leave the row unsent (nothing is lost; it is cleared after 30 days)
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return json({ error: 'VAPID keys are not set' }, 503);
   let id: number;
@@ -55,6 +70,9 @@ Deno.serve(async (req) => {
   if (gone.length) await sb.from('push_subscriptions').delete().in('id', gone.map((s) => s.id));
   const sent = results.filter((r) => r.status === 'fulfilled').length;
   const failed = results.filter((r, i) => r.status === 'rejected' && !gone.includes(subs[i]));
-  await sb.from('notifications').update({ sent_count: sent, error: failed.length ? String((failed[0] as PromiseRejectedResult).reason?.body || (failed[0] as PromiseRejectedResult).reason).slice(0, 300) : null }).eq('id', id);
+  // only the status code: the reply text comes from the push service at the phone's address, and the
+  // person the message was for can read this row
+  const code = (r: PromiseSettledResult<unknown>) => Number((r as PromiseRejectedResult).reason?.statusCode) || 0;
+  await sb.from('notifications').update({ sent_count: sent, error: failed.length ? `${failed.length} failed (HTTP ${code(failed[0]) || 'no reply'})` : null }).eq('id', id);
   return json({ sent, gone: gone.length, failed: failed.length });
 });

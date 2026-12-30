@@ -22,6 +22,7 @@ const test = async (name, fn) => {
 const rejects = async (p, re) => assert.rejects(p, re);
 const rnd = () => '7' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
 const T = todayISO();
+const D = addDays(T, 1); // today's early slots may have started: customer bookings use tomorrow
 const pdf = (name = 'report.pdf') => new File(['%PDF-1.4 test report'], name, { type: 'application/pdf' });
 
 const guest = newApi(), A = newApi(), B = newApi(), admin = newApi();
@@ -44,7 +45,7 @@ await test('reads active catalogue, settings, public offers', async () => {
 await test('coupon lookup by code (case-insensitive) + slot counts', async () => {
   assert.equal((await guest.getCoupon(' senior15 ')).coupon_code, 'SENIOR15');
   assert.equal(await guest.getCoupon('NOPE'), null);
-  assert.deepEqual(await guest.slotCounts(addDays(T, 200)), {});
+  await rejects(guest.slotCounts(addDays(T, 200)), /permission denied/); // signed-in people only
 });
 await test('cannot write catalogue / settings / read bookings or profiles', async () => {
   await rejects(guest.saveItem({ name: 'Hack', price: 1 }));
@@ -62,8 +63,21 @@ await test('sign up creates profile with name + phone, role customer', async () 
   ctx.B = await B.signUp({ name: 'Cust B', phone: phones.B, password: 'passB123' });
   ctx.admin = await admin.signUp({ name: 'Admin', phone: phones.admin, password: 'adminX12' });
 });
+await test('sign-up needs a valid phone that matches the login address', async () => {
+  const raw = createClient(URL_, ANON, { auth: { persistSession: false } });
+  const a = rnd(), b = rnd();
+  assert.ok((await raw.auth.signUp({ email: `91${a}@${CFG.PHONE_LOGIN_DOMAIN}`, password: 'mismatch1', options: { data: { name: 'X', phone: b } } })).error, 'phone ≠ login address');
+  assert.ok((await raw.auth.signUp({ email: `91${a}@${CFG.PHONE_LOGIN_DOMAIN}`, password: 'nophone12', options: { data: { name: 'X' } } })).error, 'no phone');
+});
+await test('notifications only to the real push services, at most 5 phones', async () => {
+  await rejects(A.savePushSubscription({ endpoint: 'https://evil.example/push', keys: { p256dh: 'k', auth: 'a' } }), /valid/);
+  for (let i = 0; i < 7; i++) await A.savePushSubscription({ endpoint: `https://fcm.googleapis.com/fcm/send/test-${phones.A}-${i}`, keys: { p256dh: 'k', auth: 'a' } });
+  const { count } = await service.from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', ctx.A.id);
+  assert.equal(count, 5);
+  await service.from('push_subscriptions').delete().eq('user_id', ctx.A.id);
+});
 await test('duplicate phone rejected with friendly message', async () => {
-  await rejects(newApi().signUp({ name: 'Dup', phone: phones.A, password: 'whatever1' }), /already registered/);
+  await rejects(newApi().signUp({ name: 'Dup', phone: phones.A, password: 'whatever1' }), /could not be made/);
 });
 await test('wrong password rejected; correct password logs in', async () => {
   await rejects(newApi().signIn({ phone: phones.A, password: 'nope123' }), /Wrong phone number or password/);
@@ -81,6 +95,7 @@ await test('promote admin via service role (simulates the SQL step)', async () =
   assert.equal(p.role, 'admin');
   await admin.signIn({ phone: phones.admin, password: 'adminX12' });
   assert.equal((await admin.getProfile()).role, 'admin');
+  await admin.saveSettings({ max_open_bookings: 200, max_bookings_per_day: 300 }); // this run books many times from one account
 });
 
 console.log('\nFamily members');
@@ -101,7 +116,7 @@ const items = await guest.listItems(); const offers = await guest.listOffers(); 
 const thy = items.find((i) => i.id === 'thy'), pkg = items.find((i) => i.id === 'pkg-full'), cbc = items.find((i) => i.id === 'cbc');
 const freeSlot = async (cap = Number(settings.slot_capacity) || 0) => { // a home slot with room left (tests may be re-run on the same DB)
   for (let d = 1; d <= 14; d++) {
-    const day = addDays(T, d), counts = await guest.slotCounts(day);
+    const day = addDays(T, d), counts = await A.slotCounts(day);
     const slot = settings.slots.find((x) => !cap || (counts[x] || 0) < cap);
     if (slot) return { slot_date: day, slot_time: slot };
   }
@@ -122,12 +137,12 @@ await test('server recomputes tampered prices & forces status pending', async ()
 await test('valid coupon applied server-side; matches JS maths', async () => {
   const coupon = await A.getCoupon('FIRST100');
   const expect = cartTotals([cbc, thy], offers, coupon, settings, 'lab');
-  const b = await A.createBooking({ patient_name: 'Mother A', family_member_id: ctx.famA.id, collection_type: 'lab', slot_date: T, slot_time: settings.slots[2], items: expect.lines, coupon_code: 'first100' });
+  const b = await A.createBooking({ patient_name: 'Mother A', family_member_id: ctx.famA.id, collection_type: 'lab', slot_date: addDays(T, 1), slot_time: settings.slots[2], items: expect.lines, coupon_code: 'first100' });
   assert.equal(b.coupon_code, 'FIRST100'); assert.equal(Number(b.coupon_discount), 100); assert.equal(Number(b.total), expect.total);
   ctx.b2 = b;
 });
 await test('booking validation errors', async () => {
-  const base = { patient_name: 'X', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'cbc' }] };
+  const base = { patient_name: 'X', collection_type: 'lab', slot_date: addDays(T, 1), slot_time: settings.slots[0], items: [{ id: 'cbc' }] };
   await rejects(A.createBooking({ ...base, coupon_code: 'BOGUS' }), /not valid/);
   await rejects(A.createBooking({ ...base, coupon_code: 'FIRST100' }), /minimum order/); // CBC alone < 500
   await rejects(A.createBooking({ ...base, items: [] }), /at least one/);
@@ -136,9 +151,14 @@ await test('booking validation errors', async () => {
   await rejects(A.createBooking({ ...base, slot_date: addDays(T, 60) }), /choose a date/);
   await rejects(A.createBooking({ ...base, collection_type: 'home', address: '' }), /address/);
   await rejects(A.createBooking({ ...base, coupon_code: 'off-puja' }), /not valid/);
+  await rejects(A.createBooking({ ...base, slot_time: '03:00 – 04:00 AM' }), /time slots/);
+  await rejects(A.createBooking({ ...base, slot_time: '' }), /time slots/);
+  const ist = new Date(Date.now() + 5.5 * 3600e3), nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  if (nowMin > 7 * 60) await rejects(A.createBooking({ ...base, slot_date: T, slot_time: settings.slots[0] }), /already started/);
+  assert.notEqual((await A.createBooking({ ...base, booking_no: 'TD1' })).booking_no, 'TD1', 'the database sets the booking number');
 });
 await test('cannot book for someone else’s family member or with someone else’s prescription', async () => {
-  const base = { patient_name: 'X', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }] };
+  const base = { patient_name: 'X', collection_type: 'lab', slot_date: addDays(T, 1), slot_time: settings.slots[0], items: [{ id: 'cbc' }] };
   await rejects(B.createBooking({ ...base, family_member_id: ctx.famA.id }), /not allowed/);
   await rejects(B.createBooking({ ...base, prescription_path: `${ctx.A.id}/x.jpg` }), /not allowed/);
 });
@@ -146,15 +166,15 @@ await test('no slot limit by default: many home bookings in the same slot', asyn
   assert.equal(Number(settings.slot_capacity) || 0, 0);
   const day = addDays(T, 2), slot = settings.slots[0];
   for (let i = 0; i < 6; i++) await B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
-  assert.ok((await guest.slotCounts(day))[slot] >= 6);
+  assert.ok((await B.slotCounts(day))[slot] >= 6);
 });
 await test('optional slot limit (admin setting) is enforced when switched on', async () => {
   const cap = 2;
   await admin.saveSettings({ slot_capacity: cap });
   const { slot_date: day, slot_time: slot } = await freeSlot(cap);
-  const before = (await guest.slotCounts(day))[slot] || 0;
+  const before = (await B.slotCounts(day))[slot] || 0;
   for (let i = before; i < cap; i++) await B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
-  assert.equal((await guest.slotCounts(day))[slot], cap);
+  assert.equal((await B.slotCounts(day))[slot], cap);
   await rejects(B.createBooking({ patient_name: 'B', collection_type: 'home', address: 'B road', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] }), /slot is full/);
   // lab visits aren't limited
   await B.createBooking({ patient_name: 'B', collection_type: 'lab', slot_date: day, slot_time: slot, items: [{ id: 'cbc' }] });
@@ -163,6 +183,13 @@ await test('optional slot limit (admin setting) is enforced when switched on', a
 await test('customers see only their own bookings', async () => {
   const mine = await A.listMyBookings();
   assert.ok(mine.length >= 2 && mine.every((b) => b.user_id === ctx.A.id));
+  for (const k of ['admin_notes', 'referred_by', 'referrer_id', 'drawn_by', 'collector_id', 'sample_fee', 'sample_partner_id']) assert.ok(!(k in mine[0]), `customer reads ${k}`);
+  const rawA0 = createClient(URL_, ANON, { auth: { persistSession: false } });
+  assert.ifError((await rawA0.auth.signInWithPassword({ email: `91${phones.A}@${CFG.PHONE_LOGIN_DOMAIN}`, password: 'passA123' })).error);
+  const { data: rawRows } = await rawA0.from('bookings').select('id');
+  assert.equal((rawRows || []).length, 0, 'customer reads the bookings table itself');
+  const { error: viewWrite } = await rawA0.from('my_bookings').update({ total: 0 }).eq('id', ctx.b1.id);
+  assert.ok(viewWrite, 'customer wrote through my_bookings');
   assert.equal((await A.getBooking(ctx.b1.id)).id, ctx.b1.id);
   await rejects(B.getBooking(ctx.b1.id), /Not found/);
   assert.ok((await B.listBookings()).every((b) => b.user_id === ctx.B.id), 'B sees others via listBookings');
@@ -170,6 +197,13 @@ await test('customers see only their own bookings', async () => {
 await test('customer cannot update booking status/prices', async () => {
   await rejects(A.updateBooking(ctx.b1.id, { status: 'completed', total: 0 }));
   assert.equal((await A.getBooking(ctx.b1.id)).status, 'pending');
+});
+await test('limits: open bookings per account, home collection switched off', async () => {
+  const one = { patient_name: 'Lim', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: 'cbc' }] };
+  await admin.saveSettings({ max_open_bookings: 1 });
+  try { await rejects(A.createBooking(one), /bookings waiting/); } finally { await admin.saveSettings({ max_open_bookings: 200 }); }
+  await admin.saveSettings({ home_collection_enabled: false });
+  try { await rejects(A.createBooking({ ...one, collection_type: 'home', address: 'Road 1' }), /Home collection isn/); } finally { await admin.saveSettings({ home_collection_enabled: true }); }
 });
 await test('cancel own booking; not twice; not others’', async () => {
   await rejects(B.cancelBooking(ctx.b2.id), /no longer/);
@@ -201,7 +235,7 @@ await test('admin catalogue: add, edit price, hide, bulk update, delete', async 
   await admin.saveItem({ ...it, price: 700, active: false });
   assert.ok(!(await guest.listItems()).some((i) => i.id === it.id), 'hidden item visible to public');
   assert.ok((await admin.listItems({ includeInactive: true })).some((i) => i.id === it.id));
-  await rejects(A.createBooking({ patient_name: 'x', collection_type: 'lab', slot_date: T, items: [{ id: it.id }] }), /no longer available/);
+  await rejects(A.createBooking({ patient_name: 'x', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: it.id }] }), /no longer available/);
   await admin.deleteItem(it.id);
   assert.ok(!(await admin.listItems({ includeInactive: true })).some((i) => i.id === it.id));
 });
@@ -312,7 +346,7 @@ await test('customer uploads prescription; admin can view; others cannot; custom
   const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'rx.jpg', { type: 'image/jpeg' });
   const path = await A.uploadPrescription(file);
   assert.ok(path.startsWith(ctx.A.id + '/'));
-  const b = await A.createBooking({ patient_name: 'A', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], prescription_path: path });
+  const b = await A.createBooking({ patient_name: 'A', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: 'cbc' }], prescription_path: path });
   assert.equal(b.prescription_path, path);
   assert.equal((await fetch(await admin.prescriptionUrl(path))).status, 200);
   await rejects(B.prescriptionUrl(path));
@@ -336,7 +370,14 @@ await test('book with only a prescription: priced at zero until the lab sets the
 
 console.log('\nPasswords');
 await test('customer changes own password', async () => {
-  await B.changePassword('passB234');
+  await rejects(B.changePassword('passB234', 'wrong-one1'), /current password/);
+  await B.changePassword('passB234', 'passB123');
+  // the Auth API's own update (any signed-in session could call it) no longer changes the password
+  const rawB = createClient(URL_, ANON, { auth: { persistSession: false } });
+  assert.ifError((await rawB.auth.signInWithPassword({ email: `91${phones.B}@${CFG.PHONE_LOGIN_DOMAIN}`, password: 'passB234' })).error);
+  await rawB.auth.updateUser({ password: 'takenOver9' });
+  await rejects(newApi().signIn({ phone: phones.B, password: 'takenOver9' }), /Wrong phone/);
+  await newApi().signIn({ phone: phones.B, password: 'passB234' });
   await newApi().signIn({ phone: phones.B, password: 'passB234' });
 });
 await test('admin resets customer password; customers cannot', async () => {
@@ -360,19 +401,26 @@ const rawClient = async (phone, password) => {
 };
 const rawA = await rawClient(phones.A, 'resetA99');
 const rawAnon = await rawClient();
+// a customer can insert a booking but not read the table: read it back as the service role
+const rawInsert = async (client, row) => {
+  const id = crypto.randomUUID();
+  const { error } = await client.from('bookings').insert({ ...row, id });
+  if (error) return { data: null, error };
+  return service.from('bookings').select('*').eq('id', id).single();
+};
 const denied = async (q, label) => {
   const { data, error } = await q;
   const ok = error || (Array.isArray(data) && data.length === 0) || data === null;
   assert.ok(ok, `${label}: expected denial, got ${JSON.stringify(data)?.slice(0, 120)}`);
 };
 await test('cannot insert booking for another user / with report / as completed / anonymously', async () => {
-  const base = { patient_name: 'X', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }] };
-  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.B.id }).select(), 'other user');
-  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, report_path: 'x' }).select(), 'report_path');
-  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, status: 'completed' }).select(), 'status');
-  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, admin_notes: 'vip' }).select(), 'admin_notes');
-  await denied(rawA.from('bookings').insert({ ...base, user_id: null }).select(), 'null user');
-  await denied(rawAnon.from('bookings').insert({ ...base }).select(), 'anon');
+  const base = { patient_name: 'X', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: 'cbc' }] };
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.B.id }), 'other user');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, report_path: 'x' }), 'report_path');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, status: 'completed' }), 'status');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: ctx.A.id, admin_notes: 'vip' }), 'admin_notes');
+  await denied(rawA.from('bookings').insert({ ...base, user_id: null }), 'null user');
+  await denied(rawAnon.from('bookings').insert({ ...base }), 'anon');
 });
 await test('cannot update/delete bookings or invoices directly', async () => {
   await denied(rawA.from('bookings').update({ total: 1 }).eq('id', ctx.b1.id).select(), 'update booking');
@@ -425,7 +473,7 @@ const homeBooking = (extra = {}) => {
   const it = items.find((i) => i.id === 'cbc');
   const t = cartTotals([it], offers, null, settings, 'home');
   return { patient_name: 'Home Visit', patient_age: 50, patient_gender: 'F', phone: phones.A, collection_type: 'home', address: 'Ward 5, Falakata',
-    slot_date: T, slot_time: settings.slots[settings.slots.length - 1], items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
+    slot_date: D, slot_time: settings.slots[settings.slots.length - 1], items: t.lines, subtotal: t.subtotal, offer_discount: t.offerDiscount,
     coupon_code: null, coupon_discount: 0, home_charge: t.homeCharge, total: t.total, ...extra };
 };
 await test('settings have both labs; customer booking defaults to the first lab, unknown lab rejected, collector fields ignored', async () => {
@@ -434,11 +482,11 @@ await test('settings have both labs; customer booking defaults to the first lab,
   assert.equal(ctx.h1.lab_id, 'falakata');
   assert.equal(Number(ctx.h1.lat), 26.512345);
   await rejects(A.createBooking(homeBooking({ lab_id: 'kolkata' })), /choose one of our labs/);
-  const { data, error } = await rawA.from('bookings').insert({ ...homeBooking({ lab_id: 'jateswar' }), user_id: ctx.A.id, collector_id: ctx.A.id, route_order: 1, amount_collected: 99, collected_mode: 'Cash', collected_at: new Date().toISOString() }).select().single();
+  const { data, error } = await rawInsert(rawA, { ...homeBooking({ lab_id: 'jateswar' }), user_id: ctx.A.id, collector_id: ctx.A.id, route_order: 1, amount_collected: 99, collected_mode: 'Cash', collected_at: new Date().toISOString() });
   assert.ifError(error);
   assert.equal(data.lab_id, 'jateswar'); assert.equal(data.collector_id, null); assert.equal(data.amount_collected, null); assert.equal(data.collected_at, null);
   ctx.h2 = data;
-  await denied(rawA.from('bookings').insert({ ...homeBooking(), user_id: ctx.A.id, lat: 26.5 }).select(), 'half a location');
+  await denied(rawA.from('bookings').insert({ ...homeBooking(), user_id: ctx.A.id, lat: 26.5 }), 'half a location');
 });
 await test('admin makes an account a collector; customers cannot; admins cannot be demoted here', async () => {
   ctx.C = await C.signUp({ name: 'Collector C', phone: phones.C, password: 'collC123' });
@@ -456,7 +504,7 @@ await test('set_route orders stops; only admins; only real collectors', async ()
   await rejects(A.setRoute([ctx.h1.id], ctx.C.id), /Admin access only/);
   await rejects(admin.setRoute([ctx.h1.id], ctx.B.id), /not a collector/);
   await admin.setRoute([ctx.h2.id, ctx.h1.id], ctx.C.id);
-  const stops = await C.listMyStops(T);
+  const stops = await C.listMyStops(D);
   assert.deepEqual(stops.map((b) => b.id), [ctx.h2.id, ctx.h1.id]);
   assert.deepEqual(stops.map((b) => b.route_order), [1, 2]);
 });
@@ -508,13 +556,13 @@ await test('back to customer: open stops unassigned, done stops keep history, no
   await admin.setRole(ctx.C.id, 'customer');
   const h1 = await admin.getBooking(ctx.h1.id), h2 = await admin.getBooking(ctx.h2.id);
   assert.equal(h1.collector_id, ctx.C.id); assert.equal(h2.collector_id, null); assert.equal(h2.route_order, null);
-  assert.deepEqual(await C.listMyStops(T), []);
+  assert.deepEqual(await C.listMyStops(D), []);
   await rejects(C.markCollected(ctx.h2.id, {}), /Collectors only/);
 });
 
 console.log('\nReferrals & staff incentives');
 const { referralReport, staffReport } = await import('../js/referrals.js');
-await test('only admins manage referrers; guests and customers get names only through public_referrers()', async () => {
+await test('only admins manage referrers; only admins get the names through public_referrers() (the walk-in form)', async () => {
   const tag = phones.A.slice(-4);
   await rejects(A.saveReferrer({ name: `Sneaky ${tag}`, kind: 'pharmacy', incentive_pct: 50 }));
   ctx.ph = await admin.saveReferrer({ kind: 'pharmacy', name: `Live Pharmacy ${tag}`, place: 'Station Road, Falakata', phone: '9800044444', fee_per_sample: 10 });
@@ -534,19 +582,23 @@ await test('only admins manage referrers; guests and customers get names only th
     await denied(cl.from('referrers').insert({ name: 'Raw' }).select(), `${who} inserts referrer`);
     await denied(cl.from('referrers').update({ incentive_pct: 99 }).eq('id', ctx.ph.id).select(), `${who} edits %`);
   }
-  const names = await guest.listReferrerNames();
+  const names = await admin.listReferrerNames();
   const mine = names.find((d) => d.id === ctx.ph.id);
   assert.deepEqual(Object.keys(mine).sort(), ['id', 'kind', 'name', 'place'], 'no phone or incentive % in public_referrers()');
   assert.ok(!names.some((d) => d.id === ctx.docOff.id), 'hidden referrers are not listed');
+  await rejects(guest.listReferrerNames());
+  assert.deepEqual(await A.listReferrerNames(), [], 'customers get no referrer names');
 });
 await test('only staff record the referrer: a customer’s referrer or typed name is dropped; admins link listed ones (name copied), hidden ones too', async () => {
-  const rb = await A.createBooking(homeBooking({ lab_id: 'falakata', referrer_id: ctx.ph.id, referred_by: 'Someone Else' }));
+  const rb0 = await A.createBooking(homeBooking({ lab_id: 'falakata', referrer_id: ctx.ph.id, referred_by: 'Someone Else' }));
+  assert.ok(!('referrer_id' in rb0) && !('referred_by' in rb0), 'customers don’t read who referred them');
+  const rb = await admin.getBooking(rb0.id);
   assert.equal(rb.referrer_id, null); assert.equal(rb.referred_by, '', 'customers can’t say who referred them');
   ctx.rb = await admin.updateBooking(rb.id, { referrer_id: ctx.ph.id });
   assert.equal(ctx.rb.referrer_id, ctx.ph.id); assert.equal(ctx.rb.referred_by, ctx.ph.name);
-  assert.equal((await A.createBooking(homeBooking({ referrer_id: ctx.docOff.id }))).referrer_id, null);
+  assert.equal((await admin.getBooking((await A.createBooking(homeBooking({ referrer_id: ctx.docOff.id }))).id)).referrer_id, null);
   await rejects(admin.updateBooking(rb.id, { referrer_id: '00000000-0000-0000-0000-000000000000' }), /choose from the list|foreign key/);
-  const { data: raw, error } = await rawA.from('bookings').insert({ ...homeBooking({ referred_by: 'Dr. Typed Name' }), user_id: ctx.A.id, drawn_by: ctx.A.id }).select().single();
+  const { data: raw, error } = await rawInsert(rawA, { ...homeBooking({ referred_by: 'Dr. Typed Name' }), user_id: ctx.A.id, drawn_by: ctx.A.id });
   assert.ifError(error);
   assert.equal(raw.drawn_by, null, 'drawn_by ignored for customers'); assert.equal(raw.referrer_id, null); assert.equal(raw.referred_by, '', 'typed name ignored for customers');
   const relinked = await admin.updateBooking(raw.id, { referrer_id: ctx.docOff.id });
@@ -589,7 +641,8 @@ await test('prescriptions: a customer attaches one to their own booking; staff a
   const path = await A.uploadPrescription(rx(), ctx.b1);
   assert.ok(path.startsWith(ctx.A.id + '/'));
   const saved = await A.attachPrescription(ctx.b1.id, path);
-  assert.equal(saved.prescription_path, path); assert.equal(saved.status, ctx.b1.status, 'only the prescription changes');
+  assert.equal(saved.prescription_path, path); assert.equal(saved.status, undefined, 'returns only the prescription');
+  assert.equal((await A.getBooking(ctx.b1.id)).status, ctx.b1.status, 'only the prescription changes');
   assert.equal((await fetch(await A.prescriptionUrl(path))).status, 200);
   await rejects(A.attachPrescription(ctx.b1.id, `${ctx.B.id}/x.jpg`), /again/);
   await rejects(C.attachPrescription(ctx.b1.id, path), /not found/i); // another signed-in customer
@@ -605,7 +658,7 @@ await test('referral report from live data: paid invoices without home charge, 1
   const unpaid = await admin.createInvoice(ctx.rb.id, { home_charge: 100 });
   const inv = await admin.addPayment(unpaid.id, { amount: Number(unpaid.total), mode: 'Cash' });
   assert.equal(inv.payment_status, 'paid');
-  const month = [T.slice(0, 7) + '-01', T];
+  const month = [T.slice(0, 7) + '-01', D];
   const run = async () => referralReport({ referrers: await admin.listReferrers(), bookings: await admin.listBookings(), invoices: await admin.listInvoices(), payouts: await admin.listPayouts(), from: month[0], to: month[1] });
   let r = (await run()).rows.find((x) => x.referrer.id === ctx.ph.id);
   const billed = Number(inv.total) - Number(inv.home_charge);
@@ -638,7 +691,7 @@ await test('staff incentive: collector draws are recorded, staff can’t change 
   const walk = await admin.createBooking({ ...homeBooking({ collection_type: 'lab', address: '' }), user_id: null, source: 'walkin', status: 'sample_collected', drawn_by: st.id });
   assert.equal(walk.drawn_by, st.id, 'admins record who drew a lab sample');
   const people = await admin.listCustomers();
-  const rep = staffReport({ staff: people.filter((p) => p.id === st.id), bookings: await admin.listBookings(), payouts: await admin.listPayouts(), from: T, to: T });
+  const rep = staffReport({ staff: people.filter((p) => p.id === st.id), bookings: await admin.listBookings(), payouts: await admin.listPayouts(), from: T, to: D });
   assert.equal(rep.rows[0].samples, 2);
   const pay = await admin.savePayout({ staff_id: st.id, period_from: T, period_to: T, amount: 80, mode: 'Cash' });
   assert.equal(pay.referrer_id, null);
@@ -744,9 +797,9 @@ await test('no-show: closes a booking before the visit; the advance is always ke
 await test('report sent: a customer can\'t set it on a new booking; the admin marks it, and uploading again clears it', async () => {
   const rawA2 = await rawClient(phones.A, 'resetA99');
   const { data: me } = await rawA2.auth.getUser();
-  const { data, error } = await rawA2.from('bookings').insert({ patient_name: 'Sent test', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: me.user.id, report_sent_at: new Date().toISOString() }).select().single();
+  const { data, error } = await rawInsert(rawA2, { patient_name: 'Sent test', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: 'cbc' }], user_id: me.user.id, report_sent_at: new Date().toISOString() });
   if (!error) assert.equal(data.report_sent_at, null, 'the database clears it for customers');
-  const bk = await A.createBooking({ patient_name: 'Sent test 2', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: T, slot_time: settings.slots[3], items: [{ id: 'cbc' }] });
+  const bk = await A.createBooking({ patient_name: 'Sent test 2', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: D, slot_time: settings.slots[3], items: [{ id: 'cbc' }] });
   assert.equal(bk.report_sent_at ?? null, null);
   const when = new Date().toISOString();
   const u = await admin.updateBooking(bk.id, { report_sent_at: when });
@@ -783,9 +836,9 @@ await test('money: expenses and rent & salaries are admin-only; rent payments ar
   const po = await admin.savePayout({ referrer_id: ph.id, period_from: T, period_to: T, amount: 20, work_note: '1 sample collected' });
   assert.equal(po.work_note, '1 sample collected');
   // the sample partner: admin only, and only a phlebotomist or collection point
-  const bk = await A.createBooking({ patient_name: 'Partner test', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: T, slot_time: settings.slots[3], items: [{ id: 'cbc' }], sample_partner_id: ph.id });
+  const bk = await A.createBooking({ patient_name: 'Partner test', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: D, slot_time: settings.slots[3], items: [{ id: 'cbc' }], sample_partner_id: ph.id });
   assert.equal(bk.sample_partner_id ?? null, null, 'a customer can’t set it');
-  const { data: raw, error: rawErr } = await rawA2.from('bookings').insert({ patient_name: 'Partner raw', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: (await rawA2.auth.getUser()).data.user.id, sample_partner_id: ph.id }).select().single();
+  const { data: raw, error: rawErr } = await rawInsert(rawA2, { patient_name: 'Partner raw', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: 'cbc' }], user_id: (await rawA2.auth.getUser()).data.user.id, sample_partner_id: ph.id });
   if (!rawErr) assert.equal(raw.sample_partner_id, null, 'the database clears it for customers');
   await rejects(admin.updateBooking(bk.id, { sample_partner_id: doc.id }), /phlebotomist or a pharmacy/);
   assert.equal((await admin.updateBooking(bk.id, { sample_partner_id: ph.id })).sample_partner_id, ph.id);
@@ -808,7 +861,7 @@ await test('stock: admin-only; buying adds stock and a Materials expense; the co
   assert.equal(await left(), before + 100);
   await rejects(admin.restock({ lab_id: 'falakata', lines: [{ item_id: edta.id, qty: 0 }] }), /how many you bought/);
   // the costs window, in one call
-  const bk = await A.createBooking({ patient_name: 'Costs test', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: T, slot_time: settings.slots[3], items: [{ id: 'cbc' }] });
+  const bk = await A.createBooking({ patient_name: 'Costs test', phone: phones.A, collection_type: 'lab', lab_id: 'falakata', slot_date: D, slot_time: settings.slots[3], items: [{ id: 'cbc' }] });
   const ph = (await admin.listReferrers()).find((r) => r.kind === 'pharmacy' && Number(r.fee_per_sample) > 0) || await admin.saveReferrer({ kind: 'pharmacy', name: 'Live Stock Point', fee_per_sample: 15 });
   const doc = (await admin.listReferrers()).find((r) => r.kind === 'doctor');
   if (doc) await rejects(admin.saveBookingCosts(bk.id, { sample_partner_id: doc.id }), /phlebotomist or a pharmacy/);
@@ -828,7 +881,7 @@ await test('stock: admin-only; buying adds stock and a Materials expense; the co
   const rawC3 = await rawClient(phones.C, 'collC123');
   await denied(rawC3.from('inventory_moves').select('*'), 'collector reads stock moves');
   // a customer can't mark their own booking's costs done
-  const { data: rb, error: rbErr } = await rawA3.from('bookings').insert({ patient_name: 'Costs raw', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], user_id: (await rawA3.auth.getUser()).data.user.id, costs_checked_at: new Date().toISOString() }).select().single();
+  const { data: rb, error: rbErr } = await rawInsert(rawA3, { patient_name: 'Costs raw', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: 'cbc' }], user_id: (await rawA3.auth.getUser()).data.user.id, costs_checked_at: new Date().toISOString() });
   if (!rbErr) assert.equal(rb.costs_checked_at, null, 'the database clears it for customers');
   // tidy up
   const adj = await admin.addStockMove({ item_id: edta.id, lab_id: 'falakata', qty: -99, note: 'live test' });
@@ -932,7 +985,7 @@ await test('prescription booking and walk-ins: the lab hears about a prescriptio
   assert.equal(n.length, 1); assert.equal(n[0].title, `Prescription booking ${b.booking_no}`); assert.match(n[0].body, /set the tests/);
   await admin.updateBooking(b.id, { status: 'cancelled' });
   mark = await lastNote();
-  const { data: wk, error } = await service.from('bookings').insert({ patient_name: 'Walk Push', collection_type: 'lab', slot_date: T, items: [{ id: 'cbc' }], source: 'walkin', status: 'confirmed' }).select().single();
+  const { data: wk, error } = await service.from('bookings').insert({ patient_name: 'Walk Push', collection_type: 'lab', slot_date: D, slot_time: settings.slots[0], items: [{ id: 'cbc' }], source: 'walkin', status: 'confirmed' }).select().single();
   assert.ifError(error);
   assert.deepEqual(await notesSince(mark), []);
   await service.from('bookings').update({ status: 'cancelled' }).eq('id', wk.id);

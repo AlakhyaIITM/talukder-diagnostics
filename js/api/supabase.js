@@ -10,7 +10,7 @@ function chk({ data, error }) {
   if (error) {
     const msg = error.message || String(error);
     if (/Invalid login credentials/i.test(msg)) throw new Error('Wrong phone number or password');
-    if (/already registered|already been registered|already exists/i.test(msg)) throw new Error('This phone number is already registered. Please log in.');
+    if (/already registered|already been registered|already exists/i.test(msg)) throw new Error('The account could not be made. If you already have one, log in instead.');
     if (/row-level security|violates row-level/i.test(msg)) throw new Error('You are not allowed to do that');
     if (/referrers_fee_kind/.test(msg)) throw new Error('Only a phlebotomist or a pharmacy collection point can have a fee: doctors and labs can’t be paid');
     if (/referrers_no_pct/.test(msg)) throw new Error('Fees are per sample, never a % of the bill');
@@ -48,6 +48,9 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
     profileCache = data;
     return data;
   }
+  // customers read their bookings and bills through my_bookings / my_invoices, which leave out the lab's own
+  // fields (notes, fees, who referred or collected); only admins read the tables themselves
+  const isAdmin = async () => (profileCache ?? await loadProfile())?.role === 'admin';
   async function requireUid() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) throw new Error('Please log in first');
@@ -75,8 +78,16 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
       chk(await sb.auth.signInWithPassword({ email: phoneEmail(phone), password }));
       return loadProfile();
     },
-    async signOut() { await sb.auth.signOut(); profileCache = null; },
-    async changePassword(newPassword) { chk(await sb.auth.updateUser({ password: newPassword })); },
+    async signOut() {
+      // with no connection the server call fails and supabase-js keeps the session: forget it on this phone anyway
+      const r = await sb.auth.signOut().catch((error) => ({ error }));
+      if (r?.error) await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+      profileCache = null;
+    },
+    /** The database checks the current password (change_my_password), not only this page. */
+    async changePassword(newPassword, currentPassword) {
+      chk(await sb.rpc('change_my_password', { current_password: String(currentPassword || ''), new_password: String(newPassword || '') }));
+    },
     async updateProfile(patch) {
       const id = await requireUid();
       const { role, phone, id: _i, created_at, lab_id, incentive_per_sample, ...safe } = patch;
@@ -104,11 +115,15 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
      * user may see (row-level security applies). Returns a function that stops watching.
      */
     watch(tables, cb) {
-      const ch = sb.channel(`live-${Math.random().toString(36).slice(2)}`);
-      for (const table of tables) {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => cb({ table, type: p.eventType, row: p.eventType === 'DELETE' ? p.old : p.new }));
-      }
-      ch.subscribe();
+      // admin-live is a private channel: the database sends each change of these tables to it (admin_live()),
+      // and only admins may join it (policy on realtime.messages)
+      const want = new Set(tables);
+      const ch = sb.channel('admin-live', { config: { private: true } });
+      ch.on('broadcast', { event: '*' }, ({ payload: p }) => {
+        if (!p || !want.has(p.table)) return;
+        cb({ table: p.table, type: p.operation, row: p.operation === 'DELETE' ? p.old_record : p.record });
+      });
+      sb.realtime.setAuth().catch(() => {}).finally(() => ch.subscribe());
       return () => { sb.removeChannel(ch); };
     },
 
@@ -168,12 +183,16 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
       const uidNow = await requireUid();
       const isAdmin = (profileCache ?? await loadProfile())?.role === 'admin';
       const row = clean({ ...payload, user_id: isAdmin ? (payload.user_id || null) : uidNow, source: isAdmin ? (payload.source || 'walkin') : 'online' });
-      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'drawn_by', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode', 'report_sent_at', 'sample_partner_id', 'costs_checked_at']) delete row[k]; } // the database enforces this too
-      return chk(await sb.from('bookings').insert(row).select().single());
+      if (!isAdmin) { row.status = 'pending'; for (const k of ['report_path', 'invoice_id', 'admin_notes', 'drawn_by', 'collector_id', 'route_order', 'collected_at', 'amount_collected', 'collected_mode', 'report_sent_at', 'sample_partner_id', 'costs_checked_at', 'sample_fee', 'booking_no']) delete row[k]; } // the database enforces this too
+      if (isAdmin) return chk(await sb.from('bookings').insert(row).select().single());
+      // a customer can't read the table, only my_bookings: insert, then read the booking back from there
+      row.id = crypto.randomUUID();
+      chk(await sb.from('bookings').insert(row));
+      return chk(await sb.from('my_bookings').select('*').eq('id', row.id).single());
     },
     async listMyBookings() {
       const id = await requireUid();
-      return chk(await sb.from('bookings').select('*').eq('user_id', id).order('created_at', { ascending: false }));
+      return chk(await sb.from('my_bookings').select('*').eq('user_id', id).order('created_at', { ascending: false }));
     },
     async listBookings() {
       return fetchAll(() => sb.from('bookings').select('*').order('created_at', { ascending: false }).order('id'));
@@ -183,7 +202,7 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
       if (!ids.length) return [];
       return chk(await sb.from('bookings').update({ referrer_id: referrerId || null, updated_at: new Date().toISOString() }).in('id', ids).select());
     },
-    async getBooking(id) { return chk(await sb.from('bookings').select('*').eq('id', id).single()); },
+    async getBooking(id) { return chk(await sb.from(await isAdmin() ? 'bookings' : 'my_bookings').select('*').eq('id', id).single()); },
     async updateBooking(id, patch) {
       return chk(await sb.from('bookings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select().single());
     },
@@ -278,9 +297,9 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
       chk(await sb.from('invoices').delete().eq('id', id).select('id').single());
       if (inv.booking_id) await this.updateBooking(inv.booking_id, { invoice_id: null });
     },
-    async getInvoice(id) { return chk(await sb.from('invoices').select('*').eq('id', id).single()); },
+    async getInvoice(id) { return chk(await sb.from(await isAdmin() ? 'invoices' : 'my_invoices').select('*').eq('id', id).single()); },
     async listInvoices() { return fetchAll(() => sb.from('invoices').select('*').order('created_at', { ascending: false }).order('id')); },
-    async listMyInvoices() { const id = await requireUid(); return chk(await sb.from('invoices').select('*').eq('user_id', id)); },
+    async listMyInvoices() { const id = await requireUid(); return chk(await sb.from('my_invoices').select('*').eq('user_id', id)); },
 
     // ---------- referrals & staff incentives ----------
     /** Anyone: active referrers' names for the checkout picker (the table itself is admin-only). */
@@ -374,7 +393,7 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
       const other = newClient();
       const { data, error } = await other.auth.signUp({ email: phoneEmail(phone), password, options: { data: { name: String(name).trim(), phone } } });
       if (error) {
-        if (/already registered|already been registered|already exists/i.test(error.message)) throw new Error('This phone number already has an account. Open Patients and choose “Make phlebotomist”.');
+        if (/already registered|already been registered|already exists/i.test(error.message)) throw new Error('This number already has an account. Check with the phlebotomist that it is theirs, then in Patients reset its password, give it to them in person and choose “Make phlebotomist”.');
         chk({ error });
       }
       await other.auth.signOut().catch(() => {});

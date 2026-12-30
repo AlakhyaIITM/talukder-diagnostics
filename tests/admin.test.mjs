@@ -358,6 +358,8 @@ await test('walk-in booking for an existing customer shows in their dashboard', 
   await A.fill('#wk-search', 'cbc'); await A.click('#wk-results [data-add="cbc"]');
   assert.equal(await A.$$eval('#wk-items li', (l) => l.length), 2);
   await A.selectOption('#wk-status', 'sample_collected');
+  assert.equal(await A.isChecked('#wk-match [name=link_account]'), false, 'not linked until staff check with the patient');
+  await A.check('#wk-match [name=link_account]');
   await A.click('#walkin [type=submit]');
   await hashIs(A, /#\/admin\/booking\//); await toastHas(A, /created/);
   const d = await db(A);

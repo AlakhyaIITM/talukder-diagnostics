@@ -45,14 +45,18 @@ export function priceOf(item, offers) {
   return { base, final, discount: bestDisc, offer: best, mrp, pctOff };
 }
 
-/** Check a coupon against a cart amount. Returns {ok, discount, message}. */
-export function applyCoupon(coupon, amount) {
+/**
+ * Check a coupon against a cart amount. Returns {ok, discount, message}.
+ * base: the part of the amount the coupon applies to (its tests / packages / chosen items); same as price_booking().
+ */
+export function applyCoupon(coupon, amount, base = amount) {
   if (!coupon) return { ok: false, discount: 0, message: 'Invalid coupon' };
   if (!offerIsLive(coupon)) return { ok: false, discount: 0, message: 'This coupon has expired' };
   if (coupon.min_order && amount < coupon.min_order) {
     return { ok: false, discount: 0, message: `Add items worth ₹${coupon.min_order} or more to use this coupon` };
   }
-  return { ok: true, discount: discountOn(amount, coupon.discount_type, coupon.value, coupon.max_discount), message: '' };
+  if (!(base > 0)) return { ok: false, discount: 0, message: 'This coupon doesn’t apply to the tests in your cart' };
+  return { ok: true, discount: discountOn(base, coupon.discount_type, coupon.value, coupon.max_discount), message: '' };
 }
 
 /**
@@ -68,7 +72,8 @@ export function cartTotals(items, offers, coupon, settings, collection) {
   const subtotal = r2(lines.reduce((s, l) => s + l.price, 0));
   const afterOffers = r2(lines.reduce((s, l) => s + l.final, 0));
   const offerDiscount = r2(subtotal - afterOffers);
-  const c = coupon ? applyCoupon(coupon, afterOffers) : { ok: false, discount: 0 };
+  const couponBase = coupon ? r2(lines.filter((l) => offerAppliesTo(coupon, l)).reduce((s, l) => s + l.final, 0)) : 0;
+  const c = coupon ? applyCoupon(coupon, afterOffers, couponBase) : { ok: false, discount: 0 };
   const couponDiscount = c.ok ? c.discount : 0;
   const afterCoupon = r2(afterOffers - couponDiscount);
   let homeCharge = 0, homeFee = 0;

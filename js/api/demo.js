@@ -314,7 +314,7 @@ export const demoApi = {
     return profileOf(u);
   },
   async signOut() { load().session = null; save(); emit(); },
-  async changePassword(newPassword) { const u = requireUser(); if (String(newPassword || '').length < 8) throw new Error('Password must be at least 8 characters'); u.password = newPassword; save(); },
+  async changePassword(newPassword, currentPassword) { const u = requireUser(); if (currentPassword !== undefined && currentPassword !== u.password) throw new Error('The current password is wrong'); if (String(newPassword || '').length < 8) throw new Error('Password must be at least 8 characters'); u.password = newPassword; save(); },
   async updateProfile(patch) {
     const u = requireUser(); const { role, id, phone, lab_id, incentive_per_sample, ...safe } = patch;
     Object.assign(u, safe); save(); emit(); return profileOf(u);
@@ -823,7 +823,7 @@ export const demoApi = {
     if (!String(name || '').trim()) throw new Error('Enter the name');
     if (!/^[0-9]{10}$/.test(phone)) throw new Error('Enter a 10-digit mobile number');
     if (String(password || '').length < 8) throw new Error('The password needs at least 8 characters');
-    if (d.users.some((u) => u.phone === phone)) throw new Error('This phone number already has an account. Open Patients and choose “Make phlebotomist”.');
+    if (d.users.some((u) => u.phone === phone)) throw new Error('This number already has an account. Check with the phlebotomist that it is theirs, then in Patients reset its password, give it to them in person and choose “Make phlebotomist”.');
     const u = { id: uid(), name: String(name).trim(), phone, password, role: 'collector', lab_id: lab_id || '', gender: '', dob: '', address: '', email: '', created_at: nowISO() };
     d.users.push(u); save(); return profileOf(u);
   },

@@ -78,6 +78,7 @@ export default async function offersPage(root) {
         <div class="field-row">
           <div class="field"><label for="of-applies">Applies to</label><select id="of-applies" name="applies_to">${Object.entries(APPLIES).map(([k, v]) => html`<option value="${k}" ${o.applies_to === k ? 'selected' : ''}>${v}</option>`)}</select></div>
           <div class="field"><label for="of-min">Minimum order (₹)</label><input id="of-min" name="min_order" type="number" inputmode="numeric" min="0" value="${o.min_order ?? ''}" placeholder="None"></div>
+          <div class="field"><label for="of-uses">Uses per customer</label><input id="of-uses" name="uses_per_customer" type="number" inputmode="numeric" min="1" step="1" value="${o.uses_per_customer ?? ''}" placeholder="No limit" aria-describedby="of-uses-hint"><span class="hint" id="of-uses-hint">Coupons only: how many bookings one account can use it on.</span></div>
         </div>
         <div class="field" id="of-items-box" ${o.applies_to === 'selected' ? '' : 'hidden'}><span class="label">Items</span>
           <input class="input" type="search" id="of-items-q" placeholder="Filter…" aria-label="Filter items" autocomplete="off">
@@ -112,6 +113,7 @@ export default async function offersPage(root) {
         ...(o.id ? { id: o.id } : {}), title: d.title, description: d.description, discount_type: d.discount_type, value: d.value,
         max_discount: d.max_discount || null, min_order: d.min_order || null, applies_to: d.applies_to,
         item_ids: d.applies_to === 'selected' ? d.item_ids : [], coupon_code: code,
+        uses_per_customer: code && Number(d.uses_per_customer) >= 1 ? Math.round(Number(d.uses_per_customer)) : null,
         start_date: d.start_date || null, end_date: d.end_date || null, active: d.active, show_banner: d.show_banner,
       };
       const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');

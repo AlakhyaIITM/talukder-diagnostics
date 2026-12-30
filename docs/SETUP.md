@@ -33,12 +33,19 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    20. `supabase/migrations/20270110000000_password_length.sql`: passwords need at least 8 characters
    21. `supabase/migrations/20270111000000_policy_split.sql`: one read rule per table (Supabase performance advisor; no visible change)
    22. `supabase/migrations/20270112000000_rls_initplan.sql`: the access rules check the role once per request instead of once per row (no visible change)
+       - then `supabase/migrations/20270114000003_referrer_names_admin_only.sql`: only staff get the list of referrer names (the walk-in form)
    23. `supabase/migrations/20270113000000_push.sql`: phone notifications (the messages, who gets them, and the 15-minute schedule). Nothing is sent until section 5 is done.
+       - then `supabase/migrations/20270114000000_push_caller_secret.sql`: only the database can call the notification function (no visible change)
    24. `supabase/migrations/20270113000001_push_tidy.sql`: fixes from Supabase's security advisor for the notifications (no visible change)
+       - then `supabase/migrations/20270114000001_helpers_not_in_api.sql`: helper functions no page calls are taken off the API (no visible change)
    25. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
+       - then `supabase/migrations/20270114000002_no_anon_writes.sql`: visitors who are not signed in can only read (no visible change)
+       - then `supabase/migrations/20270114000004_server_checks.sql`: the database checks what the browser sends (time slots, coupons, booking numbers, limits per account), customers no longer see the lab's own fields (notes, fees, who referred or collected), sign-up needs a matching phone, a password change needs the current password, and admin live updates use a private channel. Accounts can no longer be made from the Supabase dashboard without a phone: make them on the website.
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.) On the same page set **Minimum password length** to **8**, as the website asks for.
+   Leave **Authentication → Emails → SMTP Settings → custom SMTP** off: every customer's login address is the lab's Gmail with their number added, so any login or reset e-mail would land in that inbox.
+   **Realtime → Settings**: turn **off** "Allow public access". The admin's live updates use a private channel that only admins can join.
 5. **Project Settings → API**: copy the **Project URL** and the **anon public** key. Never copy the `service_role` key anywhere.
 
 ## 2. Website
@@ -129,6 +136,7 @@ Messages to phones (new bookings for the owner, visits for phlebotomists, "repor
    - `VAPID_PRIVATE_KEY`: the private value
    - `VAPID_SUBJECT`: `mailto:` followed by the lab's email, e.g. `mailto:talukders.diagnostics@gmail.com`
 3. **Deploy the function** with "Verify JWT" **off**: it is called by the database, not by people, and it only ever sends a message the database has written, once. With the Supabase CLI: `npx supabase functions deploy send-push --no-verify-jwt --project-ref <ref>`. Or, in the dashboard: **Edge Functions → Deploy a new function → Via editor**, name it `send-push`, paste `supabase/functions/send-push/index.ts`, and turn off "Verify JWT" in its settings.
+   The function still refuses every call but the database's own: the database sends a secret that only the database and the function can read (in `public.push_config`, set up by `20270114000000_push_caller_secret.sql` in part 1). Run that file before deploying this version of the function, or the function refuses the database's calls too.
 4. **Tell the database where the function is.** In **SQL Editor** (with your project's address):
    ```sql
    insert into public.push_config (id, function_url) values (1, 'https://<ref>.supabase.co/functions/v1/send-push')

@@ -19,7 +19,7 @@ const p = await (await browser.newContext({ viewport: { width: 1280, height: 900
 const errs = [];
 p.on('pageerror', (e) => errs.push(e.message));
 // failed HTTP calls, except the deliberate wrong-password login (Supabase answers 400 invalid_grant)
-p.on('response', (r) => { if (r.status() >= 400 && !(r.status() === 400 && /\/auth\/v1\/token\?grant_type=password/.test(r.url()) && expectBadLogin)) errs.push(`${r.status()} ${r.request().method()} ${r.url().replace(B, '/')}`); });
+p.on('response', (r) => { if (r.status() >= 400 && !(r.status() === 400 && /\/auth\/v1\/token\?grant_type=password|\/rpc\/change_my_password/.test(r.url()) && expectBadLogin)) errs.push(`${r.status()} ${r.request().method()} ${r.url().replace(B, '/')}`); });
 let expectBadLogin = false;
 await p.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body:
   `export const CONFIG = { SUPABASE_URL: '${env.API_URL}', SUPABASE_ANON_KEY: '${env.ANON_KEY}', PHONE_LOGIN_DOMAIN: 'phone.talukderdiagnostics.in', COUNTRY_CODE: '91', CURRENCY: 'INR' }; export const DEMO_MODE = false;` }));
@@ -111,6 +111,7 @@ try {
   // walk-in for the smoke customer → linked to their account; then move it along
   await p.goto(B + '#/admin/new'); await p.waitForSelector('#walkin');
   await p.fill('#wk-phone', phone); await p.waitForSelector('#wk-match.ok');
+  await p.check('#wk-match [name=link_account]'); // staff checked with the patient that the account is theirs
   await p.fill('#wk-search', 'cbc'); await p.click('#wk-results [data-add="cbc"]');
   await p.click('#walkin [type=submit]'); await hash('admin/booking/');
   await p.click('.sheet-step [data-act="collect"]'); await p.waitForSelector('#collect-form');
@@ -156,7 +157,8 @@ try {
   const cust = createClient(env.API_URL, env.ANON_KEY, { auth: { persistSession: false } });
   const li = await cust.auth.signInWithPassword({ email: `91${phone}@phone.talukderdiagnostics.in`, password: 'fresh123' });
   if (li.error) throw new Error('customer could not log in with the reset password: ' + li.error.message);
-  const own = await cust.from('invoices').select('id, invoice_no');
+  if ((await cust.from('invoices').select('id')).data?.length) throw new Error('a customer read the invoices table');
+  const own = await cust.from('my_invoices').select('id, invoice_no');
   if (own.error || own.data.length !== 1 || own.data[0].id !== invRow.data.id) throw new Error('customer should see exactly their one invoice: ' + JSON.stringify(own.data || own.error));
   step('admin password reset (RPC) → customer logs in with it and sees only their invoice');
 

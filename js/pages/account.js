@@ -245,7 +245,6 @@ async function bookingDetail(root, id, shell) {
             <div><dt>${home ? 'Home collection' : 'Lab visit'}</dt><dd>${fmtDate(b.slot_date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${b.slot_time}</dd></div>
             <div><dt>${home ? 'Address' : 'Lab'}</dt><dd>${home ? b.address : (labById(s, b.lab_id) ? `${labById(s, b.lab_id).name} · ${labById(s, b.lab_id).address}` : s.address)}</dd></div>
             <div><dt>Contact</dt><dd>+91 ${b.phone}</dd></div>
-            ${b.referred_by ? html`<div><dt>Referred by</dt><dd>${b.referred_by}</dd></div>` : ''}
             ${b.notes ? html`<div><dt>Notes</dt><dd>${b.notes}</dd></div>` : ''}
             ${b.prescription_path ? html`<div><dt>Prescription</dt><dd><button class="link-btn" data-rx>View prescription</button></dd></div>` : ''}
           </dl>
@@ -506,8 +505,9 @@ async function profileView(root, shell) {
     if (d.next === d.current) return showErr(form, 'The new password is the same as the current one.', 'next');
     const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Updating…');
     try {
-      try { await api.signIn({ phone: p.phone, password: d.current }); } catch { throw Object.assign(new Error('Current password is wrong.'), { field: 'current' }); }
-      await api.changePassword(d.next);
+      try { await api.changePassword(d.next, d.current); } catch (ex) {
+        throw /current password/i.test(ex.message) ? Object.assign(new Error('Current password is wrong.'), { field: 'current' }) : ex;
+      }
       form.reset(); toast('Password updated');
     } catch (ex) { showErr(form, ex.message, ex.field); }
     busy(btn, false);

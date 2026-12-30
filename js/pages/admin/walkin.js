@@ -105,7 +105,9 @@ export default async function walkin(root, { query }) {
     const warn = $('#wk-black', root); reveal(warn, !!listed);
     if (listed) warn.textContent = `Blacklisted: ${listed.name || 'this patient'} ${Number(listed.amount_due) > 0 ? `left ₹${Number(listed.amount_due).toLocaleString('en-IN')} unpaid${listed.reason ? ` (${listed.reason})` : ''}. Ask them to clear it first` : `missed a booking${listed.reason ? ` (${listed.reason})` : ''}. Consider asking for an advance`}; you can still book if you choose.`;
     if (st.customer) {
-      hint.innerHTML = html`${icon('check')} Account found: <b>${st.customer.name}</b>. The booking will show in their dashboard.`.s;
+      // anyone can sign up with any number, so the account may not be the patient's: staff ask first
+      hint.innerHTML = html`${icon('check')} Account found: <b>${st.customer.name}</b>.
+        <label class="check"><input type="checkbox" name="link_account"> The patient says this account is theirs: show the booking in its dashboard</label>`.s;
       hint.classList.add('ok');
       const c = st.customer;
       if (!form.elements.patient_name.value) form.elements.patient_name.value = c.name;
@@ -113,7 +115,7 @@ export default async function walkin(root, { query }) {
       if (!form.elements.gender.value && c.gender) form.elements.gender.value = c.gender;
       if (!form.elements.address.value && c.address) form.elements.address.value = c.address;
     } else {
-      hint.textContent = validPhone(ph) ? 'No account with this number: it will be saved as a walk-in booking.' : 'If the number has an account, the booking shows in their dashboard.';
+      hint.textContent = validPhone(ph) ? 'No account with this number: it will be saved as a walk-in booking.' : 'If the number has an account, you can show the booking in its dashboard.';
       hint.classList.remove('ok');
     }
   };
@@ -158,7 +160,7 @@ export default async function walkin(root, { query }) {
     const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
     try {
       const b = await api.createBooking({
-        user_id: st.customer?.id || null, source: 'walkin', status: v('status'),
+        user_id: st.customer && form.elements.link_account?.checked ? st.customer.id : null, source: 'walkin', status: v('status'),
         patient_name: v('patient_name'), patient_age: v('age') === '' ? null : Number(v('age')), patient_gender: v('gender'),
         phone: normalizePhone(v('phone')), collection_type: st.collection, address: st.collection === 'home' ? v('address') : '',
         slot_date: v('slot_date'), slot_time: v('slot_time'), lab_id: v('lab_id'),

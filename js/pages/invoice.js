@@ -70,7 +70,6 @@ export default async function invoicePage(app, { params }) {
             <div><dt>Date</dt><dd>${fmtDate(inv.created_at)}</dd></div>
             ${inv.booking_no ? html`<div><dt>Booking</dt><dd translate="no">${inv.booking_no}</dd></div>` : ''}
             ${inv.slot_date ? html`<div><dt>Sample</dt><dd>${inv.collection_type === 'home' ? 'Home collection' : 'At the lab'}, ${fmtDate(inv.slot_date)}</dd></div>` : ''}
-            ${inv.referred_by && inv.referred_by !== 'Self' ? html`<div><dt>Referred by</dt><dd>${inv.referred_by}</dd></div>` : ''}
           </dl>
         </section>
 
