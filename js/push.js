@@ -12,6 +12,7 @@ export const KINDS = {
   customer: [
     ['booking', 'Booking confirmed, moved or cancelled by the lab'],
     ['reminder', 'A reminder the evening before your visit'],
+    ['sample', 'Your sample has been collected'],
     ['report', 'Your report is ready'],
     ['payment', 'Payment received'],
     ['offers', 'New offers and coupons'],

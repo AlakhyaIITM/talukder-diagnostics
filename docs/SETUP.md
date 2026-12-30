@@ -41,6 +41,7 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    25. `supabase/seed.sql`: the test catalogue, sample offers, settings, and the lab's referrers (Radha Rani Medical, Sourav Shil)
        - then `supabase/migrations/20270114000002_no_anon_writes.sql`: visitors who are not signed in can only read (no visible change)
        - then `supabase/migrations/20270114000004_server_checks.sql`: the database checks what the browser sends (time slots, coupons, booking numbers, limits per account), customers no longer see the lab's own fields (notes, fees, who referred or collected), sign-up needs a matching phone, a password change needs the current password, and admin live updates use a private channel. Accounts can no longer be made from the Supabase dashboard without a phone: make them on the website.
+       - then `supabase/migrations/20270115000000_sample_collected_notice.sql`: the patient gets a message when their sample has been collected.
 
    Every file is safe to run again if something stops halfway.
 4. **Authentication → Sign In / Providers → Email**: turn **off** "Confirm email" and leave "Secure password change" off. (Customers log in with their phone number, and no mail is ever sent.) On the same page set **Minimum password length** to **8**, as the website asks for.

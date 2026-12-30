@@ -930,8 +930,11 @@ await test('a booking’s life sends the right messages to the lab, the patient 
   mark = await lastNote();
   await C.markCollected(bk.id, { amount: 250, mode: 'UPI' });
   n = await notesSince(mark);
-  assert.equal(n.length, 1); assert.equal(n[0].kind, 'collected'); assert.equal(n[0].audience, 'admins');
+  assert.equal(n.length, 2); assert.equal(n[0].kind, 'collected'); assert.equal(n[0].audience, 'admins');
   assert.equal(n[0].title, `Collector C took the sample: ${bk.booking_no}`); assert.match(n[0].body, /₹250 upi taken/);
+  // the patient hears too, without the amount
+  assert.deepEqual([n[1].user_id, n[1].kind, n[1].title], [ctx.A.id, 'sample', 'Sample collected']);
+  assert.ok(!/₹|250/.test(n[1].body)); assert.equal(n[1].url, `#/account/booking/${bk.id}`);
 
   // payments: the patient hears; the other admins hear, but not the one who typed it
   const inv = await admin.createInvoice(bk.id, {});

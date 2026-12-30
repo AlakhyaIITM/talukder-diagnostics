@@ -3,6 +3,7 @@ import { html, render, $, toast, busy, formData, validPhone, normalizePhone, waL
 import { api } from '../api/index.js';
 import { store, notify, isAdmin, isCollector } from '../store.js';
 import { go, setTitle } from '../nav.js';
+import { askAfterLogin } from '../app-card.js';
 
 /** Only allow in-app redirects (#/...), never other sites. */
 function safeNext(query) {
@@ -78,6 +79,7 @@ export default function authPage(root, { path, query }) {
       notify();
       toast(isLogin ? `Welcome back, ${store.profile.name.split(' ')[0]}` : 'Account created');
       go(next || (isAdmin() ? '#/admin' : isCollector() ? '#/collector' : store.cart.length ? '#/checkout' : '#/account'));
+      askAfterLogin(isAdmin() ? 'admin' : isCollector() ? 'collector' : 'customer').catch(() => {});
     } catch (ex) {
       busy(btn, false);
       showError(ex.message);

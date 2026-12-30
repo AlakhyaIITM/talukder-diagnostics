@@ -42,19 +42,20 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
 
   let profileCache = null;
   const PROFILE_KEY = 'td-profile';
+  const keep = globalThis.localStorage || { getItem: () => null, setItem() {}, removeItem() {} }; // none outside a browser
   async function loadProfile() {
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) { profileCache = null; localStorage.removeItem(PROFILE_KEY); return null; }
+    if (!session) { profileCache = null; keep.removeItem(PROFILE_KEY); return null; }
     let data;
     try { data = chk(await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle()); }
     catch (e) {
       // no signal: stay logged in with the last copy of this person's profile (the session itself is kept)
-      const kept = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+      const kept = JSON.parse(keep.getItem(PROFILE_KEY) || 'null');
       if (kept && kept.id === session.user.id && !navigator.onLine) { profileCache = kept; return kept; }
       throw e;
     }
     profileCache = data;
-    if (data) localStorage.setItem(PROFILE_KEY, JSON.stringify(data)); else localStorage.removeItem(PROFILE_KEY);
+    if (data) keep.setItem(PROFILE_KEY, JSON.stringify(data)); else keep.removeItem(PROFILE_KEY);
     return data;
   }
   // customers read their bookings and bills through my_bookings / my_invoices, which leave out the lab's own
@@ -89,7 +90,7 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
     },
     async signOut() {
       // with no connection the server call fails and supabase-js keeps the session: forget it on this phone anyway
-      localStorage.removeItem(PROFILE_KEY);
+      keep.removeItem(PROFILE_KEY);
       const r = await sb.auth.signOut().catch((error) => ({ error }));
       if (r?.error) await sb.auth.signOut({ scope: 'local' }).catch(() => {});
       profileCache = null;
