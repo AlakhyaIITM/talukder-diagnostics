@@ -61,9 +61,9 @@ You need about an hour for parts 1–3. The Google Business Profile (part 4) nee
    Maps work without any key. Optionally, `GOOGLE_MAPS_EMBED_KEY` switches the embedded maps to Google's official Maps Embed API (free and unlimited, but it needs a Google Cloud project with a billing account). If you add one, restrict it in Google Cloud → **Credentials** to the site's address and to the **Maps Embed API** only.
 2. Go to [Cloudflare Pages](https://pages.cloudflare.com) → **Create** → **Connect to Git** → choose this repo.
    - Framework preset: **None**. Build command: *(empty)*. Output directory: `/`.
-   - **Save and deploy.** The site is live at `https://<name>.pages.dev` in a minute. A custom domain can be added later under **Custom domains**.
+   - **Save and deploy.** The site is live at `https://<name>.pages.dev` in a minute. The lab's own domain, `talukdersdiagnostics.in`, is added under **Custom domains** and is the main address.
    - Nothing else to set in Cloudflare: `_headers` (security headers, browser caching of pictures) and `_redirects` (the repo's tests, tools, docs and database files are not served) come with the repo. If the Supabase project ever changes, update its address in `_headers` as well as in `js/config.js`, or the site can't reach it.
-   - Back in Supabase → **Authentication → URL Configuration**: set **Site URL** to the live address (e.g. `https://talukder-diagnostics.pages.dev`, or your domain once added) and add it under **Redirect URLs**.
+   - Back in Supabase → **Authentication → URL Configuration**: set **Site URL** to the live address (`https://talukdersdiagnostics.in`; keep the `*.pages.dev` address too, as it still works) and add it under **Redirect URLs**.
 3. GitHub → this repo → **Settings → Secrets and variables → Actions** → add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (same values). The keep-alive job uses them to stop the free database from pausing after a week without visits.
 
 ## 3. Admin account
@@ -108,7 +108,7 @@ The home page can show Falakata's Google rating and its latest reviews (up to 5,
 3. **APIs & Services → Library →** search **Places API (New)** → **Enable**.
 4. **Keep it free:** **APIs & Services → Places API (New) → Quotas** → set the requests-per-day limit to **30**. 30 a day stays under the free allowance, so the bill can't pass ₹0. When the day's limit is used up, the home page shows your own testimonials instead.
 5. **APIs & Services → Credentials → Create credentials → API key**, then **Edit** the key:
-   - **Application restrictions → Websites:** add your site, e.g. `https://talukder-diagnostics.pages.dev/*` (and your own domain, if you have one).
+   - **Application restrictions → Websites:** add your site, `https://talukdersdiagnostics.in/*` (and the `*.pages.dev` address, which still works).
    - **API restrictions → Restrict key → Places API (New)**.
 6. Paste the key into **Admin → Settings → Google reviews → Google Maps API key → Save**.
 
