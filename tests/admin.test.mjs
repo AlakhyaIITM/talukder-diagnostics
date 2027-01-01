@@ -1089,9 +1089,10 @@ await test('rent & salaries: set up once, pay an advance then the rest, overdue 
     await nav(A, '#/admin/rent'); await A.waitForSelector(li);
     assert.match(await A.textContent(li), /Overdue/);
   }
-  await A.click(`${li} [data-pay]`); await A.waitForSelector('#rent-pay-form');
-  assert.equal(await A.inputValue('#rp-amount'), '5000');
-  await A.click('#rent-pay-form [type=submit]'); await toastHas(A, /₹5,000 paid/);
+  // the open dialog, not the one still leaving (on the 1st nothing above reloads the page in between)
+  await A.click(`${li} [data-pay]`); await A.waitForSelector('.modal-backdrop:not(.closing) #rent-pay-form');
+  assert.equal(await A.inputValue('.modal-backdrop:not(.closing) #rp-amount'), '5000');
+  await A.click('.modal-backdrop:not(.closing) #rent-pay-form [type=submit]'); await toastHas(A, /₹5,000 paid/);
   await A.waitForFunction((s) => /Paid/.test(document.querySelector(s)?.textContent || '') && !/Overdue/.test(document.querySelector(s).textContent), li);
   const pays = (await db(A)).expenses.filter((x) => x.recurring_id === line.id);
   assert.deepEqual(pays.map((x) => [x.category, x.amount, x.for_month.slice(8)]), [['rent', 3000, '01'], ['rent', 5000, '01']]);
