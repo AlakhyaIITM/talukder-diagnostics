@@ -452,7 +452,7 @@ const testimonialCards = (list) => (list.length ? html`<div class="grid grid-3">
   <figure class="card testimonial" style="margin:0">
     <div class="stars" role="img" aria-label="${t.rating || 5} out of 5">${[1, 2, 3, 4, 5].map((n) => icon('star', n <= (t.rating || 5) ? 'on' : ''))}</div>
     <p>“${t.text}”</p>
-    <figcaption><b>${t.name}</b></figcaption>
+    <figcaption class="g-author"><span class="g-initial" aria-hidden="true">${String(t.name || '?').trim().slice(0, 1).toUpperCase()}</span><b>${t.name}</b></figcaption>
   </figure>`)}</div>` : html`<p class="muted" style="margin:0">Been to our lab? Your review on Google helps other families find us.</p>`);
 
 // ---------------------------------------------------------------------
