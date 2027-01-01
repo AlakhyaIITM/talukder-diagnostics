@@ -1,6 +1,6 @@
 // New Year 2027, for one day only: the first time the site is opened on 1 January (India time), confetti
 // bursts from both lower corners and a greeting shows, then everything removes itself. Nothing can be
-// tapped on it, so it never gets in the way. With reduced motion: the greeting alone, no confetti.
+// tapped on it, so it never gets in the way. With reduced motion: fewer pieces drifting slowly down, no bursts.
 // This file, and the two lines in app.js that load it, are deleted after the day.
 const DAY = '2027-01-01';
 const SEEN = 'td_newyear_2027';
@@ -8,10 +8,22 @@ const istToday = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 
 
 export function newYear() {
   if (istToday() !== DAY || navigator.webdriver) return;
-  try { if (localStorage.getItem(SEEN)) return; localStorage.setItem(SEEN, '1'); } catch { return; }
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  greet(still);
-  if (!still) confetti();
+  const again = /[?&]newyear\b/.test(location.search); // ?newyear plays it again (to check it on a phone)
+  try { if (localStorage.getItem(SEEN) && !again) return; } catch { return; }
+  // only while the page is on screen: an app opened behind its start-up screen, or a tab in the background,
+  // waits until it is seen, and counts it as seen only then
+  const play = () => {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', play);
+    try { localStorage.setItem(SEEN, '1'); } catch { /* still show it */ }
+    setTimeout(() => {
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      greet(still);
+      confetti(still);
+    }, 250); // after the first page has drawn
+  };
+  document.addEventListener('visibilitychange', play);
+  play();
 }
 
 function greet(still) {
@@ -31,7 +43,7 @@ function greet(still) {
   setTimeout(() => box.remove(), 4000);
 }
 
-function confetti() {
+function confetti(still) {
   const c = document.createElement('canvas');
   c.setAttribute('aria-hidden', 'true');
   c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:119;pointer-events:none';
@@ -42,8 +54,11 @@ function confetti() {
   const size = () => { W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
   size(); addEventListener('resize', size);
   const colors = ['#0f766e', '#2aa198', '#e0a526', '#f2c14e', '#d9604c', '#7aa6d8'];
-  const n = W < 600 ? 110 : 170;
+  const n = still ? (W < 600 ? 45 : 70) : (W < 600 ? 110 : 170);
   const bits = Array.from({ length: n }, (_, i) => {
+    // reduced motion: no bursts and no spin, a few pieces drift slowly down from the top
+    if (still) return { x: Math.random() * W, y: Math.random() * H * 0.55 - 30, vx: 0, vy: 1.6 + Math.random() * 1.6, w: 6 + Math.random() * 6, h: 8 + Math.random() * 8,
+      r: Math.random() * 6.3, vr: 0, t: 0, vt: 0, col: colors[i % colors.length], delay: 0, calm: true };
     // each piece is aimed: up to somewhere between the middle and the top of this screen, and across a
     // share of its width, so the bursts fill a phone as well as a wide screen (gravity 0.32, drag 1% a frame)
     const left = i % 2 === 0;
@@ -53,17 +68,20 @@ function confetti() {
       r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.3, t: Math.random() * 6.3, vt: 0.08 + Math.random() * 0.12,
       col: colors[i % colors.length], delay: Math.random() * 180 };
   });
-  const start = performance.now(), LIFE = 3800, FADE = 700;
+  const start = performance.now(), LIFE = still ? 4200 : 3800, FADE = 700;
   let last = start;
   const frame = (now) => {
     const dt = Math.min((now - last) / 16.7, 2.5); last = now;
     const age = now - start;
     g.clearRect(0, 0, W, H);
-    g.globalAlpha = age > LIFE - FADE ? Math.max(0, (LIFE - age) / FADE) : 1;
+    g.globalAlpha = age > LIFE - FADE ? Math.max(0, (LIFE - age) / FADE) : still ? Math.min(1, age / 400) : 1; // the calm version fades in where it is
     for (const b of bits) {
       if (age < b.delay) continue;
-      b.vx *= 0.99 ** dt; b.vy = b.vy * 0.99 ** dt + 0.32 * dt; // air drag, then gravity
-      b.x += b.vx * dt + Math.sin(b.t) * 0.6; b.y += b.vy * dt; b.r += b.vr * dt; b.t += b.vt * dt;
+      if (b.calm) b.y += b.vy * dt;
+      else {
+        b.vx *= 0.99 ** dt; b.vy = b.vy * 0.99 ** dt + 0.32 * dt; // air drag, then gravity
+        b.x += b.vx * dt + Math.sin(b.t) * 0.6; b.y += b.vy * dt; b.r += b.vr * dt; b.t += b.vt * dt;
+      }
       if (b.y > H + 20) continue;
       g.save(); g.translate(b.x, b.y); g.rotate(b.r); g.scale(1, Math.cos(b.t)); // the flutter: a flat piece turning over
       g.fillStyle = b.col; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore();
