@@ -13,17 +13,53 @@ import { slotIsPast } from '../slots.js';
 import { RELATIONS, GENDER, ageFromDob } from '../people.js';
 import { go, setTitle } from '../nav.js';
 
-// The address for a GPS point, from OpenStreetMap's free lookup (only the point is sent, when the patient taps
-// "Use my current location"). The house number is often missing, so the patient checks it.
-async function placeName({ lat, lng }) {
+// The address for a GPS point, when the patient taps "Use my current location" (only the point is sent).
+// With the lab's Google key (Admin → Settings, the one the reviews use), Google Maps' nearby places give a
+// landmark and the area, town and PIN: far more than OpenStreetMap knows around Falakata and Jateswar, which
+// is the fallback. The house number is never known, so the patient adds it.
+const LANDMARK = new Set(['school', 'secondary_school', 'primary_school', 'university', 'hospital', 'doctor', 'pharmacy', 'hindu_temple',
+  'mosque', 'church', 'place_of_worship', 'bank', 'atm', 'post_office', 'police', 'train_station', 'bus_station', 'transit_station',
+  'market', 'supermarket', 'park', 'government_office', 'city_hall', 'gas_station', 'shopping_mall', 'stadium', 'library']);
+const metres = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180));
+
+async function googlePlaceName(loc, key, signal) {
+  const r = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.location,places.types,places.addressComponents' },
+    body: JSON.stringify({ maxResultCount: 20, rankPreference: 'DISTANCE', languageCode: 'en', locationRestriction: { circle: { center: { latitude: loc.lat, longitude: loc.lng }, radius: 1500 } } }),
+  });
+  if (!r.ok) throw new Error(`Nearby search failed (${r.status})`);
+  const places = ((await r.json()).places || []).map((p) => ({
+    name: (p.displayName?.text || '').trim(), types: p.types || [], parts: p.addressComponents || [],
+    m: p.location ? metres(loc, { lat: p.location.latitude, lng: p.location.longitude }) : Infinity,
+  })).filter((p) => p.name && p.m < Infinity).sort((a, b) => a.m - b.m);
+  if (!places.length) return '';
+  // a landmark people know (a school, temple, bank…) within 500 m, else the nearest named place
+  const mark = places.find((p) => p.m <= 500 && p.types.some((t) => LANDMARK.has(t))) || places[0];
+  const part = (...types) => { for (const p of places) for (const c of p.parts) if (types.some((t) => c.types?.includes(t))) return (c.longText || '').trim(); return ''; };
+  const area = part('sublocality_level_2', 'sublocality_level_1', 'sublocality', 'neighborhood');
+  const town = part('locality', 'administrative_area_level_3');
+  const district = part('administrative_area_level_2');
+  const pin = part('postal_code');
+  const near = `Near ${mark.name}${mark.m >= 50 ? ` (about ${mark.m < 1000 ? `${Math.round(mark.m / 10) * 10} m` : `${(mark.m / 1000).toFixed(1)} km`})` : ''}`;
+  return [...new Set([near, area, town, district].filter(Boolean)), pin ? `PIN ${pin}` : ''].filter(Boolean).join(', ');
+}
+
+async function osmPlaceName({ lat, lng }, signal) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=en&lat=${lat}&lon=${lng}`, { signal });
+  if (!r.ok) return '';
+  const j = await r.json(); const a = j.address || {};
+  const parts = [a.amenity || a.shop || a.building ? `Near ${a.amenity || a.shop || a.building}` : '', a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road,
+    a.neighbourhood || a.suburb || a.hamlet || a.quarter, a.village || a.town || a.city, a.county, a.state_district, a.postcode ? `PIN ${a.postcode}` : ''];
+  const s = [...new Set(parts.filter(Boolean))].join(', ');
+  return s || (j.display_name || '').split(', ').slice(0, 5).join(', ');
+}
+
+async function placeName(loc, key = '') {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=en&lat=${lat}&lon=${lng}`, { signal: ctl.signal });
-    if (!r.ok) return '';
-    const j = await r.json(); const a = j.address || {};
-    const parts = [a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road, a.neighbourhood || a.suburb || a.hamlet, a.village || a.town || a.city, a.state_district || a.county, a.postcode ? `PIN ${a.postcode}` : ''];
-    const s = [...new Set(parts.filter(Boolean))].join(', ');
-    return s || (j.display_name || '').split(', ').slice(0, 5).join(', ');
+    if (key) { const g = await googlePlaceName(loc, key, ctl.signal).catch((e) => { console.warn('Nearby places:', e.message); return ''; }); if (g) return g; }
+    return await osmPlaceName(loc, ctl.signal);
   } finally { clearTimeout(t); }
 }
 
@@ -282,7 +318,7 @@ export default async function checkoutPage(app, { query } = {}) {
           const map = `https://www.google.com/maps?q=${st.loc.lat},${st.loc.lng}`;
           out.textContent = 'Location found. Looking up the address…';
           const addr = form.elements.address;
-          const place = await placeName(st.loc).catch(() => '');
+          const place = await placeName(st.loc, String(s.google_api_key || '').trim()).catch(() => '');
           btn.disabled = false;
           if (place && !addr.value.trim()) { addr.value = place; addr.removeAttribute('aria-invalid'); }
           else if (place && !addr.value.includes(place)) { addr.value = `${addr.value.trim()}\n${place}`; }

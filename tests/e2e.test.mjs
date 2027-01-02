@@ -871,6 +871,39 @@ await test('checkout: "Use my current location" fills the address box from the G
   await ctx.close();
 });
 
+await test('checkout: with the lab’s Google key, "Use my current location" names the nearest landmark, the area, town and PIN', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['geolocation'], geolocation: { latitude: 26.5103, longitude: 89.2032 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  let body = null; let osm = false;
+  await p.route('https://nominatim.openstreetmap.org/**', (r) => { osm = true; r.abort(); });
+  await p.route('https://places.googleapis.com/**', (r) => {
+    if (!r.request().url().endsWith('places:searchNearby')) return r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}' });
+    body = JSON.parse(r.request().postData());
+    const comp = [{ longText: 'Ward 7', types: ['sublocality_level_1', 'sublocality'] }, { longText: 'Falakata', types: ['locality'] }, { longText: 'Alipurduar', types: ['administrative_area_level_2'] }, { longText: '735211', types: ['postal_code'] }];
+    r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ places: [
+      { displayName: { text: 'Das Tea Stall' }, location: { latitude: 26.5104, longitude: 89.2032 }, types: ['cafe'], addressComponents: comp },
+      { displayName: { text: 'Falakata High School' }, location: { latitude: 26.5115, longitude: 89.2032 }, types: ['school', 'secondary_school'], addressComponents: comp },
+    ] }) });
+  });
+  await p.goto(BASE + '#/login'); await p.waitForSelector('#auth-form');
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.settings.google_api_key = 'test-key'; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
+  await p.reload(); await p.waitForSelector('#auth-form');
+  await p.fill('#f-phone', '9876543210'); await p.fill('#f-pass', 'demo123'); await p.click('#auth-form [type=submit]');
+  await p.waitForFunction(() => !location.hash.startsWith('#/login'));
+  await p.evaluate(async () => { const m = await import('/js/store.js'); m.addToCart(m.store.items[0].id); });
+  await p.goto(BASE + '#/checkout'); await p.waitForSelector('#checkout');
+  await p.click('label.option-card:has(input[value="home"])');
+  await p.fill('#c-addr', '');
+  await p.click('[data-locate]');
+  await p.waitForFunction(() => document.querySelector('#c-addr').value.includes('PIN'));
+  assert.equal(await p.inputValue('#c-addr'), 'Near Falakata High School (about 130 m), Ward 7, Falakata, Alipurduar, PIN 735211', 'a known landmark beats the nearer tea stall');
+  assert.equal(body.rankPreference, 'DISTANCE');
+  assert.deepEqual(body.locationRestriction.circle.center, { latitude: 26.5103, longitude: 89.2032 });
+  assert.equal(osm, false, 'OpenStreetMap isn’t asked when Google answers');
+  await ctx.close();
+});
+
 await test('slow connection: a new day’s times wait dimmed until they load; Profile switches say Saving… then Saved', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p = await ctx.newPage();
