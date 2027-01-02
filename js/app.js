@@ -467,6 +467,5 @@ async function boot() {
   window.addEventListener('scroll', edge, { passive: true }); edge();
   window.addEventListener('hashchange', router);
   router();
-  if (new Date(Date.now() + 198e5).toISOString().startsWith('2027-01-01')) import('./newyear.js').then((m) => m.newYear()).catch(() => {}); // New Year 2027 only: remove after the day
 }
 boot();
