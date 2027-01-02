@@ -880,10 +880,12 @@ await test('checkout: with the lab’s Google key, "Use my current location" nam
   await p.route('https://places.googleapis.com/**', (r) => {
     if (!r.request().url().endsWith('places:searchNearby')) return r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}' });
     body = JSON.parse(r.request().postData());
-    const comp = [{ longText: 'Ward 7', types: ['sublocality_level_1', 'sublocality'] }, { longText: 'Falakata', types: ['locality'] }, { longText: 'Alipurduar', types: ['administrative_area_level_2'] }, { longText: '735211', types: ['postal_code'] }];
+    // as Google gives it in India: block at level 4, district at level 3, division at level 2
+    const comp = (road) => [{ longText: road, types: ['route'] }, { longText: 'Jateshwar', types: ['locality'] }, { longText: 'Falakata', types: ['administrative_area_level_4'] },
+      { longText: 'Alipurduar', types: ['administrative_area_level_3'] }, { longText: 'Jalpaiguri Division', types: ['administrative_area_level_2'] }, { longText: '735216', types: ['postal_code'] }];
     r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ places: [
-      { displayName: { text: 'Das Tea Stall' }, location: { latitude: 26.5104, longitude: 89.2032 }, types: ['cafe'], addressComponents: comp },
-      { displayName: { text: 'Falakata High School' }, location: { latitude: 26.5115, longitude: 89.2032 }, types: ['school', 'secondary_school'], addressComponents: comp },
+      { displayName: { text: 'Das Tea Stall' }, location: { latitude: 26.5104, longitude: 89.2032 }, types: ['cafe'], addressComponents: comp('Station Road') },
+      { displayName: { text: 'Jateswar High School' }, location: { latitude: 26.5115, longitude: 89.2032 }, types: ['school', 'secondary_school'], addressComponents: comp('J43R GHG') },
     ] }) });
   });
   await p.goto(BASE + '#/login'); await p.waitForSelector('#auth-form');
@@ -897,7 +899,8 @@ await test('checkout: with the lab’s Google key, "Use my current location" nam
   await p.fill('#c-addr', '');
   await p.click('[data-locate]');
   await p.waitForFunction(() => document.querySelector('#c-addr').value.includes('PIN'));
-  assert.equal(await p.inputValue('#c-addr'), 'Near Falakata High School (about 130 m), Ward 7, Falakata, Alipurduar, PIN 735211', 'a known landmark beats the nearer tea stall');
+  assert.equal(await p.inputValue('#c-addr'), 'Near Jateswar High School (about 130 m), Station Road, Jateshwar, Falakata, Alipurduar, PIN 735216',
+    'a known landmark beats the nearer tea stall; block and district, not the division; a plus code is no road');
   assert.equal(body.rankPreference, 'DISTANCE');
   assert.deepEqual(body.locationRestriction.circle.center, { latitude: 26.5103, longitude: 89.2032 });
   assert.equal(osm, false, 'OpenStreetMap isn’t asked when Google answers');

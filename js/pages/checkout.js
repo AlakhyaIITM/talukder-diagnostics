@@ -36,13 +36,20 @@ async function googlePlaceName(loc, key, signal) {
   if (!places.length) return '';
   // a landmark people know (a school, temple, bank…) within 500 m, else the nearest named place
   const mark = places.find((p) => p.m <= 500 && p.types.some((t) => LANDMARK.has(t))) || places[0];
-  const part = (...types) => { for (const p of places) for (const c of p.parts) if (types.some((t) => c.types?.includes(t))) return (c.longText || '').trim(); return ''; };
+  // address parts from the landmark first, then the other places. In India Google gives the block as
+  // level 4, the district as level 3 and the division ("Jalpaiguri Division") as level 2, which isn't
+  // part of a postal address; a "road" that is only a plus code ("J43R GHG") is left out.
+  const part = (...types) => { for (const p of [mark, ...places]) for (const c of p.parts) if (types.some((t) => c.types?.includes(t))) return (c.longText || '').trim(); return ''; };
+  const street = [mark, ...places].flatMap((p) => p.parts).filter((c) => c.types?.includes('route'))
+    .map((c) => (c.longText || '').trim()).find((t) => t && !/^[0-9A-Z]{4}\s?[0-9A-Z]{2,3}$/.test(t)) || '';
   const area = part('sublocality_level_2', 'sublocality_level_1', 'sublocality', 'neighborhood');
-  const town = part('locality', 'administrative_area_level_3');
-  const district = part('administrative_area_level_2');
+  const town = part('locality');
+  const block = part('administrative_area_level_4');
+  const lvl3 = part('administrative_area_level_3'); const lvl2 = part('administrative_area_level_2');
+  const district = lvl3 || (/division$/i.test(lvl2) ? '' : lvl2);
   const pin = part('postal_code');
   const near = `Near ${mark.name}${mark.m >= 50 ? ` (about ${mark.m < 1000 ? `${Math.round(mark.m / 10) * 10} m` : `${(mark.m / 1000).toFixed(1)} km`})` : ''}`;
-  return [...new Set([near, area, town, district].filter(Boolean)), pin ? `PIN ${pin}` : ''].filter(Boolean).join(', ');
+  return [...new Set([near, street, area, town, block, district].filter(Boolean)), pin ? `PIN ${pin}` : ''].filter(Boolean).join(', ');
 }
 
 async function osmPlaceName({ lat, lng }, signal) {

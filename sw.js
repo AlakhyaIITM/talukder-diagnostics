@@ -28,7 +28,9 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.match(scope.href).then((r) => r || caches.match('index.html'))));
     return;
   }
-  e.respondWith(fetch(req).then((res) => { keep(req, res.clone()); return res; })
+  // code is checked with the site every time (the browser's own copy may be hours old); pictures may use it
+  const fresh = /\.(js|css|webmanifest)$/.test(url.pathname) ? fetch(req, { cache: 'no-cache' }) : fetch(req);
+  e.respondWith(fresh.then((res) => { keep(req, res.clone()); return res; })
     .catch(() => caches.match(req).then((r) => r || Response.error())));
 });
 

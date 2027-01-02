@@ -13,6 +13,19 @@
 /sw.js
   Cache-Control: no-cache
 
+# The page and its code are checked with the site on every load (a quick "not changed" answer when
+# nothing is new), so a new version shows the next time the site is opened, not hours later.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/js/*
+  Cache-Control: no-cache
+/css/*
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+
 # Pictures change rarely; a day in the browser cache, then checked again.
 /assets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
