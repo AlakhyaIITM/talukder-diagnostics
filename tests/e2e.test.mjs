@@ -667,7 +667,7 @@ await test('dashboard: bookings tabs, report download, invoice, cancel, book aga
   await p.click('[data-invoice]');
   await p.waitForSelector('.modal h2');
   assert.match(await p.textContent('.modal h2'), /INV-\d{4}-\d{4}/);
-  assert.match(await p.textContent('.modal'), /Total/);
+  assert.match(await p.textContent('.modal-backdrop:not(.closing) .modal'), /Total/);
   await p.keyboard.press('Escape');
   await shot(p, 'd-booking');
 

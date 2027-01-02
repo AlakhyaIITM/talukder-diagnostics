@@ -100,7 +100,7 @@ await test('today: step tabs, search, All with filters, old links, confirm from 
   await nav(A, '#/admin?tab=confirm');
   const no = await A.$eval('#td-list tbody tr', (r) => r.querySelector('.strong-link').textContent);
   await A.click('#td-list tbody tr [data-act="confirm"]');
-  await A.waitForSelector('#confirm-form'); assert.match(await A.textContent('.modal'), new RegExp(no));
+  await A.waitForSelector('#confirm-form'); assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), new RegExp(no));
   await A.click('#confirm-form [type=submit]'); await toastHas(A, /Confirmed/);
   assert.equal((await db(A)).bookings.find((b) => b.booking_no === no).status, 'confirmed');
 });
@@ -249,7 +249,7 @@ await test('customer ghosted: close unpaid, blacklist, warning on walk-in, reope
   const before = d.bookings.filter((x) => x.id !== b.id && x.phone === b.phone && ['ghosted', 'no_show'].includes(x.status)).length;
   const paidSoFar = Number(invOf(b)?.amount_paid || 0);
   assert.equal(await A.isChecked('#ghost-form input[name="blacklist"]'), before > 0 || paidSoFar <= 0, 'blacklist is suggested only for repeats or when nothing was paid');
-  if (!before) assert.match(await A.textContent('.modal'), /First time for \+91/);
+  if (!before) assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /First time for \+91/);
   await A.check('#ghost-form input[name="blacklist"]');
   await A.fill('#gh-reason', 'Not answering calls');
   await A.click('#ghost-form [type=submit]'); await toastHas(A, /blacklisted/);
@@ -294,7 +294,7 @@ await test('no-show: before the visit, the advance always kept, repeat history s
   const first = await mk();
   await nav(A, `#/admin/booking/${first}`);
   await A.click('.status-more [data-act="noshow"]'); await A.waitForSelector('#noshow-form');
-  assert.match(await A.textContent('.modal'), /First time for \+91 9123450002/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /First time for \+91 9123450002/);
   assert.match(await A.textContent('#noshow-form .noshow-advance'), /₹100 is kept as a no-show charge/);
   assert.ok(!(await A.$('#noshow-form input[value="refund"]')), 'no refund option');
   assert.ok(!(await A.isChecked('#noshow-form input[name="blacklist"]')), 'first time: not blacklisted by default');
@@ -308,7 +308,7 @@ await test('no-show: before the visit, the advance always kept, repeat history s
   await nav(A, `#/admin/booking/${second}`);
   await A.waitForFunction((no) => document.querySelector('.admin-head h1')?.textContent.includes(no), secondNo); // the new page, not the one just closed
   await A.click('.status-more [data-act="noshow"]'); await A.waitForSelector('#noshow-form');
-  assert.match(await A.textContent('.modal'), /2nd time for \+91 9123450002/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /2nd time for \+91 9123450002/);
   assert.ok(await A.isChecked('#noshow-form input[name="blacklist"]'), 'repeat: blacklist ticked');
   await A.click('#noshow-form [type=submit]'); await toastHas(A, /₹100 kept; \+91 9123450002 is blacklisted/);
   d = await db(A);
@@ -324,7 +324,7 @@ await test('no-show: before the visit, the advance always kept, repeat history s
   // reopen: back to confirmed and off the blacklist
   await nav(A, `#/admin/booking/${second}`);
   await A.click('.sheet-step [data-act="reopen"]'); await A.waitForSelector('#reopen-form');
-  assert.match(await A.textContent('.modal'), /Confirmed/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /Confirmed/);
   await A.click('#reopen-form [type=submit]'); await toastHas(A, /reopened/);
   await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.status === 'confirmed', second);
   assert.ok(!(await db(A)).blacklist.some((x) => x.phone === phone));
@@ -336,7 +336,7 @@ await test('confirm dialog: shows the booking and sets Referred by, or adds a ne
   const ref = d.referrers.find((r) => r.active !== false);
   await nav(A, `#/admin/booking/${b.id}`);
   await A.click('.sheet-step [data-act="confirm"]'); await A.waitForSelector('#confirm-form');
-  assert.match(await A.textContent('.modal'), new RegExp(b.patient_name));
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), new RegExp(b.patient_name));
   await A.selectOption('#cf-ref', ref.id);
   await A.click('#confirm-form [type=submit]'); await toastHas(A, new RegExp(`Confirmed.* · referred by ${ref.name}`));
   await A.waitForFunction((id) => JSON.parse(localStorage.getItem('td_demo_v5')).bookings.find((x) => x.id === id)?.status === 'confirmed', b.id);
@@ -425,7 +425,7 @@ await test('catalogue: add a test and a package, delete rules, bulk % change', a
   // a test inside a package can't be deleted
   await A.fill('#ct-q', 'scrub typhus');
   await A.click('[data-del="scrub-typhus-igm"]');
-  assert.match(await A.textContent('.modal'), /part of Fever Plus/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /part of Fever Plus/);
   await A.click('.modal [data-ok]');
   // delete the package, then the test
   await A.fill('#ct-q', 'fever plus'); await A.click('[data-del="fever-plus"]'); await A.click('.modal [data-ok]'); await toastHas(A, /Fever Plus deleted/);
@@ -1039,7 +1039,7 @@ await test('service fees: the fee typed on each booking adds up per phlebotomist
   await A.fill('#rf-to', '2099-12-31'); await A.dispatchEvent('#rf-to', 'change');
   await A.click(`[data-pay-fee="${ratan.id}"]`); await A.waitForSelector('#payout-form');
   assert.equal(await A.inputValue('#po-amount'), String(earned), 'the amount due is filled in');
-  assert.match(await A.textContent('.modal'), new RegExp(`${mine.length} samples drawn, fees ${inr(earned)}`));
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), new RegExp(`${mine.length} samples drawn, fees ${inr(earned)}`));
   await A.fill('#po-amount', '100'); await A.click('#payout-form [type=submit]'); await toastHas(A, /Payment saved/);
   const p = (await db(A)).payouts.at(-1);
   assert.deepEqual([p.staff_id, p.amount, p.work_note], [ratan.id, 100, `${mine.length} samples drawn`]);
@@ -1267,7 +1267,7 @@ await test('bestseller: only one item has the label; moving it asks first, and t
   const next = pk.find((p) => p.id !== cur);
   assert.equal(await A.locator('.best-btn[aria-pressed=true]').count(), cur ? 1 : 0);
   await A.click(`[data-best="${next.id}"]`);
-  assert.match(await A.textContent('.modal'), cur ? /Only one item can be the bestseller/ : /Only one item/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), cur ? /Only one item can be the bestseller/ : /Only one item/);
   await A.click('.modal [data-close], .modal .btn-ghost'); // cancel keeps it as it was
   assert.equal((await db(A)).settings.bestseller_id, cur);
   await A.click(`[data-best="${next.id}"]`); await A.click('.modal [data-ok]'); await toastHas(A, /is now the bestseller/);
@@ -1279,7 +1279,7 @@ await test('bestseller: only one item has the label; moving it asks first, and t
   assert.match(await A.locator('.pkg-card', { has: A.locator('.tag-accent', { hasText: 'Bestseller' }) }).textContent(), new RegExp(next.name.slice(0, 12)));
   // and off again
   await nav(A, '#/admin/tests?type=package');
-  await A.click(`[data-best="${next.id}"]`); assert.match(await A.textContent('.modal'), /Remove the Bestseller label/);
+  await A.click(`[data-best="${next.id}"]`); assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /Remove the Bestseller label/);
   await A.click('.modal [data-ok]'); await toastHas(A, /no longer the bestseller/);
   assert.equal((await db(A)).settings.bestseller_id, null);
   if (cur) { await A.click(`[data-best="${cur}"]`); await A.click('.modal [data-ok]'); await toastHas(A, /is now the bestseller/); }
@@ -1346,7 +1346,7 @@ await test('stock: low reminder, buy stock (with its expense), correct a count, 
   await A.click(`[data-adjust="${kit.id}"]`); await A.fill('#adj-qty', '2'); await A.click('#adjust-form .pay-chip:nth-child(2)'); await A.click('#adjust-form [type=submit]'); await toastHas(A, /Count corrected/);
   await A.waitForSelector('#adjust-form', { state: 'detached' });
   await A.click(`[data-del-item="${kit.id}"]`); await A.waitForSelector('.modal [data-ok]');
-  assert.match(await A.textContent('.modal'), /1 stock record/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /1 stock record/);
   await A.click('.modal [data-ok]'); await toastHas(A, /Dengue NS1 kit deleted/);
   await A.waitForFunction((id) => !document.querySelector(`tr[data-stock="${id}"]`), kit.id);
   d = await db(A);

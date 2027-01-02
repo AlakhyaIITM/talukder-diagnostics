@@ -207,7 +207,13 @@ export default async function catalogPage(root, { query }) {
       };
       if (!row.id) { let id = slugify(d.name); let n = 2; while (byId(id)) id = `${slugify(d.name)}-${n++}`; row.id = id; }
       const btn = form.querySelector('[type=submit]'); busy(btn, true, 'Saving…');
-      try { await api.saveItem(row); m.close(); toast(`${row.name} saved`); await reload(); }
+      try {
+        const saved = await api.saveItem(row);
+        // the list knows the new version at once, so an Edit right after the toast opens what was saved
+        const now = { ...row, ...(saved && typeof saved === 'object' ? saved : {}) };
+        items = byId(now.id) ? items.map((x) => (x.id === now.id ? now : x)) : [...items, now];
+        m.close(); toast(`${row.name} saved`); draw(true); await reload();
+      }
       catch (ex) { busy(btn, false); bad(ex.message); }
     });
   }
