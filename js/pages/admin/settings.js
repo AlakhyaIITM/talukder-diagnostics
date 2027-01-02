@@ -9,6 +9,12 @@ import { labsOf, parsePin } from '../../labs.js';
 import { httpsUrl } from '../../reviews.js';
 import { resizeImage, MAX_PHOTOS } from '../../photos.js';
 
+/** "2500+" or "25,00+" → "2,500+" (Indian grouping); anything that isn't a plain number is kept as typed. */
+export const groupDigits = (v) => {
+  const m = String(v ?? '').trim().match(/^([0-9][0-9,\s]*)(\+?)$/);
+  return m ? `${Number(m[1].replace(/[,\s]/g, '')).toLocaleString('en-IN')}${m[2]}` : String(v ?? '').trim();
+};
+
 export default async function settingsPage(root) {
   setTitle('Settings · Admin');
   const s = await api.getSettings();
@@ -103,7 +109,7 @@ export default async function settingsPage(root) {
       ${field('reg_no', 'Registration number')}
       ${field('accreditation', 'Quality line (footer)')}
       ${field('invoice_note', 'Invoice footer note', { textarea: true })}
-      <div class="field-row">${field('years', 'Years of service', { type: 'number', min: 0 })}${field('happy_patients', 'Happy patients (e.g. 25,000+)')}</div>
+      <div class="field-row">${field('years', 'Years of service', { type: 'number', min: 0 })}${field('happy_patients', 'Happy patients (e.g. 2500+)', { hint: 'The commas are put in for you.' })}</div>
     </section>
 
     ${s.partner ? html`<section class="card card-pad"><h2 class="side-title">Partner lab</h2>
@@ -227,7 +233,7 @@ export default async function settingsPage(root) {
       free_home_collection_above: d.free_rule === 'always' ? 0 : d.free_rule === 'above' ? Math.round(d.free_above) : '',
       slots, slot_capacity: Math.max(0, Math.round(d.slot_capacity || 0)), booking_days_ahead: Math.round(d.booking_days_ahead),
       pathologist: d.pathologist, reg_no: d.reg_no, accreditation: d.accreditation, invoice_note: d.invoice_note,
-      years: d.years, happy_patients: d.happy_patients,
+      years: d.years, happy_patients: groupDigits(d.happy_patients),
       google_api_key: String(d.google_api_key || '').trim(), google_place_id: String(d.google_place_id || '').trim(),
       ...(store.settings.partner ? { partner: { ...store.settings.partner, show: !!d.partner_show } } : {}),
       testimonials: testimonials.filter((t) => (t.name || '').trim() && (t.text || '').trim()).map((t) => ({ name: t.name.trim(), text: t.text.trim(), rating: Number(t.rating) || 5 })),
