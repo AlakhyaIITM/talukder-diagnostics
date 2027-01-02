@@ -148,7 +148,7 @@ function renderHeader() {
       <nav class="nav" aria-label="Main">${NAV.map(([h, t]) => html`<a href="${h}">${t}</a>`)}</nav>
       <div class="header-actions">
         ${phone ? headerCall(s, phone) : ''}
-        ${isAdmin() ? '' : html`<a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>`}
+        ${isAdmin() || isCollector() ? '' : html`<a class="cart-btn" href="#/cart" aria-label="Cart, ${n} items">${icon('cart')}${n ? html`<span class="cart-count">${n}</span>` : ''}</a>`}
         ${userArea}
         ${isAdmin() ? html`<a class="btn btn-primary btn-sm header-cta header-admin" href="#/admin" aria-label="Admin panel">${icon('grid')}<span>Admin panel</span></a>`
           : html`<a class="btn btn-primary btn-sm header-cta" href="#/tests">Book a test</a>`}
@@ -161,7 +161,7 @@ function renderHeader() {
         <nav class="mnav-links" aria-label="Menu">
           <a href="#/">${icon('home')}<span>Home</span></a>
           ${NAV.map(([h, t]) => html`<a href="${h}">${icon(NAV_ICON[h] || 'chevron')}<span>${t}</span></a>`)}
-          ${isAdmin() ? '' : html`<a href="#/cart">${icon('cart')}<span>Cart</span>${n ? html`<b class="mnav-count">${n}</b>` : ''}</a>`}
+          ${isAdmin() || isCollector() ? '' : html`<a href="#/cart">${icon('cart')}<span>Cart</span>${n ? html`<b class="mnav-count">${n}</b>` : ''}</a>`}
         </nav>
         <div class="mnav-group">
           <span class="mnav-label">${p ? `Signed in as ${p.name.split(' ')[0] || 'you'}` : 'Your account'}</span>
@@ -217,7 +217,7 @@ function renderFooter() {
           <a class="btn btn-glass btn-lg" href="#/checkout?rx=1">${icon('file')} Book with a prescription</a>
         </div>
       </div>`}
-      <div class="footer-top">
+      ${isCollector() ? '' : html`<div class="footer-top">
         <div class="footer-about">
           <a class="brand" href="#/"><img src="assets/logo.svg" alt="" width="58" height="36"><span class="brand-name" translate="no">${s.lab_name}<small>Pathology & Blood Tests</small></span></a>
           <p>${s.tagline}</p>
@@ -240,7 +240,7 @@ function renderFooter() {
           ${s.email ? html`<li><a href="mailto:${s.email}">${s.email}</a></li>` : ''}
           ${reviewLabs(s).map((l) => html`<li><a href="${httpsUrl(l.review_url)}" target="_blank" rel="noopener" data-review>${reviewLabs(s).length > 1 ? `Rate ${l.name} on Google` : 'Rate us on Google'}</a></li>`)}
         </ul></div>
-      </div>
+      </div>`}
       <div class="footer-labs">${labs.map((l) => html`
         <div class="footer-lab">
           ${icon('pin')}

@@ -140,7 +140,8 @@ try {
 
   // catalogue price edit goes through RLS and back
   await p.goto(B + '#/admin/tests'); await p.waitForSelector('#ct-q');
-  const row = p.locator('tr[data-row="esr"]');
+  await p.fill('#ct-q', 'ESR'); // the list shows 60 rows at a time; find the row first
+  const row = p.locator('tr[data-row="esr"]'); await row.waitFor();
   const old = await row.locator('[data-field="price"]').inputValue();
   await row.locator('[data-field="price"]').fill(String(Number(old) + 1)); await row.locator('[data-field="price"]').press('Enter');
   await p.waitForFunction(() => /saved/.test(document.querySelector('.toast-wrap')?.textContent || document.body.textContent), null, { polling: 100, timeout: 15000 });

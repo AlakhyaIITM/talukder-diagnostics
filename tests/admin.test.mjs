@@ -187,6 +187,15 @@ await test('today: take payment, upload and send straight from the rows; collect
   await A.waitForFunction(() => document.querySelectorAll('#td-list tbody tr').length === 1);
   assert.match(await A.textContent('#td-list [data-act="pay"]'), /Take ₹/);
   await A.click('#td-list [data-act="pay"]'); await A.waitForSelector('#pay-form');
+  // a price changed after the blood was drawn: Change prices opens the bill, then the payment comes back with the new total
+  const before = (await db(A)).invoices.find((x) => x.booking_id === b.id);
+  await A.click('#pay-form ~ * [data-reprice], .modal [data-reprice]'); await A.waitForSelector('#invoice-form');
+  const first = A.locator('#inv-lines [data-line="0"]');
+  await first.fill(String(Number(await first.inputValue()) + 50)); await first.dispatchEvent('input');
+  await A.click('#invoice-form [type=submit]'); await A.waitForSelector('#pay-form');
+  const after = (await db(A)).invoices.find((x) => x.booking_id === b.id);
+  assert.equal(Number(after.total), Number(before.total) + 50, 'the new price is on the bill');
+  assert.equal(Number(await A.inputValue('#pay-amount')), Number(after.total) - Number(after.amount_paid || 0), 'the balance asked for is the new one');
   await A.click('#pay-form .pay-chip:has-text("UPI")'); await A.click('#pay-form [type=submit]'); await toastHas(A, /fully paid/);
   await A.click('[data-tab="upload"]');
   await A.waitForFunction(() => document.querySelectorAll('#td-list [data-act="upload"]').length === 1);
@@ -852,6 +861,12 @@ await test('collector app: sees only own route, marks a visit collected with pay
   assert.ok(await c.$('[data-visit="route-test"] a[href*="google.com/maps/dir"]'), 'navigate button');
   assert.ok(await c.$('[data-visit="route-test"] a[href*="wa.me"]'), 'on my way button');
   assert.ok(await c.$('.route-links a[href*="origin=26.5210756"]'), 'full route');
+  assert.equal(await c.$$eval('.visit-next', (e) => e.length), 1, 'the first stop is marked up next');
+  assert.match(await c.textContent('#cl-bag'), /Needles\s*×\d/, 'what to carry, from the tests booked');
+  assert.ok(await c.$('[data-visit="route-test"] .visit-problem[href*="wa.me"]'), 'can’t collect: tell the lab');
+  assert.ok(!(await c.$('.cart-btn')), 'no cart for staff');
+  const cash = async () => Number((await c.textContent('#cl-sum')).match(/₹([\d,]+)/)[1].replace(/,/g, ''));
+  const cashBefore = await cash();
   await c.click('[data-collect="route-test"]');
   await c.click('.modal .pay-chip:has(input[value="UPI"])');
   await c.fill('#cl-amount', '450');
@@ -860,6 +875,11 @@ await test('collector app: sees only own route, marks a visit collected with pay
   const b = (await db(c)).bookings.find((x) => x.id === 'route-test');
   assert.equal(b.status, 'sample_collected'); assert.equal(b.amount_collected, 450); assert.equal(b.collected_mode, 'UPI');
   assert.match(await c.textContent('[data-visit="route-test"]'), /₹450.*UPI/s);
+  assert.equal(await cash(), cashBefore + 450, 'the cash in hand adds what was just taken');
+  await c.click('[data-day="later"]'); await c.waitForSelector('#cl-days [data-day="later"][aria-selected="true"]');
+  assert.match(c.url(), /day=later/);
+  await c.click('[data-tab="earnings"]'); await c.waitForSelector('#cl-earn');
+  assert.match(await c.textContent('#cl-earn'), /Still to get from the lab/);
   // collectors can't open the admin panel
   await nav(c, '#/admin');
   assert.match(await c.textContent('#app'), /Admins only/);
@@ -1209,7 +1229,7 @@ await test('packages with no tests listed: dashboard prompt, catalogue filter, e
   assert.match(await A.textContent('#inc-count'), /2 selected/);
   await A.click('#item-form [type=submit]'); await toastHas(A, /saved/);
   assert.ok(!(await A.$(`[data-row="${empty[0].id}"]`)), 'filled package left the missing list');
-  await A.click('[data-missing="off"]');
+  await A.click('[data-missing="off"]'); await A.waitForSelector(`[data-row="${empty[0].id}"]`); // the full list is drawn again
   await A.click(`[data-edit="${empty[0].id}"]`); await A.waitForSelector('#inc-list');
   const firstTwo = await A.$$eval('#inc-list input[name=includes]', (els) => els.slice(0, 2).map((e) => [e.value, e.checked]));
   assert.ok(firstTwo.every(([, c]) => c) && firstTwo.some(([v]) => v === last), `chosen tests first: ${JSON.stringify(firstTwo)}`);

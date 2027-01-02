@@ -183,14 +183,14 @@ export function invoiceDialog({ booking, invoice }) {
  * Record one payment: an advance at the blood draw, the balance when the report is collected…
  * The amount starts at the balance. Resolves with the updated invoice, or null.
  */
-export function recordPaymentDialog(inv) {
+export function recordPaymentDialog(inv, { booking = null } = {}) {
   const due = dueOf(inv);
   return new Promise((resolve) => {
-    let saved = null;
+    let saved = null; let reprice = false;
     const m = modal(html`<h2>Record a payment</h2>
       <p class="muted small" style="margin-top:-6px">${inv.invoice_no} · ${inv.patient_name}</p>
       <div class="summary pay-summary">
-        <div class="summary-line"><span>Total</span><span class="num">${money(inv.total)}</span></div>
+        <div class="summary-line"><span>Total <button type="button" class="link-btn" data-reprice>Change prices</button></span><span class="num">${money(inv.total)}</span></div>
         ${paidOf(inv) ? html`<div class="summary-line"><span>Paid so far</span><span class="num">${money(paidOf(inv))}</span></div>` : ''}
         <div class="summary-line total due"><span>Balance due</span><span class="num">${money(due)}</span></div>
       </div>
@@ -208,7 +208,14 @@ export function recordPaymentDialog(inv) {
           <input id="pay-note" name="note" maxlength="80" value="${paymentNote(inv, due)}" placeholder="e.g. Advance at blood draw"></div>
         <div class="row-end"><button type="button" class="btn btn-ghost" data-close>Cancel</button>
           <button class="btn btn-primary" type="submit">Save payment</button></div>
-      </form>`, { onClose: () => resolve(saved) });
+      </form>`, { onClose: async () => {
+      if (!reprice) { resolve(saved); return; }
+      // a price changed after the blood was drawn: the bill with each test's price, then back here with the new total
+      const edited = await invoiceDialog({ booking: booking || inv, invoice: inv });
+      const now = edited || inv;
+      resolve(dueOf(now) > 0 ? (await recordPaymentDialog(now, { booking })) || edited : edited);
+    } });
+    m.el.querySelector('[data-reprice]')?.addEventListener('click', () => { reprice = true; m.close(); });
     const form = m.el.querySelector('#pay-form');
     const err = form.querySelector('.form-error');
     let noteTouched = false;

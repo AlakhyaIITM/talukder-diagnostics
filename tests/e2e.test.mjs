@@ -259,6 +259,16 @@ await test('phone: the booking card heading and first checkup fit on the first s
   assert.ok(r.pick <= r.dock, `first checkup ends at ${r.pick}, dock starts at ${r.dock}`);
   assert.equal(r.chips, 'nowrap');
 });
+await test('phone: on a short phone (360×640, iPhone SE 375×667) the first checkup still clears the bottom bar', async () => {
+  for (const vp of [{ width: 360, height: 640 }, { width: 375, height: 667 }]) {
+    const p = await newPage(vp);
+    await p.goto(BASE + '#/'); await p.waitForSelector('.qb-pick');
+    await p.addStyleTag({ content: '#demo-banner { display: none !important; }' }); // the live site has no demo banner
+    const r = await p.evaluate(() => ({ pick: document.querySelector('.qb-pick').getBoundingClientRect().bottom, dock: document.querySelector('.dock').getBoundingClientRect().top }));
+    assert.ok(r.pick <= r.dock, `${vp.width}×${vp.height}: first checkup ends at ${r.pick}, dock starts at ${r.dock}`);
+    await p.close();
+  }
+});
 await test('phone: swipe rows have previous / next buttons that move them', async () => {
   await go(mobile, '#/');
   const rail = mobile.locator('.rail').first();

@@ -27,6 +27,18 @@ jobs:
       - run: npm ci
       - name: Unit tests
         run: npm test
+      # The site uses each device's own font (Roboto on Android, San Francisco on iPhone). The runner's
+      # default, DejaVu Sans, is far wider than either, so phone layout checks would measure lines no
+      # phone shows. Roboto, as on Android, is the font the layout tests mean.
+      - name: Phone font (Roboto, as on Android)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-roboto > /dev/null
+          mkdir -p ~/.config/fontconfig
+          printf '%s\n' '<?xml version="1.0"?>' '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' '<fontconfig>' \
+            '  <alias binding="strong"><family>sans-serif</family><prefer><family>Roboto</family></prefer></alias>' \
+            '  <alias binding="strong"><family>system-ui</family><prefer><family>Roboto</family></prefer></alias>' \
+            '</fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-cache -f > /dev/null && fc-match system-ui && fc-match sans-serif
       - name: Browser tests (demo mode, uses the runner's Google Chrome)
         run: npm run test:e2e
       - name: Quality (whole journey, accessibility, layout, keyboard)

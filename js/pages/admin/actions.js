@@ -93,7 +93,7 @@ export function collectDialog(b, inv, collectors = []) {
 export async function payDialog(b) {
   const inv = await ensureInvoice(b);
   if (!(dueOf(inv) > 0)) { toast('Already fully paid'); return inv; }
-  return recordPaymentDialog(inv);
+  return recordPaymentDialog(inv, { booking: b });
 }
 
 /** Upload (or replace) the report. Uploading completes the booking and puts it in the Send list. */

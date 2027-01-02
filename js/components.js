@@ -25,12 +25,14 @@ export const sortCategories = (cats) => [...cats].sort((a, b) => {
 
 export const itemUrl = (it) => `#/test/${encodeURIComponent(it.id)}`;
 
+// the wider of the two labels, laid out in the same place but unseen: the button is always its width
+const SIZER = html`<span class="btn-sizer" aria-hidden="true">${icon('check')} Added</span>`;
 export function cartButton(id, { block = false, size = 'sm' } = {}) {
   // lab staff don't shop: they book a patient from the admin panel, with this test already added
   if (isAdmin()) return html`<a class="btn btn-outline btn-${size} ${block ? 'btn-block' : ''}" href="#/admin/new?item=${encodeURIComponent(id)}">${icon('plus')} ${block ? 'Book for a patient' : 'Book'}</a>`;
   const added = inCart(id);
   return html`<button class="btn ${added ? 'btn-added' : 'btn-primary'} btn-${size} ${block ? 'btn-block' : ''}" data-cart-id="${id}" data-block="${block ? 1 : ''}" data-size="${size}" aria-pressed="${added}">
-    <span class="btn-label">${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</span></button>`;
+    <span class="btn-label">${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</span>${SIZER}</button>`;
 }
 /** Update cart buttons in place after the cart changes (no full re-render). */
 export function refreshCartButtons(root = document) {
@@ -40,7 +42,7 @@ export function refreshCartButtons(root = document) {
     btn.classList.toggle('btn-added', added);
     btn.classList.toggle('btn-primary', !added);
     btn.setAttribute('aria-pressed', added);
-    btn.innerHTML = html`<span class="btn-label">${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</span>`.s;
+    btn.innerHTML = html`<span class="btn-label">${added ? html`${icon('check')} Added` : html`${icon('plus')} Add`}</span>${SIZER}`.s;
     swapFx(btn.firstElementChild);
   });
 }
