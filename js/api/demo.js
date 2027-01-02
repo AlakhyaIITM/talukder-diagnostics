@@ -397,6 +397,37 @@ export const demoApi = {
   },
   async deleteFamily(id) { const u = requireUser(); const d = load(); d.family = d.family.filter((f) => !(f.id === id && f.user_id === u.id)); save(); },
 
+  // ---------- consent, data requests and complaints ----------
+  async recordConsent({ purpose, policy_version, guardian = false, patient_name = '' }) { const u = requireUser(); const d = load(); (d.consents ||= []).push({ id: uid(), user_id: u.id, purpose, policy_version, guardian, patient_name, created_at: nowISO() }); save(); },
+  async listMyConsents() { const u = requireUser(); return clone((load().consents || []).filter((c) => c.user_id === u.id)); },
+  async sendRequest({ kind, message = '' }) {
+    const u = requireUser(); const d = load(); const all = (d.privacy_requests ||= []);
+    if (!['copy', 'correct', 'delete', 'withdraw', 'nominate', 'complaint'].includes(kind)) throw new Error('Choose what you need');
+    if (all.filter((r) => r.user_id === u.id && r.status === 'open').length >= 5) throw new Error('You already have 5 open requests. Please call us.');
+    const r = { id: uid(), request_no: `RQ${1001 + all.length}`, user_id: u.id, name: u.name, phone: u.phone, kind, message: String(message).trim(), status: 'open', reply: '', created_at: nowISO(), closed_at: null };
+    all.unshift(r); save(); return clone(r);
+  },
+  async listMyRequests() { const u = requireUser(); return clone((load().privacy_requests || []).filter((r) => r.user_id === u.id)); },
+  async listRequests() { requireAdmin(); return clone(load().privacy_requests || []); },
+  async closeRequest(id, reply) {
+    requireAdmin(); const r = (load().privacy_requests || []).find((x) => x.id === id && x.status === 'open');
+    if (!r) throw new Error('This request is already closed');
+    Object.assign(r, { status: 'done', reply: String(reply || '').trim(), closed_at: nowISO() }); save();
+  },
+  async eraseAccount(requestId, reply = '') {
+    requireAdmin(); const d = load(); const r = (d.privacy_requests || []).find((x) => x.id === requestId && x.kind === 'delete' && x.status === 'open');
+    const u = r && d.users.find((x) => x.id === r.user_id);
+    if (!u) throw new Error('There is no open request to delete this account');
+    if (u.role !== 'customer') throw new Error('Only a patient account can be deleted here');
+    if (d.bookings.some((b) => b.user_id === u.id && (b.status === 'sample_collected' || (['pending', 'confirmed'].includes(b.status) && b.slot_date >= todayISO())))) throw new Error('This patient has a booking in progress. Finish or cancel it first.');
+    for (const b of d.bookings) if (b.user_id === u.id) Object.assign(b, { user_id: null, family_member_id: null, lat: null, lng: null });
+    for (const i of d.invoices) if (i.user_id === u.id) i.user_id = null;
+    d.family = d.family.filter((f) => f.user_id !== u.id); d.consents = (d.consents || []).filter((c) => c.user_id !== u.id);
+    d.users = d.users.filter((x) => x.id !== u.id);
+    for (const x of d.privacy_requests) if (x.user_id === u.id) x.user_id = null;
+    Object.assign(r, { status: 'done', reply: String(reply || '').trim() || 'Account deleted', closed_at: nowISO() }); save();
+  },
+
   // ---------- bookings ----------
   async slotCounts(date) {
     const counts = {};

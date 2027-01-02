@@ -44,7 +44,7 @@ try {
   const phone = '8' + String(Date.now()).slice(-9);
   await p.goto(B + '#/register'); await p.waitForSelector('#f-name');
   if (!(await p.$eval('#demo-banner', (e) => e.hidden))) throw new Error('still in demo mode');
-  await p.fill('#f-name', 'Smoke Tester'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret12');
+  await p.fill('#f-name', 'Smoke Tester'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret12'); await p.check('#auth-form [name=consent]');
   await p.click('#auth-form [type=submit]'); await hash('account$'); await text('No upcoming bookings');
   step('register → empty dashboard');
 
@@ -56,7 +56,7 @@ try {
   await p.fill('#c-age', '64'); await p.selectOption('#c-gender', 'M'); await p.fill('#c-addr', '22 Station Road, Falakata');
   await p.setInputFiles('#c-rx', { name: 'rx.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
   await p.click('.date-chip:nth-child(3)'); await p.waitForSelector('.slot-chip:not(.disabled)'); await p.click('.slot-chip:not(.disabled) >> nth=0');
-  await p.click('#checkout [type=submit]');
+  await p.check('#checkout [name=consent]'); await p.click('#checkout [type=submit]');
   await Promise.race([hash('booked/'), p.waitForSelector('#co-error:not([hidden])').then(async () => { throw new Error(await p.textContent('#co-error')); })]);
   await p.waitForSelector('.booking-no');
   const total = (await p.textContent('.booked-facts')).match(/₹[\d,]+/)[0];

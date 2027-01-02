@@ -573,6 +573,8 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   await p.click('.auth-switch a'); await hashIs(p, /#\/register\?next=/);
   const phone = '7' + String(Date.now()).slice(-9);
   await p.fill('#f-name', 'Ananya Das'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'secret12');
+  await p.click('#auth-form [type=submit]'); assert.match(await p.textContent('#auth-error'), /tick the box/, 'no account without agreeing');
+  await p.check('#auth-form [name=consent]');
   await p.click('#auth-form [type=submit]');
   await hashIs(p, /#\/checkout$/); await p.waitForSelector('#checkout');
   assert.ok(await p.isVisible('.coupon-applied, #co-summary'), 'coupon survived the login detour');
@@ -600,6 +602,8 @@ await test('booking flow on a phone: register → cart → coupon → checkout �
   await p.click('.slot-chip:not(.disabled) >> nth=0');
   await shot(p, 'm-checkout');
   await p.click('#checkout [type=submit]');
+  assert.match(await p.textContent('#co-error'), /tick the box/, 'no booking without agreeing');
+  await p.check('#checkout [name=consent]'); await p.click('#checkout [type=submit]');
 
   await hashIs(p, /#\/booked\//); await p.waitForSelector('.booking-no');
   const no = await p.textContent('.booking-no');
@@ -772,7 +776,7 @@ await test('own age is asked once: the next booking fills it in, and a changed a
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   await p.goto(BASE + '#/register'); await p.waitForSelector('#auth-form');
-  await p.fill('#f-name', 'Ritu Sen'); await p.fill('#f-phone', '6' + String(Date.now()).slice(-9)); await p.fill('#f-pass', 'secret12');
+  await p.fill('#f-name', 'Ritu Sen'); await p.fill('#f-phone', '6' + String(Date.now()).slice(-9)); await p.fill('#f-pass', 'secret12'); await p.check('#auth-form [name=consent]');
   await p.click('#auth-form [type=submit]'); await p.waitForFunction(() => !location.hash.startsWith('#/register'));
   const book = async (age) => {
     await p.evaluate(async () => { const m = await import('/js/store.js'); m.addToCart(m.store.items[0].id); });
@@ -782,7 +786,7 @@ await test('own age is asked once: the next booking fills it in, and a changed a
     await p.selectOption('#c-gender', 'F');
     await p.fill('#c-addr', '4 Station Road, Falakata 735211');
     await p.click('.slot-chip:not(.disabled) >> nth=0');
-    await p.click('#checkout [type=submit]'); await hashIs(p, /#\/booked\//);
+    await p.check('#checkout [name=consent]'); await p.click('#checkout [type=submit]'); await hashIs(p, /#\/booked\//);
     return shown;
   };
   assert.equal(await book(52), '', 'no age is known before the first booking');
@@ -791,6 +795,43 @@ await test('own age is asked once: the next booking fills it in, and a changed a
   await p.evaluate(async () => { const m = await import('/js/store.js'); m.addToCart(m.store.items[0].id); });
   await p.goto(BASE + '#/checkout'); await p.waitForSelector('#c-age');
   assert.equal(await p.inputValue('#c-age'), '53', 'the changed age is kept for next time');
+  await ctx.close();
+});
+
+await test('legal: pages and footer links; a child needs a guardian; a request is sent, answered, and an account deleted', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/privacy'); await p.waitForSelector('#officer');
+  for (const h of ['#/privacy', '#/terms', '#/grievance']) assert.equal(await p.locator(`#site-footer a[href="${h}"]`).count(), 1);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+  await p.goto(BASE + '#/register'); await p.waitForSelector('#auth-form');
+  await p.fill('#f-name', 'Mita Roy'); await p.fill('#f-phone', '6' + String(Date.now()).slice(-9)); await p.fill('#f-pass', 'secret12'); await p.check('#auth-form [name=consent]');
+  await p.click('#auth-form [type=submit]'); await p.waitForFunction(() => !location.hash.startsWith('#/register'));
+  await p.evaluate(async () => { const m = await import('/js/store.js'); m.addToCart(m.store.items[0].id); });
+  await p.goto(BASE + '#/checkout'); await p.waitForSelector('#c-age');
+  await p.click('label.option-card:has(input[value="new"])');
+  await p.fill('#c-pname', 'Little Roy'); await p.fill('#c-age', '7'); await p.selectOption('#c-gender', 'M');
+  await p.fill('#c-addr', '4 Station Road, Falakata 735211');
+  await p.click('.date-chip:nth-child(2)'); await p.waitForSelector('.slot-chip:not(.disabled)'); await p.click('.slot-chip:not(.disabled) >> nth=0');
+  await p.check('#checkout [name=consent]'); await p.click('#checkout [type=submit]');
+  assert.match(await p.textContent('#co-error'), /under 18/);
+  await p.check('#checkout [name=guardian]'); await p.click('#checkout [type=submit]'); await hashIs(p, /#\/booked\//);
+  const read = () => p.evaluate(() => JSON.parse(localStorage.getItem('td_demo_v5')));
+  const c = (await read()).consents.filter((x) => x.purpose === 'booking');
+  assert.equal(c.length, 1); assert.equal(c[0].guardian, true); assert.equal(c[0].patient_name, 'Little Roy');
+  await p.goto(BASE + '#/grievance?kind=delete'); await p.waitForSelector('#rq-form');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-download]')]); assert.equal(dl.suggestedFilename(), 'my-data.txt');
+  await p.click('#rq-form [type=submit]'); await p.waitForSelector('#rq-list li');
+  await p.evaluate(async () => { const { demoApi: a } = await import('/js/api/demo.js'); await a.signOut(); await a.signIn({ phone: '9999999999', password: 'admin123' }); });
+  await p.goto(BASE + '#/admin/requests'); await p.reload(); await p.waitForSelector('[data-erase]');
+  await p.click('[data-erase]'); await p.click('.modal-backdrop .btn-danger, .modal-backdrop [data-ok]');
+  await p.waitForFunction(() => /booking in progress/.test(document.body.textContent));
+  await p.evaluate(async () => { const { demoApi: a } = await import('/js/api/demo.js'); const b = (await a.listBookings()).find((x) => x.patient_name === 'Little Roy'); await a.updateBooking(b.id, { status: 'cancelled' }); });
+  await p.click('[data-erase]'); await p.click('.modal-backdrop:not(.closing) .btn-danger, .modal-backdrop:not(.closing) [data-ok]');
+  await p.waitForFunction(() => /Account deleted/.test(document.querySelector('.legal-requests')?.textContent || ''));
+  const d = await read();
+  assert.ok(!d.users.some((u) => u.name === 'Mita Roy')); assert.ok(d.bookings.some((b) => b.patient_name === 'Little Roy' && b.user_id === null), 'the lab keeps its record');
   await ctx.close();
 });
 
@@ -817,6 +858,7 @@ await test('book with a prescription: hero link → login → no tests chosen �
   await p.setInputFiles('#c-rx', { name: 'rx.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
   await p.waitForSelector('#c-rx-preview:not([hidden]) img');
   assert.match(await p.textContent('#c-rx-preview'), /rx\.png.*ready to send/s, 'the chosen prescription is shown back');
+  await p.check('#checkout [name=consent]');
   await p.click('#checkout [type=submit]');
   await hashIs(p, /#\/booked\//);
   const id = p.url().split('/booked/')[1];
@@ -956,7 +998,7 @@ await test('checkout retry after "slot is full" does not duplicate the family me
   await p.goto(BASE + '#/checkout'); await p.waitForSelector('#checkout');
   await p.click('label.option-card:has(input[value="new"])');
   await p.fill('#c-pname', 'Retry Person'); await p.fill('#c-age', '40'); await p.selectOption('#c-gender', 'M');
-  await p.fill('#c-addr', '9 Retry Lane, Falakata');
+  await p.fill('#c-addr', '9 Retry Lane, Falakata'); await p.check('#checkout [name=consent]');
   await p.click('.date-chip:nth-child(4)'); await p.waitForSelector('.slot-chip:not(.disabled)');
   const date = await p.$eval('.date-chip input:checked', (e) => e.value);
   const slot = await p.$eval('.slot-chip:not(.disabled) input', (e) => e.value);
@@ -1035,7 +1077,7 @@ await test('phone app: the admin gets the lab’s switches; a blocked browser ex
   await p.fill('#f-phone', '9999999999'); await p.fill('#f-pass', 'admin123'); await p.click('#auth-form [type=submit]');
   await p.waitForSelector('#notify-card .notice');
   assert.match(await p.textContent('#nt-phone'), /blocked/);
-  assert.deepEqual(await p.$$eval('[data-kind]', (els) => els.map((e) => e.dataset.kind)), ['new_booking', 'collected', 'late', 'unassigned', 'stock', 'dues', 'daily', 'payments']);
+  assert.deepEqual(await p.$$eval('[data-kind]', (els) => els.map((e) => e.dataset.kind)), ['new_booking', 'collected', 'late', 'unassigned', 'stock', 'dues', 'daily', 'payments', 'privacy']);
   await ctx.close();
 });
 

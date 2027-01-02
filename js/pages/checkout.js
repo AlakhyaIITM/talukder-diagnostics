@@ -11,6 +11,7 @@ import { cartTotals, homeIsFree } from '../pricing.js';
 import { orderSummary } from '../components.js';
 import { slotIsPast } from '../slots.js';
 import { RELATIONS, GENDER, ageFromDob } from '../people.js';
+import { POLICY_VERSION, isChild } from '../legal.js';
 import { go, setTitle } from '../nav.js';
 
 // The address for a GPS point, when the patient taps "Use my current location" (only the point is sent).
@@ -59,13 +60,14 @@ async function osmPlaceName({ lat, lng }, signal) {
   const parts = [a.amenity || a.shop || a.building ? `Near ${a.amenity || a.shop || a.building}` : '', a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road,
     a.neighbourhood || a.suburb || a.hamlet || a.quarter, a.village || a.town || a.city, a.county, a.state_district, a.postcode ? `PIN ${a.postcode}` : ''];
   const s = [...new Set(parts.filter(Boolean))].join(', ');
-  return s || (j.display_name || '').split(', ').slice(0, 5).join(', ');
+  const text = s || (j.display_name || '').split(', ').slice(0, 5).join(', ');
+  return { text, from: text ? '© OpenStreetMap contributors' : '' };
 }
 
 async function placeName(loc, key = '') {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
   try {
-    if (key) { const g = await googlePlaceName(loc, key, ctl.signal).catch((e) => { console.warn('Nearby places:', e.message); return ''; }); if (g) return g; }
+    if (key) { const g = await googlePlaceName(loc, key, ctl.signal).catch((e) => { console.warn('Nearby places:', e.message); return ''; }); if (g) return { text: g, from: 'Google Maps' }; }
     return await osmPlaceName(loc, ctl.signal);
   } finally { clearTimeout(t); }
 }
@@ -208,7 +210,7 @@ export default async function checkoutPage(app, { query } = {}) {
               <textarea id="c-addr" name="address" rows="3" autocomplete="street-address" placeholder="House / flat, street, area, landmark, PIN…">${me.address || ''}</textarea></div>
             <label class="check"><input type="checkbox" name="save_address" ${me.address ? '' : 'checked'}> Save as my address</label>
             <div class="row loc-row"><button type="button" class="btn btn-ghost btn-sm" data-locate>${icon('pin')} Use my current location</button>
-              <span class="small muted" id="loc-status" aria-live="polite"></span></div>
+              <span class="small muted" id="loc-status" aria-live="polite">Google or OpenStreetMap is asked for the address.</span></div>
           </div>
           ${labs.length > 1 ? html`<fieldset class="field lab-pick" style="margin:18px 0 0"><legend class="label" id="lab-legend">${st.collection === 'home' ? 'Which lab is nearest to you?' : 'Which lab will you visit?'}</legend>
             <div class="option-cards">${labs.map((l) => html`<label class="option-card"><input type="radio" name="lab" value="${l.id}" ${st.lab === l.id ? 'checked' : ''}>
@@ -245,8 +247,11 @@ export default async function checkoutPage(app, { query } = {}) {
           ${cartItems().length ? html`<p class="small muted" style="margin:0 0 12px">The tests in your cart stay there for another booking.</p>` : ''}`
         : html`<ul class="mini-lines">${cartItems().map((it) => html`<li><span>${it.name}</span></li>`)}</ul>
           <div id="co-summary"></div>`}
+        <label class="check consent"><input type="checkbox" name="consent" required> <span>I agree to the lab using these details and health information to do the tests and give the report, as the <a href="#/privacy" target="_blank">Privacy policy</a> says. If this is for someone else, I have their permission.</span></label>
+        <label class="check consent" id="co-guardian" hidden><input type="checkbox" name="guardian"> <span>The patient is under 18. I’m their parent or legal guardian and I agree for them.</span></label>
         <button class="btn btn-primary btn-lg btn-block" type="submit">${rxMode ? 'Send prescription and book' : 'Confirm booking'}</button>
         <p class="small muted center" style="margin-top:10px">${icon('shield')} Pay at visit · Free cancellation before collection</p>
+        <p class="small muted center">By booking you accept the <a href="#/terms" target="_blank">Terms</a>.</p>
         ${rxMode ? html`<a class="btn btn-ghost btn-block" href="#/tests" style="margin-top:8px">Choose the tests yourself instead</a>` : html`<a class="btn btn-ghost btn-block" href="#/cart" style="margin-top:8px">Edit cart</a>`}
       </aside>
     </form>
@@ -312,7 +317,11 @@ export default async function checkoutPage(app, { query } = {}) {
       drawRx(t.files[0]);
     }
   });
-  form.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
+  // a patient under 18 needs a parent or guardian's agreement too
+  const patientAge = () => (st.patient === 'self' || st.patient === 'new' ? form.elements.age?.value ?? '' : family.find((x) => x.id === st.patient)?.age);
+  const drawGuardian = () => { const on = st.patient !== 'self' && isChild(patientAge()); $('#co-guardian', root).hidden = !on; if (!on) form.elements.guardian.checked = false; };
+  form.addEventListener('change', drawGuardian);
+  form.addEventListener('input', (e) => { e.target.removeAttribute('aria-invalid'); if (e.target.name === 'age') drawGuardian(); });
   form.addEventListener('click', (e) => {
     if (e.target.closest('[data-locate]')) {
       const out = $('#loc-status', root);
@@ -325,11 +334,11 @@ export default async function checkoutPage(app, { query } = {}) {
           const map = `https://www.google.com/maps?q=${st.loc.lat},${st.loc.lng}`;
           out.textContent = 'Location found. Looking up the address…';
           const addr = form.elements.address;
-          const place = await placeName(st.loc, String(s.google_api_key || '').trim()).catch(() => '');
+          const { text: place, from } = await placeName(st.loc, String(s.google_api_key || '').trim()).catch(() => ({ text: '', from: '' }));
           btn.disabled = false;
           if (place && !addr.value.trim()) { addr.value = place; addr.removeAttribute('aria-invalid'); }
           else if (place && !addr.value.includes(place)) { addr.value = `${addr.value.trim()}\n${place}`; }
-          render(out, html`✓ Location added${place ? '. Add your house or flat number above if it’s missing' : ''}. <a href="${map}" target="_blank" rel="noopener">Check it on the map</a>`);
+          render(out, html`✓ Location added${place ? '. Add your house or flat number above if it’s missing' : ''}. <a href="${map}" target="_blank" rel="noopener">Check it on the map</a>${from ? html`. Address: <span translate="no">${from}</span>` : ''}`);
           if (!place && !addr.value.trim()) { render(out, html`✓ Location added. <a href="${map}" target="_blank" rel="noopener">Check it on the map</a>. Please also type your address above.`); addr.focus(); }
         },
         (err) => {
@@ -368,12 +377,16 @@ export default async function checkoutPage(app, { query } = {}) {
       if (!(patient.age >= 0 && patient.age <= 120) || val('age') === '') return fail('Please enter the patient’s age.', 'age');
       if (!patient.gender) return fail('Please select the patient’s gender.', 'gender');
     }
+    if (st.patient === 'self' && isChild(patient.age)) return fail('Under 18? Please ask a parent or guardian to book for you from their account, or call us.', 'age');
     if (!validPhone(val('phone'))) return fail('Please enter a valid 10-digit mobile number.', 'phone');
     if (st.collection === 'home' && val('address').length < 10) return fail('Please enter the full address for home collection.', 'address');
     if (rxMode && !f.prescription?.files?.[0]) return fail('Please add a photo or PDF of the prescription.', 'prescription');
     if (!st.slot) return fail('Please choose a time slot.', null);
     const t = totals();
     if (t.couponMessage) return fail(t.couponMessage, null);
+    const guardian = isChild(patient.age);
+    if (!f.consent.checked) return fail('Please tick the box to agree to how we use these details.', 'consent');
+    if (guardian && !f.guardian.checked) { drawGuardian(); return fail('The patient is under 18. Please tick the box if you’re their parent or legal guardian.', 'guardian'); }
 
     const btn = form.querySelector('[type=submit]');
     busy(btn, true, 'Booking…');
@@ -394,6 +407,7 @@ export default async function checkoutPage(app, { query } = {}) {
       if (rx && st.rxFile !== rx) { busy(btn, true, 'Uploading prescription…'); st.rxPath = await api.uploadPrescription(rx); st.rxFile = rx; busy(btn, true, 'Booking…'); }
       const prescription_path = rx ? st.rxPath : null;
 
+      if (!st.consented) { await api.recordConsent({ purpose: 'booking', policy_version: POLICY_VERSION, guardian, patient_name: patient.name }); st.consented = true; }
       const booking = await api.createBooking({
         patient_name: patient.name, patient_age: patient.age, patient_gender: patient.gender, family_member_id: patient.fam,
         phone: normalizePhone(val('phone')), collection_type: st.collection,

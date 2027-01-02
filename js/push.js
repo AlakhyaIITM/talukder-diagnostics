@@ -27,6 +27,7 @@ export const KINDS = {
     ['dues', '9 AM: rent or salary due today'],
     ['daily', '9 PM: the day’s close'],
     ['payments', 'Payments recorded by another login'],
+    ['privacy', 'Data requests and complaints from patients'],
   ],
 };
 /** Off unless chosen (marketing). */

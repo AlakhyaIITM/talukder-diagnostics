@@ -3,6 +3,7 @@ import { html, render, $, toast, busy, formData, validPhone, normalizePhone, waL
 import { api } from '../api/index.js';
 import { store, notify, isAdmin, isCollector } from '../store.js';
 import { go, setTitle } from '../nav.js';
+import { POLICY_VERSION } from '../legal.js';
 import { askAfterLogin } from '../app-card.js';
 
 /** Only allow in-app redirects (#/...), never other sites. */
@@ -36,6 +37,7 @@ export default function authPage(root, { path, query }) {
             <input id="f-pass" name="password" type="password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" required ${isLogin ? '' : 'minlength="8"'} placeholder="${isLogin ? 'Your password…' : 'At least 8 characters…'}">
             <button type="button" class="pass-toggle" data-toggle-pass aria-label="Show password" aria-pressed="false">Show</button>
           </div></div>
+        ${isLogin ? '' : html`<label class="check consent"><input type="checkbox" name="consent" required> <span>I’m 18 or older, and I agree to the lab using my name and number for my account, as the <a href="#/privacy" target="_blank">Privacy policy</a> says.</span></label>`}
         <button class="btn btn-primary btn-lg btn-block" type="submit">${isLogin ? 'Log in' : 'Create account'}</button>
       </form>
       ${isLogin ? html`<p class="auth-alt small">Forgot your password? <a href="${waLink(s.whatsapp, 'Hello, I forgot my password for the website. Please reset it.')}" target="_blank" rel="noopener">Message us on WhatsApp</a> and we’ll reset it.</p>` : ''}
@@ -69,6 +71,7 @@ export default function authPage(root, { path, query }) {
     if (!isLogin && d.name.length < 2) return showError('Please enter your full name.', 'name');
     if (!validPhone(d.phone)) return showError('Please enter a valid 10-digit Indian mobile number.', 'phone');
     if (isLogin ? !d.password : (d.password || '').length < 8) return showError(isLogin ? 'Please enter your password.' : 'Password must be at least 8 characters.', 'password');
+    if (!isLogin && !d.consent) return showError('Please tick the box to agree before we make your account.', 'consent');
     const btn = form.querySelector('[type=submit]');
     busy(btn, true, isLogin ? 'Logging in…' : 'Creating account…');
     try {
@@ -76,6 +79,7 @@ export default function authPage(root, { path, query }) {
       store.profile = isLogin
         ? await api.signIn({ phone, password: d.password })
         : await api.signUp({ name: d.name, phone, password: d.password });
+      if (!isLogin) await api.recordConsent({ purpose: 'account', policy_version: POLICY_VERSION }).catch((ex) => console.warn('Consent record:', ex.message)); // the account is already made
       notify();
       toast(isLogin ? `Welcome back, ${store.profile.name.split(' ')[0]}` : 'Account created');
       go(next || (isAdmin() ? '#/admin' : isCollector() ? '#/collector' : store.cart.length ? '#/checkout' : '#/account'));

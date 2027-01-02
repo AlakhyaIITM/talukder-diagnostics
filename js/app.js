@@ -21,6 +21,9 @@ const ROUTES = [
   { path: '/test/:id', page: () => import('./pages/item.js') },
   { path: '/offers', page: () => import('./pages/offers.js') },
   { path: '/contact', page: () => import('./pages/contact.js') },
+  { path: '/privacy', page: () => import('./pages/legal.js') },
+  { path: '/terms', page: () => import('./pages/legal.js') },
+  { path: '/grievance', page: () => import('./pages/legal.js') },
   { path: '/cart', page: () => import('./pages/cart.js') },
   { path: '/login', page: () => import('./pages/auth.js') },
   { path: '/register', page: () => import('./pages/auth.js') },
@@ -249,7 +252,8 @@ function renderFooter() {
         </div>`)}
       </div>
       <div class="footer-bottom">
-        <span>© ${new Date().getFullYear()} ${s.lab_name}</span>
+        <span>© ${new Date().getFullYear()} ${s.legal_name || s.lab_name}</span>
+        <nav class="footer-legal" aria-label="Legal"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms &amp; cancellation</a><a href="#/grievance">Complaints &amp; your data</a></nav>
         ${s.reg_no ? html`<span>${s.reg_no}</span>` : ''}
         <span>Pay at visit · No online payment needed</span>
       </div>
@@ -279,7 +283,7 @@ function renderFloating() {
   const { path } = parseHash();
   const s = store.settings;
   const items = cartItems();
-  const hideBar = !items.length || isAdmin() || /^\/(cart|checkout|login|register|booked)/.test(path) || path.startsWith('/admin') || path.startsWith('/invoice');
+  const hideBar = !items.length || isAdmin() || /^\/(cart|checkout|login|register|booked|privacy|terms|grievance)/.test(path) || path.startsWith('/admin') || path.startsWith('/invoice');
   document.body.classList.toggle('has-cart-bar', !hideBar);
   let bar = '';
   if (!hideBar) {

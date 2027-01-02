@@ -54,6 +54,8 @@ Medical reports are personal, so privacy is part of the design:
 - Patients can open only their own bookings, bills and reports.
 - Reports and prescriptions are kept in private storage, and a link to open one stops working after 10 minutes.
 - Phlebotomists see only the visits given to them.
+- Patients agree before their details are used, and a child's booking needs a parent or guardian.
+- Anyone with an account can download their data, or ask to correct or delete it.
 
 ## What we believe
 

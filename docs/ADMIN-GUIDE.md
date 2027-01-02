@@ -250,6 +250,15 @@ A customer's phone number is their login, so only you can change it (ask the dev
 
 **Only you and your staff record who referred a patient.** Customers don't see or choose it. Set it on the walk-in form (**Referred by**) or inside a booking (pick from the list, type a name with **Someone else**, or **+ Add a new referrer…**).
 
+## Requests and complaints
+
+**Setup → Requests** lists what patients send from **Complaints & your data**: a copy or correction of their data, deleting their account, withdrawing consent, or a complaint. **Today** shows a note while any is open.
+
+- Reply within **48 hours** and settle each within **a month**. The patient sees your reply. If it will take longer, call them first: a reply closes the request.
+- **Delete this account** removes the login, profile, family members and saved map point. Bookings, bills and reports stay in the lab's records. Finish or cancel open bookings first.
+- **Withdraw consent:** call the patient, cancel any booking they no longer want, and stop messaging them.
+- Data leaked, or a login stolen? Follow [DATA-BREACH-PLAN.md](DATA-BREACH-PLAN.md) at once.
+
 ## Settings
 
 **Setup → Settings.** Press **Save** at the bottom when done.
@@ -263,6 +272,7 @@ A customer's phone number is their login, so only you can change it (ask the dev
 - **Home collection:** on/off, fee, and when it is free (always / above an order value / never). Currently free, shown as ~~₹100~~ FREE.
 - **Time slots:** one per line, e.g. `7:00 – 8:00 AM`. **Limit per time slot:** 0 means no limit (recommended: a blood draw takes 5 minutes). **Days ahead:** how far ahead customers can book. Online, a customer can pick only one of these slots, and not one that has already started. One account can have at most 10 bookings waiting and make 15 a day (for more, they call the lab and you book them).
 - **Reports & bills:** pathologist name, registration number, quality line for the footer, invoice footer note.
+- **Legal & complaints:** the legal name of the business, the Grievance Officer (name, position, phone, email) and how many years records are kept. They show on the Privacy policy, Terms and Complaints pages. A yellow note lists what is still missing.
 - **Home page:** years of service and happy patients (shown under the headline).
 - **Lab photos:** add photos of your labs (front, reception, collection room). They show on the home page under **Inside our labs** and are saved as soon as you add them, so you don't need to press Save. Give each one a caption, change the order with the arrows, or remove it. Photos are made smaller before upload, and you can add up to 12.
   - Until you add any, the home page shows four **sample pictures**. They were made by AI and are not of your labs, so each one is marked **Illustration** and the page links to your real photos on Google Maps. Your own photos replace them as soon as you add the first one.
