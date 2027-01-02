@@ -38,7 +38,17 @@ export default async function checkoutPage(app, { query } = {}) {
 
   const s = store.settings;
   const me = store.profile;
-  const [family] = await Promise.all([api.listFamily().catch(() => []), restoreCoupon()]); // who referred the patient is recorded by the lab, not asked here
+  // Age isn't kept on the profile (only a date of birth is), so with no date of birth the field is filled with
+  // the age given on the patient's last booking for themselves. It stays editable: a new age typed here is
+  // saved with this booking and fills the field next time.
+  const dobAge = ageFromDob(me.dob);
+  const lastOwnAge = async () => {
+    if (dobAge !== '') return null;
+    const self = (me.name || '').trim().toLowerCase();
+    const b = (await api.listMyBookings().catch(() => [])).find((x) => !x.family_member_id && x.patient_age != null && (x.patient_name || '').trim().toLowerCase() === self);
+    return b ? Number(b.patient_age) : null;
+  };
+  const [family, , ownAge] = await Promise.all([api.listFamily().catch(() => []), restoreCoupon(), lastOwnAge()]); // who referred the patient is recorded by the lab, not asked here
   const days = Math.max(1, Number(s.booking_days_ahead) || 14);
   const slots = s.slots || [];
   const fee = Number(s.home_collection_fee) || 0;
@@ -95,7 +105,7 @@ export default async function checkoutPage(app, { query } = {}) {
   const patientFields = () => {
     if (st.patient === 'self') {
       return html`<div class="field-row">
-        <div class="field"><label for="c-age">Your age</label><input id="c-age" name="age" type="number" inputmode="numeric" min="0" max="120" required value="${ageFromDob(me.dob) || me.age || ''}" placeholder="Years…"></div>
+        <div class="field"><label for="c-age">Your age</label><input id="c-age" name="age" type="number" inputmode="numeric" min="0" max="120" required value="${dobAge !== '' ? dobAge : ownAge ?? ''}" placeholder="Years…"></div>
         <div class="field"><label for="c-gender">Gender</label>${genderSelect(me.gender)}</div></div>`;
     }
     if (st.patient === 'new') {

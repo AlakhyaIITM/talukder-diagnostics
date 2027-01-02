@@ -757,6 +757,33 @@ await test('dashboard: family add/edit/remove, profile save, password change', a
   await ctx.close();
 });
 
+await test('own age is asked once: the next booking fills it in, and a changed age is what fills it after that', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  await p.goto(BASE + '#/register'); await p.waitForSelector('#auth-form');
+  await p.fill('#f-name', 'Ritu Sen'); await p.fill('#f-phone', '6' + String(Date.now()).slice(-9)); await p.fill('#f-pass', 'secret12');
+  await p.click('#auth-form [type=submit]'); await p.waitForFunction(() => !location.hash.startsWith('#/register'));
+  const book = async (age) => {
+    await p.evaluate(async () => { const m = await import('/js/store.js'); m.addToCart(m.store.items[0].id); });
+    await p.goto(BASE + '#/checkout'); await p.waitForSelector('#c-age');
+    const shown = await p.inputValue('#c-age');
+    if (age !== null) await p.fill('#c-age', String(age));
+    await p.selectOption('#c-gender', 'F');
+    await p.fill('#c-addr', '4 Station Road, Falakata 735211');
+    await p.click('.slot-chip:not(.disabled) >> nth=0');
+    await p.click('#checkout [type=submit]'); await hashIs(p, /#\/booked\//);
+    return shown;
+  };
+  assert.equal(await book(52), '', 'no age is known before the first booking');
+  assert.equal(await book(null), '52', 'the age from the last booking is filled in');
+  assert.equal(await book(53), '52', 'still editable');
+  await p.evaluate(async () => { const m = await import('/js/store.js'); m.addToCart(m.store.items[0].id); });
+  await p.goto(BASE + '#/checkout'); await p.waitForSelector('#c-age');
+  assert.equal(await p.inputValue('#c-age'), '53', 'the changed age is kept for next time');
+  await ctx.close();
+});
+
 await test('book with a prescription: hero link → login → no tests chosen → the admin is prompted, sets the tests, the price follows', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const p = await ctx.newPage();
