@@ -293,12 +293,12 @@ await test('no-show: before the visit, the advance always kept, repeat history s
   }, phone);
   const first = await mk();
   await nav(A, `#/admin/booking/${first}`);
-  await A.click('.status-more [data-act="noshow"]'); await A.waitForSelector('#noshow-form');
+  await A.click('.status-more [data-act="noshow"]'); await A.waitForSelector('.modal-backdrop:not(.closing) #noshow-form');
   assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /First time for \+91 9123450002/);
-  assert.match(await A.textContent('#noshow-form .noshow-advance'), /₹100 is kept as a no-show charge/);
-  assert.ok(!(await A.$('#noshow-form input[value="refund"]')), 'no refund option');
-  assert.ok(!(await A.isChecked('#noshow-form input[name="blacklist"]')), 'first time: not blacklisted by default');
-  await A.click('#noshow-form [type=submit]'); await toastHas(A, /no-show; ₹100 kept/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) #noshow-form .noshow-advance'), /₹100 is kept as a no-show charge/);
+  assert.ok(!(await A.$('.modal-backdrop:not(.closing) #noshow-form input[value="refund"]')), 'no refund option');
+  assert.ok(!(await A.isChecked('.modal-backdrop:not(.closing) #noshow-form input[name="blacklist"]')), 'first time: not blacklisted by default');
+  await A.click('.modal-backdrop:not(.closing) #noshow-form [type=submit]'); await toastHas(A, /no-show; ₹100 kept/);
   await A.waitForSelector('.badge.st-ghosted');
   assert.match(await A.textContent('.badge.st-ghosted'), /No-show/);
   assert.ok(!(await A.$('.status-more')) && !(await A.$('[data-act="upload"]')), 'closed: no closing actions, no upload');
@@ -307,10 +307,10 @@ await test('no-show: before the visit, the advance always kept, repeat history s
   const secondNo = (await db(A)).bookings.find((x) => x.id === second).booking_no;
   await nav(A, `#/admin/booking/${second}`);
   await A.waitForFunction((no) => document.querySelector('.admin-head h1')?.textContent.includes(no), secondNo); // the new page, not the one just closed
-  await A.click('.status-more [data-act="noshow"]'); await A.waitForSelector('#noshow-form');
+  await A.click('.status-more [data-act="noshow"]'); await A.waitForSelector('.modal-backdrop:not(.closing) #noshow-form');
   assert.match(await A.textContent('.modal-backdrop:not(.closing) .modal'), /2nd time for \+91 9123450002/);
-  assert.ok(await A.isChecked('#noshow-form input[name="blacklist"]'), 'repeat: blacklist ticked');
-  await A.click('#noshow-form [type=submit]'); await toastHas(A, /₹100 kept; \+91 9123450002 is blacklisted/);
+  assert.ok(await A.isChecked('.modal-backdrop:not(.closing) #noshow-form input[name="blacklist"]'), 'repeat: blacklist ticked');
+  await A.click('.modal-backdrop:not(.closing) #noshow-form [type=submit]'); await toastHas(A, /₹100 kept; \+91 9123450002 is blacklisted/);
   d = await db(A);
   const inv2 = d.invoices.find((i) => i.booking_id === second);
   assert.equal(inv2.amount_paid, 100); assert.equal(inv2.written_off, true);
@@ -402,25 +402,25 @@ await test('catalogue: inline price edit and hide show up on the public site', a
 
 await test('catalogue: add a test and a package, delete rules, bulk % change', async () => {
   await nav(A, '#/admin/tests');
-  await A.click('[data-new="test"]'); await A.waitForSelector('#item-form');
-  await A.click('#item-form [type=submit]');
-  assert.match(await A.textContent('#item-form .form-error'), /name/);
+  await A.click('[data-new="test"]'); await A.waitForSelector('.modal-backdrop:not(.closing) #item-form');
+  await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]');
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) #item-form .form-error'), /name/);
   await A.fill('#it-name', 'lipid profile'); await A.fill('#it-price', '600'); await A.fill('#it-cat', 'Infections & Fever');
-  await A.click('#item-form [type=submit]');
-  assert.match(await A.textContent('#item-form .form-error'), /already exists/, 'duplicate names are refused');
+  await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]');
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) #item-form .form-error'), /already exists/, 'duplicate names are refused');
   await A.fill('#it-name', 'Scrub Typhus IgM'); await A.fill('#it-price', '600'); await A.fill('#it-mrp', '900'); await A.fill('#it-cat', 'Infections & Fever');
   await A.fill('#it-prep', 'No fasting needed');
-  await A.click('#item-form [type=submit]'); await toastHas(A, /Scrub Typhus IgM saved/);
+  await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]'); await toastHas(A, /Scrub Typhus IgM saved/);
   let d = await db(A);
   const added = d.items.find((i) => i.name === 'Scrub Typhus IgM');
   assert.equal(added.id, 'scrub-typhus-igm'); assert.equal(added.category, 'Infections & Fever');
 
-  await A.click('[data-new="package"]'); await A.waitForSelector('#item-form');
+  await A.click('[data-new="package"]'); await A.waitForSelector('.modal-backdrop:not(.closing) #item-form');
   await A.fill('#it-name', 'Fever Plus'); await A.fill('#it-price', '1100');
-  await A.fill('#inc-q', 'scrub'); await A.check('#inc-list input[value="scrub-typhus-igm"]');
-  await A.fill('#inc-q', 'cbc'); await A.check('#inc-list input[value="cbc"]');
+  await A.fill('#inc-q', 'scrub'); await A.check('.modal-backdrop:not(.closing) #inc-list input[value="scrub-typhus-igm"]');
+  await A.fill('#inc-q', 'cbc'); await A.check('.modal-backdrop:not(.closing) #inc-list input[value="cbc"]');
   assert.match(await A.textContent('#inc-worth'), /Separately these cost/);
-  await A.click('#item-form [type=submit]'); await toastHas(A, /Fever Plus saved/);
+  await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]'); await toastHas(A, /Fever Plus saved/);
 
   // a test inside a package can't be deleted
   await A.fill('#ct-q', 'scrub typhus');
@@ -1222,18 +1222,18 @@ await test('packages with no tests listed: dashboard prompt, catalogue filter, e
   assert.deepEqual(names.sort(), empty.map((p) => p.name).sort());
   assert.match(await A.textContent('#ct-missing'), /no tests listed/);
   // tick two tests in the first one; it leaves the list and the editor shows them first next time
-  await A.click(`[data-edit="${empty[0].id}"]`); await A.waitForSelector('#inc-list');
-  const boxes = A.locator('#inc-list input[name=includes]');
+  await A.click(`[data-edit="${empty[0].id}"]`); await A.waitForSelector('.modal-backdrop:not(.closing) #inc-list');
+  const boxes = A.locator('.modal-backdrop:not(.closing) #inc-list input[name=includes]');
   const last = await boxes.nth(-1).getAttribute('value');
   await boxes.nth(-1).check(); await boxes.nth(2).check();
-  assert.match(await A.textContent('#inc-count'), /2 selected/);
-  await A.click('#item-form [type=submit]'); await toastHas(A, /saved/);
+  assert.match(await A.textContent('.modal-backdrop:not(.closing) #inc-count'), /2 selected/);
+  await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]'); await toastHas(A, /saved/);
   assert.ok(!(await A.$(`[data-row="${empty[0].id}"]`)), 'filled package left the missing list');
   await A.click('[data-missing="off"]'); await A.waitForSelector(`[data-row="${empty[0].id}"]`); // the full list is drawn again
-  await A.click(`[data-edit="${empty[0].id}"]`); await A.waitForSelector('#inc-list');
-  const firstTwo = await A.$$eval('#inc-list input[name=includes]', (els) => els.slice(0, 2).map((e) => [e.value, e.checked]));
+  await A.click(`[data-edit="${empty[0].id}"]`); await A.waitForSelector('.modal-backdrop:not(.closing) #inc-list');
+  const firstTwo = await A.$$eval('.modal-backdrop:not(.closing) #inc-list input[name=includes]', (els) => els.slice(0, 2).map((e) => [e.value, e.checked]));
   assert.ok(firstTwo.every(([, c]) => c) && firstTwo.some(([v]) => v === last), `chosen tests first: ${JSON.stringify(firstTwo)}`);
-  await A.click('#item-form [data-close]');
+  await A.click('.modal-backdrop:not(.closing) #item-form [data-close]');
 });
 
 await test('settings: lab photos upload, caption and order reach the home page; samples come back when removed', async () => {
@@ -1323,15 +1323,15 @@ await test('stock: low reminder, buy stock (with its expense), correct a count, 
   await A.click('#st-move-list li:first-child [data-del-move]'); await A.click('.modal [data-ok]'); await toastHas(A, /Correction undone/);
   await A.waitForFunction(([id, n]) => Number(document.querySelector(`tr[data-stock="${id}"] td:nth-child(2) b`)?.textContent) === n, [edta.id, before]);
   // add an item, then edit it
-  await A.click('.admin-actions [data-item]'); await A.waitForSelector('#item-form');
-  await A.click('#item-form [type=submit]'); assert.match(await A.textContent('#item-form .form-error'), /name/);
+  await A.click('.admin-actions [data-item]'); await A.waitForSelector('.modal-backdrop:not(.closing) #item-form');
+  await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]'); assert.match(await A.textContent('.modal-backdrop:not(.closing) #item-form .form-error'), /name/);
   await A.fill('#it-name', 'Dengue NS1 kit'); await A.selectOption('#it-kind', 'kit'); await A.fill('#it-unit', 'tests'); await A.fill('#it-low', '5');
-  await A.click('#item-form [type=submit]'); await toastHas(A, /Item added/);
+  await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]'); await toastHas(A, /Item added/);
   await A.waitForSelector('#st-kit tr:has-text("Dengue NS1 kit")');
   const kit = (await db(A)).inventory_items.find((i) => i.name === 'Dengue NS1 kit');
   assert.deepEqual([kit.kind, kit.unit, kit.low_at], ['kit', 'tests', 5]);
-  await A.waitForSelector('#item-form', { state: 'detached' }); // the Add dialog has finished closing
-  await A.click(`[data-edit="${kit.id}"]`); await A.fill('#it-low', '8'); await A.click('#item-form [type=submit]'); await toastHas(A, /Item saved/);
+  await A.waitForSelector('.modal-backdrop:not(.closing) #item-form', { state: 'detached' }); // the Add dialog has finished closing
+  await A.click(`[data-edit="${kit.id}"]`); await A.fill('#it-low', '8'); await A.click('.modal-backdrop:not(.closing) #item-form [type=submit]'); await toastHas(A, /Item saved/);
   assert.equal((await db(A)).inventory_items.find((i) => i.id === kit.id).low_at, 8);
   // hide it from the Shown switch (it stays listed), show it again
   await A.click(`tr[data-stock="${kit.id}"] .switch`); await toastHas(A, /Dengue NS1 kit hidden/);
@@ -1339,7 +1339,7 @@ await test('stock: low reminder, buy stock (with its expense), correct a count, 
   assert.equal((await db(A)).inventory_items.find((i) => i.id === kit.id).active, false);
   await A.click(`tr[data-stock="${kit.id}"] .switch`); await toastHas(A, /Dengue NS1 kit shown/);
   // add straight into a section: the kind comes chosen
-  await A.click('[data-item="container"]'); await A.waitForSelector('#item-form');
+  await A.click('[data-item="container"]'); await A.waitForSelector('.modal-backdrop:not(.closing) #item-form');
   assert.equal(await A.inputValue('#it-kind'), 'container');
   await A.click('.modal [data-close]');
   // delete it: the warning counts its records

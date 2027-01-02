@@ -149,7 +149,9 @@ export function modal(content, { wide = false, onClose } = {}) {
       const sheet = wrap.querySelector('.modal'), phone = matchMedia('(max-width: 639px)').matches;
       const ms = Math.max(120, Math.round(200 * (1 - (phone ? offsetShare(sheet) : 0)))); // less way to go, less time
       moveFrom(sheet, reducedMotion() ? { opacity: 0 } : phone ? { transform: 'translateY(100%)' } : { transform: 'scale(.96)', opacity: 0 }, { duration: ms });
-      moveFrom(wrap, { opacity: 0 }, { duration: ms }).finished.then(() => wrap.remove(), () => wrap.remove());
+      const gone = () => wrap.remove();
+      moveFrom(wrap, { opacity: 0 }, { duration: ms }).finished.then(gone, gone);
+      setTimeout(gone, ms + 150); // a tab in the background may never finish the fade; the dialog still goes
     }
     if (!$('.modal-backdrop:not(.closing)')) document.body.classList.remove('no-scroll');
     document.removeEventListener('keydown', onKey);
