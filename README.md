@@ -1,67 +1,73 @@
-# Talukder's Diagnostics: Blood Test Booking Website
+# Talukder's Diagnostics
 
-A free-to-host website for a blood test lab:
+Book a blood test from your phone, have the sample taken at home, and get the report back on the same phone. This is the website and daily workspace of a real diagnostic lab in Falakata and Jateswar, West Bengal.
 
-- **Customers** browse tests and health packages, apply offers and coupons, and book a **home sample collection** or a **lab visit** with a time slot. They track bookings, and under **My tests** see every past test with its report, invoice and prescription.
-- **The lab admin** edits prices, adds tests and packages, runs offers and coupons, manages bookings (completed or remaining), uploads reports, and generates **printable invoices with a discount section**.
+**[Open the live site → talukdersdiagnostics.in](https://talukdersdiagnostics.in)**
 
-Two labs: **Falakata** and **Jateswar** (West Bengal). No online payment: customers pay at the visit. Everything runs on free tiers (GitHub, Cloudflare Pages, Supabase).
+<a href="https://talukdersdiagnostics.in"><img src="docs/media/demo.gif" alt="A patient searches for a thyroid test and books a home visit, the lab confirms it, records the payment and uploads the report, and the patient downloads it" width="100%"></a>
 
-> **Status:** in development. See **[PLAN.md](PLAN.md)** for the full phase-by-phase plan and progress.
+<sub>Recorded from the app itself with sample data. No real patient appears anywhere on this page.</sub>
 
-## Features
-| Customers | Admin |
-|-----------|-------|
-| Search the lab's ~400 tests in 22 categories, each with a short description | **Today**: every booking sorted by its one next step (confirm, sample taken, take payment, upload, send) |
-| Health packages showing the savings | Add, edit or hide tests and packages; bulk price change |
-| Automatic offers and coupon codes | Offers (%, flat, by item) and coupons (min order, cap, expiry) |
-| Phone + password login | Booking page: the next-step button, the bill (made automatically), the report and WhatsApp in one place |
-| Book for self or family, home or lab (Falakata or Jateswar), choose a slot | Walk-in / phone bookings |
-| Prescription upload, at checkout or later | Invoices with extra discount; **advance + balance payments**; print/PDF; WhatsApp share |
-| **My tests**: every past test with its report, invoice and prescription; book again | Customers list, password reset, lab settings |
-| Free home collection (~~₹100~~ FREE), "Use my location" | **Collector app**: assigned home visits in route order, one-tap Google Maps route |
-| Pick who referred you (doctor, pharmacy, lab or phlebotomist) | **Referrals**: report by doctor, pharmacy, lab or phlebotomist; samples drawn per staff member; incentive payments the admin decides (from profit) |
-| "Rate us on Google" for each lab, after a completed visit | Google review links per lab, "Ask for a review" on WhatsApp, schema.org data for Google |
-| Home page: reference-lab partner (**GD Labs**) with their published figures and accreditations; live **Google reviews** of the Falakata lab | Show or hide the partner section; Google reviews key; own testimonials as a fallback; **admin lists update live** (Supabase Realtime) |
+## What this does
 
-Design: Apple-inspired and accessible: no WCAG 2.2 AA problems found by axe-core on any page, full keyboard use, 44 px tap targets, reduced motion. Home page shows its content in about 1.5 s on 4G. See [PLAN.md](PLAN.md#design-system).
+Booking a blood test in a small town usually means phone calls, a queue, and another trip to pick up a paper report.
 
-## Tech
-Plain HTML, CSS and JavaScript (no build step) · Supabase (Postgres, Auth, Storage, Row Level Security) · Cloudflare Pages · GitHub Actions keep-alive.
+Here, a patient finds the test, sees the price, picks a time, and someone comes home to take the sample. They pay at the visit. When the report is ready, it is waiting in their account.
 
-`js/config.js` points at the live Supabase project. Without keys (or with `npm run start:demo`) the site runs in **demo mode**, with fake data stored in the browser.
+Behind the scenes, the same app runs the lab: bookings, home visits, bills, stock and reports, without a notebook or a spreadsheet.
 
-## Run locally
-```bash
-npm install
-npm run start:demo # http://127.0.0.1:8080 (demo mode, fake data)
-npm start          # http://127.0.0.1:8080 (the live database: real data)
-```
-Demo logins are shown in the yellow banner. Sample collectors: **9000000009 / collect123** (Falakata) and **9000000008 / collect123** (Jateswar).
+## For patients
 
-## Tests
-| Command | What it checks |
-|---------|----------------|
-| `npm test` | Price maths + demo backend (no setup needed) |
-| `npm run test:e2e` | Every customer and admin page in a real browser (needs Edge or Chrome) |
-| `npm run test:local` | Full backend against a local Supabase (needs Docker: `npx supabase start`) |
-| `npm run test:local-ui` | Customer and admin flows in a real browser against the local Supabase |
-| `npm run test:quality` | One patient's whole journey; accessibility (axe-core, WCAG 2.2 AA), layout at 360 px and desktop, and keyboard use on every page |
-| `npm run perf` | Home page load time on a throttled 4G phone (first paint, largest paint, data size) |
+<img src="docs/media/patient.png" alt="Four phone screens: the home page, a booking received, a finished booking with its report, and a phlebotomist's list of visits" width="100%">
 
-GitHub Actions runs all of these on every push ([tests.yml](.github/workflows/tests.yml)).
+- **Find a test fast.** About 400 tests, each with its price and a short description in plain words.
+- **Book for the family.** Yourself, a parent, or anyone at home, from one account.
+- **Home or lab.** Choose a day and a time slot. Home collection is free.
+- **Only have a prescription?** Send a photo of it. The lab reads it and calls back.
+- **Pay at the visit.** Cash, UPI or card. Nothing is paid online.
+- **Every report in one place.** Past tests, reports and bills stay in the account.
+- **Works like an app.** Add it to the home screen and turn on updates, such as "your report is ready".
 
-## The test catalogue
-The real price list (INR) lives in [tools/catalog-source.txt](tools/catalog-source.txt), one line per test with a short description. It is only the **starting** data: once the site is live, the lab changes prices and adds tests in the admin panel.
+## For the lab
 
-To change the starting data, edit that file, then run:
-```bash
-node tools/build-catalog.mjs   # writes js/catalog.js
-npm run seed:sql               # writes supabase/seed.sql
-```
+<img src="docs/media/lab.png" alt="Two lab screens: today's bookings and the month's bills" width="100%">
 
-## Using the admin panel
-See [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md): the lab's daily workflow, bookings, invoices, prices, offers, collectors, referrals, staff incentives and settings.
+- **One next step.** Every booking shows a single button: confirm, sample taken, take payment, upload report, send. Nobody has to remember what comes next.
+- **Home visits in order.** Each phlebotomist sees only their own visits, with a route that opens in Google Maps.
+- **Bills that make themselves.** Part payments, discounts, printing and WhatsApp are built in.
+- **Money at a glance.** What came in, what went out, and what is left this month.
+- **Stock that warns you.** Tubes and needles are counted as they are used, with a reminder when they run low.
+- **Full control.** Change prices, add tests, run offers and edit the site without touching code.
 
-## Go live
-Follow [docs/SETUP.md](docs/SETUP.md): Supabase, Cloudflare Pages and the Google Business Profile for each lab.
+## How it works
+
+1. **The patient books** a test and a time.
+2. **The lab confirms** on a call or WhatsApp.
+3. **A phlebotomist visits**, takes the sample and the payment.
+4. **The lab uploads** the report once the bill is paid.
+5. **The patient downloads** it from their account.
+
+## Privacy
+
+Medical reports are personal, so privacy is part of the design:
+
+- Patients can open only their own bookings, bills and reports.
+- Reports and prescriptions are kept in private storage, and a link to open one stops working after 10 minutes.
+- Phlebotomists see only the visits given to them.
+
+## What we believe
+
+1. **A phone is enough.** Most patients will never open this on a computer, so every page is made for a small screen first.
+2. **Show the price.** People should know what a test costs before they book it.
+3. **One step at a time.** Busy staff need the next button, not a dashboard full of choices.
+4. **Everyone should be able to use it.** Readable text, large buttons, and full use with a keyboard or a screen reader.
+
+## More
+
+| You want to… | Go to |
+|---|---|
+| Book a test or look around | [talukdersdiagnostics.in](https://talukdersdiagnostics.in) |
+| Run the lab from the app | [Admin guide](docs/ADMIN-GUIDE.md) |
+| Run, launch or change the code | [Technical guide](supabase/README.md) |
+
+Designed and built by [Alakhya Sarkar](https://www.linkedin.com/in/alakhya-sarkar/) for Talukder's Diagnostics.
