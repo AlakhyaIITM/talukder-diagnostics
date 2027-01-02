@@ -44,7 +44,7 @@ export const NAV = [
   ['tests', 'Setup', 'settings'],
 ];
 const GROUPS = {
-  invoices: [['invoices', 'Bills'], ['expenses', 'Expenses'], ['stock', 'Stock'], ['rent', 'Rent & salaries'], ['referrals', 'Service fees']],
+  invoices: [['invoices', 'Bills'], ['expenses', 'Expenses'], ['stock', 'Stock'], ['rent', 'Rent & salaries', 'Rent'], ['referrals', 'Service fees', 'Fees']],
   tests: [['tests', 'Tests & packages'], ['offers', 'Offers'], ['settings', 'Settings']],
 };
 const groupOf = (page) => Object.keys(GROUPS).find((g) => GROUPS[g].some(([k]) => k === page)) || page;
@@ -59,7 +59,7 @@ export function shell(current, title, body, actions = '') {
       ${NAV.map(([k, t, ic, short]) => html`<a href="#/admin${k ? '/' + k : ''}" ${short ? html`aria-label="${t}"` : ''} ${k === here ? raw('aria-current="page"') : ''}>${icon(ic)}<span class="t-long">${t}</span>${short ? html`<span class="t-short" aria-hidden="true">${short}</span>` : ''}</a>`)}
     </nav>
     <div class="admin-main">
-      ${tabs ? html`<nav class="sub-tabs segmented no-print" aria-label="${here === 'invoices' ? 'Money' : 'Setup'}">${tabs.map(([k, t]) => html`<a href="#/admin/${k}" ${k === current ? raw('aria-current="page"') : ''}>${t}</a>`)}</nav>` : ''}
+      ${tabs ? html`<nav class="sub-tabs segmented no-print" aria-label="${here === 'invoices' ? 'Money' : 'Setup'}">${tabs.map(([k, t, short]) => html`<a href="#/admin/${k}" ${k === current ? raw('aria-current="page"') : ''}${short ? html` aria-label="${t}"` : ''}>${short ? html`<span class="st-long">${t}</span><span class="st-short" aria-hidden="true">${short}</span>` : t}</a>`)}</nav>` : ''}
       <header class="admin-head"><h1>${title}</h1>${actions ? html`<div class="admin-actions">${actions}</div>` : ''}</header>
       ${body}
     </div>

@@ -127,7 +127,7 @@ export default async function referralsPage(root, { query }) {
     const active = referrers.filter((r) => r.active);
     render($('#rf-body', root), html`
       <p class="muted small" style="margin:0">Who sends you patients. This is a count only: nobody is paid for referring. ${NMC_NOTE}</p>
-      ${rep.rows.length ? html`<div class="table-wrap"><table class="table admin-table report-table" id="rf-table">
+      ${rep.rows.length ? html`<div class="table-wrap"><table class="table admin-table stat-rows" id="rf-table">
         <thead><tr><th>Referred by</th><th class="num">Bookings</th><th class="num">Patients</th><th class="num">Billed</th></tr></thead>
         <tbody>${rep.rows.map((r) => html`<tr data-row="${r.referrer.id}">
           <td data-label="Referred by"><b>${r.referrer.name}</b> <span class="mini-tag">${kindName(r.referrer.kind)}</span>${!r.referrer.active ? html`<span class="mini-tag">Hidden</span>` : ''}${r.referrer.place ? html`<span class="sub">${r.referrer.place}</span>` : ''}</td>
@@ -164,7 +164,7 @@ export default async function referralsPage(root, { query }) {
     render($('#rf-body', root), html`
       <p class="muted small" style="margin:0">${FEE_NOTE}</p>
       ${frep.totals.unpriced ? html`<p class="notice small" id="rf-unpriced">${icon('box')} <span>${frep.totals.unpriced} sample${frep.totals.unpriced === 1 ? '' : 's'} without a fee yet: open the booking and choose “Enter costs &amp; materials”. <a href="#/admin?tab=all&costs=todo">Show them</a></span></p>` : ''}
-      ${frep.rows.length ? html`<div class="table-wrap"><table class="table admin-table report-table" id="rf-fees">
+      ${frep.rows.length ? html`<div class="table-wrap"><table class="table admin-table stat-rows four" id="rf-fees">
         <thead><tr><th>Who</th><th class="num">Samples</th><th class="num">Earned</th><th class="num">Paid</th><th class="num">Due</th><th class="no-print"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${frep.rows.map((r) => html`<tr data-fee="${r.id}">
           <td data-label="Who"><b>${r.name}</b> <span class="mini-tag">${roleName(r)}</span>${r.type === 'staff' && r.person.role !== 'collector' ? html`<span class="mini-tag">No longer staff</span>` : ''}${r.person.phone ? html`<span class="sub">+91 ${r.person.phone}</span>` : ''}</td>
@@ -172,7 +172,7 @@ export default async function referralsPage(root, { query }) {
           <td data-label="Earned" class="num">${money(r.earned)}${r.unpriced ? html`<span class="sub">${r.unpriced} without a fee</span>` : ''}</td>
           <td data-label="Paid" class="num">${r.paid ? money(r.paid) : html`<span class="muted">—</span>`}</td>
           <td data-label="Due" class="num">${r.due ? html`<b>${money(r.due)}</b>` : html`<span class="muted">—</span>`}</td>
-          <td class="row-actions no-print"><button class="btn btn-sm ${r.due ? 'btn-primary' : 'btn-outline'}" data-pay-fee="${r.id}">${r.due ? `Pay ${money(r.due)}` : 'Pay'}</button></td>
+          <td class="row-actions c-split no-print"><button class="btn btn-sm ${r.due ? 'btn-primary' : 'btn-outline'}" data-pay-fee="${r.id}">${r.due ? `Pay ${money(r.due)}` : 'Pay'}</button></td>
         </tr>`)}</tbody>
         <tfoot><tr><th scope="row">Total</th><td class="num">${frep.totals.samples}</td><td class="num">${money(frep.totals.earned)}</td><td class="num">${money(frep.totals.paid)}</td><td class="num">${money(frep.totals.due)}</td><td class="no-print"></td></tr></tfoot>
       </table></div>`

@@ -51,14 +51,14 @@ export default async function stockPage(root, { query }) {
       return html`<section class="stock-kind" aria-labelledby="st-h-${k}">
         <div class="stock-kind-head"><h2 id="st-h-${k}">${t} <span class="muted small">${rows.length}</span></h2>
           <button class="btn btn-ghost btn-sm" data-item="${k}" aria-label="Add to ${t}">${icon('plus')} Add</button></div>
-        ${rows.length ? html`<div class="table-wrap"><table class="table admin-table stock-table" id="st-${k}"><caption class="sr-only">${t}</caption>
+        ${rows.length ? html`<div class="table-wrap"><table class="table admin-table stock-table stat-rows" id="st-${k}"><caption class="sr-only">${t}</caption>
         <thead><tr><th>Item</th>${ls.map((l) => html`<th class="num">${l.name}</th>`)}<th class="num">Remind at</th><th>Shown</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${rows.map((r) => html`<tr data-stock="${r.item.id}" class="${r.item.active === false ? 'is-hidden' : ''}">
           <td data-label="Item"><b>${r.item.name}</b>${r.item.active === false ? html`<span class="sub">Hidden · not offered after reports or when buying</span>` : ''}</td>
           ${ls.map((l) => html`<td data-label="${l.name}" class="num"><b>${r.byLab[l.id]}</b> <span class="muted small">${r.item.unit}</span>${r.low.includes(l.id) ? html` <span class="badge st-pending">Low</span>` : ''}</td>`)}
           <td data-label="Remind at" class="num">${Number(r.item.low_at) ? r.item.low_at : html`<span class="muted">—</span>`}</td>
           <td data-label="Shown"><label class="switch"><input type="checkbox" data-show="${r.item.id}" ${r.item.active !== false ? 'checked' : ''} aria-label="Shown: ${r.item.name}"><span></span></label></td>
-          <td class="row-actions"><button class="btn btn-ghost btn-sm" data-adjust="${r.item.id}">Correct</button>
+          <td class="row-actions c-split"><button class="btn btn-ghost btn-sm" data-adjust="${r.item.id}">Correct</button>
             <button class="icon-btn" data-edit="${r.item.id}" aria-label="Edit ${r.item.name}">${icon('edit')}</button>
             <button class="icon-btn" data-del-item="${r.item.id}" aria-label="Delete ${r.item.name}">${icon('trash')}</button></td></tr>`)}</tbody></table></div>`
         : html`<p class="muted small stock-none">Nothing here yet.</p>`}</section>`;

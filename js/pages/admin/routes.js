@@ -88,18 +88,19 @@ export default async function routesPage(root, ctx) {
       <span class="stop-no num" aria-hidden="true">${c ? i + 1 : icon('home')}</span>
       <div class="stop-main">
         <div class="row-between"><a class="strong-link" href="#/admin/booking/${b.id}" translate="no">${b.booking_no}</a>${statusBadge(b.status)}</div>
-        <b>${b.patient_name}</b> <span class="muted small">· ${b.slot_time} · <a href="tel:+91${b.phone}">+91 ${b.phone}</a></span>
+        <b>${b.patient_name}</b>
+        <span class="muted small stop-when">${icon('clock')} ${b.slot_time || 'No time set'} · <a href="tel:+91${b.phone}">+91 ${b.phone}</a></span>
         <div class="small">${b.address} <a href="${mapsSearch(placeOf(b))}" target="_blank" rel="noopener">Map</a>${b.lat != null ? html` <span class="mini-tag">${icon('pin')} exact</span>` : ''}</div>
         <div class="small muted">${testsText(b, 3)} · ${money(b.total)}${!st.lab && labById(s, b.lab_id) ? ` · ${labById(s, b.lab_id).name}` : ''}</div>
         ${b.collected_at ? html`<div class="small ok">${icon('check')} Collected${b.amount_collected != null ? ` · ${money(b.amount_collected)}` : ''}${b.collected_mode ? ` (${b.collected_mode})` : ''}</div>` : ''}
       </div>
-      <div class="stop-actions">
-        ${c && OPEN.includes(b.status) ? html`
+      ${(c && OPEN.includes(b.status)) || (!c && crew.length) ? html`<div class="stop-actions">
+        ${c ? html`
           <button class="icon-btn" data-move="-1" data-id="${b.id}" ${i === 0 ? 'disabled' : ''} aria-label="Move ${b.booking_no} up">${icon('chevron', 'up')}</button>
           <button class="icon-btn" data-move="1" data-id="${b.id}" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Move ${b.booking_no} down">${icon('chevron', 'down')}</button>
           <button class="icon-btn" data-unassign="${b.id}" aria-label="Take ${b.booking_no} off ${c.name}’s route">${icon('x')}</button>` : ''}
-        ${!c ? (crew.length ? assignSelect(b) : '') : ''}
-      </div>
+        ${!c ? assignSelect(b) : ''}
+      </div>` : ''}
     </li>`;
 
     render(body, html`

@@ -30,7 +30,7 @@ export default async function walkin(root, { query }) {
             <span class="hint" id="wk-match" aria-live="polite">If the number has an account, the booking shows in their dashboard.</span>
             <p class="notice notice-bad" id="wk-black" role="alert" hidden></p></div>
           <div class="field"><label for="wk-name">Patient name</label><input id="wk-name" name="patient_name" required autocomplete="off" placeholder="e.g. Alakhya Sarkar…"></div>
-          <div class="field-row">
+          <div class="field-row pair">
             <div class="field"><label for="wk-age">Age</label><input id="wk-age" name="age" type="number" inputmode="numeric" min="0" max="120" placeholder="Years…"></div>
             <div class="field"><label for="wk-gender">Gender</label><select id="wk-gender" name="gender"><option value="">Select…</option>${Object.entries(GENDER).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div>
           </div>

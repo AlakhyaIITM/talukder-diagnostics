@@ -814,6 +814,7 @@ body.suggest-open .wa-float { opacity: 0; pointer-events: none; }
 .field textarea { min-height: 90px; resize: vertical; }
 .input:focus, .field input:focus, .field select:focus, .field textarea:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--ink); }
 .field-row { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr); }
+.field-row.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* two short fields stay side by side on a phone */
 @media (min-width: 560px) { .field-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .field-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .check { display: flex; gap: 10px; align-items: center; font-size: .95rem; cursor: pointer; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--brand); }
@@ -1041,6 +1042,14 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 /* Money and Setup: their pages as tabs */
 .sub-tabs { display: inline-flex; margin-bottom: 14px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .sub-tabs a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 10px; color: var(--ink-2); font-weight: var(--w-medium); text-decoration: none; white-space: nowrap; }
+.sub-tabs .st-short { display: none; }
+/* five Money tabs fit a phone's width: the long names get their short forms */
+@media (max-width: 559px) {
+  .sub-tabs { display: flex; }
+  .sub-tabs a { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+  .sub-tabs .st-long { display: none; }
+  .sub-tabs .st-short { display: inline; }
+}
 .sub-tabs a[aria-current="page"] { background: var(--card); color: var(--ink); box-shadow: var(--shadow); font-weight: var(--w-semibold); }
 /* Today: the work queue */
 .today-sub { margin: -8px 0 14px; color: var(--ink-2); }
@@ -1121,6 +1130,21 @@ a.profit-tile[href] { transition: box-shadow var(--fast) var(--ease); }
 .profit-tile.profit b { color: var(--brand-ink); }
 .profit-strip > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (min-width: 760px) { .profit-strip > :last-child:nth-child(odd) { grid-column: auto; } }
+/* on a phone the strip is one small statement: each line name … amount, profit last */
+@media (max-width: 759px) {
+  .profit-strip { grid-template-columns: 1fr; gap: 0; background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); overflow: hidden; }
+  .profit-tile { box-shadow: none; border-radius: 0; display: flex; justify-content: space-between; align-items: baseline; padding: 9px 14px; min-height: 40px; }
+  .profit-tile + .profit-tile { box-shadow: inset 0 1px 0 var(--line); }
+  .profit-tile span { font-size: .86rem; }
+  .profit-tile b { font-size: 1rem; }
+  .profit-tile.profit b { font-size: 1.1rem; }
+}
+/* the steps on Today fit on a phone in two rows, nothing hidden off the edge */
+@media (max-width: 559px) {
+  .stage-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; padding-bottom: 2px; }
+  .stage-tabs .chip { justify-content: center; padding-inline: 6px; white-space: nowrap; }
+  .stage-tabs .chip[hidden] { display: none; }
+}
 
 /* Rent & salaries */
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; padding-block: 6px; }
@@ -1175,6 +1199,14 @@ a.admin-stat[href]:active { transform: scale(.98); }
 .filter-bar { display: grid; gap: 12px; padding: 14px; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .filter-row select.input { width: auto; min-width: 150px; }
+.filter-row .search-input { flex: 1 1 240px; } /* the search takes the rest of the line, or a line of its own */
+/* the numbers under a filter on a phone: smaller tiles, so the list starts on the first screen */
+@media (max-width: 559px) {
+  .admin-stats { gap: 8px; margin-bottom: 14px; }
+  .admin-stats .stat-tile { padding: 10px 12px; border-radius: var(--radius-sm); }
+  .admin-stats .stat-tile b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  .admin-stats .stat-tile span { font-size: .76rem; }
+}
 .filter-bar .chips-scroll { padding-bottom: 2px; }
 .search-input { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: var(--radius-sm); background: var(--card); box-shadow: inset 0 0 0 1px var(--line-2); transition: box-shadow var(--fast) var(--ease); }
 .search-input:focus-within { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -1208,6 +1240,30 @@ a.admin-stat[href]:active { transform: scale(.98); }
   .admin-table td:is([data-label="Total"], [data-label="Status"]) { display: inline-block; width: auto; margin-right: 14px; vertical-align: middle; }
   .admin-table td[data-label="Total"]::before, .admin-table td[data-label="Status"]::before { display: none; }
   .admin-table td[data-label="Total"] { font-weight: var(--w-semibold); }
+  /* a row on a phone reads like a card: what it is and its state on top, the details under it,
+     the amount and the next step on the last line — labels only where a number needs one */
+  .card-rows tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+  .card-rows td { width: auto !important; padding: 0; margin: 0 !important; grid-column: 1 / -1; }
+  .card-rows td::before { display: none !important; }
+  .card-rows td.c-top { grid-column: 1; order: -2; }
+  .card-rows td.c-state { grid-column: 2; justify-self: end; order: -1; }
+  .card-rows td.c-end { grid-column: 1; font-weight: var(--w-semibold); font-variant-numeric: tabular-nums; }
+  .card-rows td.c-end .sub { font-weight: var(--w-regular, 400); display: inline; margin-left: 6px; }
+  .card-rows td.row-actions { grid-column: 2; justify-self: end; padding: 2px 0 0; }
+  .card-rows td.c-muted { color: var(--muted); font-size: .84rem; font-weight: inherit; }
+  .card-rows .tests-cell { color: var(--ink-2); }
+  /* patients and stock: the name, then small numbers side by side, then the buttons, which wrap */
+  .stat-rows tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+  .stat-rows td { width: auto !important; padding: 0; margin: 0 !important; }
+  .stat-rows td:first-child, .stat-rows td.c-wide { grid-column: 1 / -1; }
+  .stat-rows td.c-wide::before { display: none; }
+  .stat-rows td.row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center; white-space: normal; padding-top: 2px; margin-left: -8px !important; }
+  .stat-rows.four tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stat-rows .sub { font-size: .74rem; }
+  .stat-rows td.row-actions .btn-sm { padding-inline: 10px; }
+  .stat-rows .t-wide { display: none; }
+  .stat-rows td.row-actions .icon-btn { width: 40px; }
+  .stat-rows td.row-actions.c-split { grid-column: 2 / -1; justify-content: flex-end; align-self: end; }
   .catalog-table td[data-label="Price"], .catalog-table td[data-label="MRP"], .catalog-table td[data-label="Popular"], .catalog-table td[data-label="Visible"] { display: inline-block; width: auto; margin-right: 14px; vertical-align: top; }
   /* an item on a phone: the name, then prices side by side, then its switches and buttons on one line */
   .catalog-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; align-items: start; }
@@ -1637,9 +1693,15 @@ body.has-cart-bar #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .stop-actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .assign-select { min-width: 150px; }
 .role-tag { background: var(--brand-soft); color: var(--brand-ink); }
+.stop-when .icon { width: 13px; height: 13px; vertical-align: -2px; }
 @media (max-width: 640px) {
-  .stop { grid-template-columns: 32px 1fr; }
-  .stop-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .stop { grid-template-columns: 28px 1fr; gap: 10px; padding: 12px; }
+  .stop-no { width: 28px; height: 28px; font-size: .84rem; }
+  /* the move buttons sit at the card's foot, on the right where the thumb is */
+  .stop-actions { grid-column: 2; justify-content: flex-end; margin: -4px -6px -6px 0; }
+  .stop-actions:empty { display: none; }
+  .collector-route.card-pad { padding: 14px; }
+  .collector-route > .row-between { flex-wrap: wrap; gap: 10px; }
 }
 
 /* Collector app (phone-first) */

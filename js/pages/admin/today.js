@@ -129,16 +129,16 @@ export default async function todayPage(root, { query, params }) {
   const row = (b) => {
     const s = st(b); const bill = billOf(b, invOf(b));
     return html`<tr data-key="${b.id}"${s.late ? html` class="late"` : ''}>
-      <td data-label="Booking"><a class="strong-link" href="#/admin/booking/${b.id}" translate="no">${b.booking_no}</a>${b.source === 'walkin' ? html`<span class="mini-tag">Walk-in</span>` : ''}</td>
+      <td data-label="Booking" class="c-top"><a class="strong-link" href="#/admin/booking/${b.id}" translate="no">${b.booking_no}</a>${b.source === 'walkin' ? html`<span class="mini-tag">Walk-in</span>` : ''}</td>
       <td data-label="Patient"><b>${b.patient_name}</b><span class="sub">+91 ${b.phone}</span></td>
       <td data-label="When">${whenText(b)}<span class="sub">${icon(b.collection_type === 'home' ? 'home' : 'pin')} ${b.collection_type === 'home' ? 'Home' : 'Lab'}</span></td>
       <td data-label="Tests" class="tests-cell">${rxOnly(b) ? html`<span class="muted">From the prescription</span>` : testsText(b)}</td>
-      <td data-label="Amount" class="num">${money(bill.total)}${s.key === 'pay' && bill.paid ? html`<span class="sub">${money(bill.paid)} paid</span>` : ''}</td>
-      <td data-label="Status">${statusBadge(b.status)}</td>
+      <td data-label="Amount" class="num c-end">${money(bill.total)}${s.key === 'pay' && bill.paid ? html`<span class="sub">${money(bill.paid)} paid</span>` : ''}</td>
+      <td data-label="Status" class="c-state">${statusBadge(b.status)}</td>
       <td class="row-actions">${stepButton(b, invOf(b))}</td>
     </tr>`;
   };
-  const table = (list) => html`<div class="table-wrap"><table class="table admin-table">
+  const table = (list) => html`<div class="table-wrap"><table class="table admin-table card-rows">
     <thead><tr><th>Booking</th><th>Patient</th><th>When</th><th>Tests</th><th class="num">Amount</th><th>Status</th><th><span class="sr-only">Next step</span></th></tr></thead>
     <tbody>${list.map(row)}</tbody></table></div>`;
 

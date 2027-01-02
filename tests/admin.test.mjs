@@ -1055,7 +1055,7 @@ const stripNum = async (p, name) => {
 };
 await test('expenses: add, edit and delete; the profit strip on every Money tab follows', async () => {
   await nav(A, '#/admin/expenses'); await A.waitForSelector('#profit-strip');
-  const tabs = await A.$$eval('.sub-tabs a', (a) => a.map((x) => x.textContent.trim()));
+  const tabs = await A.$$eval('.sub-tabs a', (a) => a.map((x) => (x.getAttribute('aria-label') || x.textContent).trim()));
   assert.deepEqual(tabs, ['Bills', 'Expenses', 'Stock', 'Rent & salaries', 'Service fees']);
   const exp0 = await stripNum(A, 'Expenses'); const profit0 = await stripNum(A, 'Profit');
   await A.click('.admin-actions [data-add]'); await A.waitForSelector('#expense-form');

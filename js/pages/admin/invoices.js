@@ -67,13 +67,13 @@ export default async function invoicesPage(root, { query }) {
       ${sum(list, writtenOffOf) ? statTile('Written off (unpaid / no-show)', money(sum(list, writtenOffOf))) : ''}
       ${statTile('Discounts given', money(sum(list, (i) => Number(i.offer_discount) + Number(i.coupon_discount) + Number(i.extra_discount))))}`);
     $('#iv-count', root).textContent = `${list.length} invoice${list.length === 1 ? '' : 's'}`;
-    render($('#iv-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table">
+    render($('#iv-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table card-rows">
       <thead><tr><th>Invoice</th><th>Patient</th><th class="num">Amount</th><th>Payment</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${rowsPage('invoices', JSON.stringify(f), list).map((i) => html`<tr>
-        <td data-label="Invoice"><a href="#/invoice/${i.id}"><b translate="no">${i.invoice_no}</b></a><span class="sub">${fmtDate(i.created_at)}${i.booking_no ? ` · ${i.booking_no}` : ''}</span></td>
+        <td data-label="Invoice" class="c-top"><a href="#/invoice/${i.id}"><b translate="no">${i.invoice_no}</b></a><span class="sub">${fmtDate(i.created_at)}${i.booking_no ? ` · ${i.booking_no}` : ''}</span></td>
         <td data-label="Patient"><b>${i.patient_name}</b>${i.phone ? html`<span class="sub">+91 ${i.phone}</span>` : ''}</td>
-        <td data-label="Amount" class="num"><b>${money(i.total)}</b>${Number(i.extra_discount) ? html`<span class="sub">−${money(i.extra_discount)} extra</span>` : ''}</td>
-        <td data-label="Payment">${payBadge(i)}${i.payment_status === 'partial' ? html`<span class="sub">${money(paidOf(i))} paid</span>` : ''}</td>
+        <td data-label="Amount" class="num c-end"><b>${money(i.total)}</b>${Number(i.extra_discount) ? html`<span class="sub">−${money(i.extra_discount)} extra</span>` : ''}</td>
+        <td data-label="Payment" class="c-state">${payBadge(i)}${i.payment_status === 'partial' ? html`<span class="sub">${money(paidOf(i))} paid</span>` : ''}</td>
         <td class="row-actions">
           ${dueOf(i) > 0 ? html`<button class="btn btn-sm btn-outline" data-paid="${i.id}">Record payment</button>` : ''}
           <a class="icon-btn" href="#/invoice/${i.id}" aria-label="Open invoice ${i.invoice_no}">${icon('printer')}</a>

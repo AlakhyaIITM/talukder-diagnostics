@@ -57,22 +57,22 @@ export default async function expensesPage(root, { query }) {
     render($('#ex-cats', root), chips.map(([k, t, v]) => html`<button class="chip ${f.cat === k ? 'active' : ''}" data-cat="${k}" aria-pressed="${f.cat === k}">${t}<span class="chip-count">${money(v)}</span></button>`));
     const list = all.filter((r) => !f.cat || r.cat === f.cat);
     $('#ex-count', root).textContent = `${list.length} item${list.length === 1 ? '' : 's'} · ${money(list.reduce((s, r) => s + r.amount, 0))}`;
-    render($('#ex-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table" id="ex-table">
+    render($('#ex-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table card-rows" id="ex-table">
       <thead><tr><th>Date</th><th>What for</th><th class="num">Amount</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${rowsPage('expenses', JSON.stringify(f), list).map((r) => {
         if (r.kind === 'fee') {
           return html`<tr data-fee="${r.p.id}">
-            <td data-label="Date">${fmtDate(r.day)}</td>
-            <td data-label="What for"><b>Service fee · ${nameOf(r.p)}</b><span class="sub">${r.p.work_note || 'Service fee'}${r.p.mode ? ` · ${r.p.mode}` : ''}</span></td>
-            <td data-label="Amount" class="num"><b>${money(r.amount)}</b></td>
+            <td data-label="Date" class="c-end c-muted">${fmtDate(r.day)}</td>
+            <td data-label="What for" class="c-top"><b>Service fee · ${nameOf(r.p)}</b><span class="sub">${r.p.work_note || 'Service fee'}${r.p.mode ? ` · ${r.p.mode}` : ''}</span></td>
+            <td data-label="Amount" class="num c-state"><b>${money(r.amount)}</b></td>
             <td class="row-actions"><a class="btn btn-ghost btn-sm" href="#/admin/referrals">Open</a></td></tr>`;
         }
         const e = r.e; const b = e.booking_id && bookings.find((x) => x.id === e.booking_id);
         const fixed = !!e.recurring_id;
         return html`<tr data-expense="${e.id}">
-          <td data-label="Date">${fmtDate(e.spent_on)}</td>
-          <td data-label="What for"><b>${categoryName(e.category)}</b>${e.note || b || e.mode ? html`<span class="sub">${e.note}${b ? html`${e.note ? ' · ' : ''}<a href="#/admin/booking/${b.id}">${b.booking_no} ${b.patient_name}</a>` : ''}${e.mode ? ` · ${e.mode}` : ''}</span>` : ''}</td>
-          <td data-label="Amount" class="num"><b>${money(e.amount)}</b></td>
+          <td data-label="Date" class="c-end c-muted">${fmtDate(e.spent_on)}</td>
+          <td data-label="What for" class="c-top"><b>${categoryName(e.category)}</b>${e.note || b || e.mode ? html`<span class="sub">${e.note}${b ? html`${e.note ? ' · ' : ''}<a href="#/admin/booking/${b.id}">${b.booking_no} ${b.patient_name}</a>` : ''}${e.mode ? ` · ${e.mode}` : ''}</span>` : ''}</td>
+          <td data-label="Amount" class="num c-state"><b>${money(e.amount)}</b></td>
           <td class="row-actions">${fixed ? html`<a class="btn btn-ghost btn-sm" href="#/admin/rent?month=${e.for_month}">Open</a>` : html`<button class="icon-btn" data-edit="${e.id}" aria-label="Edit expense of ${money(e.amount)}">${icon('edit')}</button>`}
             <button class="icon-btn" data-del="${e.id}" aria-label="Delete expense of ${money(e.amount)}">${icon('trash')}</button></td></tr>`;
       })}</tbody></table></div>${moreRows('expenses', list)}`
