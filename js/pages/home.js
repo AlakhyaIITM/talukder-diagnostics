@@ -226,6 +226,8 @@ export default function home(root) {
       try {
         const g = await loadGoogleReviews(s);
         if (g.reviews.length && rv.isConnected) render(rv.querySelector('#rv-body'), googleReviewCards(g));
+        // Google sometimes sends the rating but no review texts: keep the lab's own quotes, with the real Google rating under them
+        else if (g.count && rv.isConnected) render(rv.querySelector('#rv-body'), html`${testimonialCards(s.testimonials || [])}${googleRatingLine(g)}`);
         else fallBack();
       } catch (err) {
         console.warn('Google reviews:', err.message);
@@ -445,6 +447,9 @@ function labTabs(box) {
     });
   });
 }
+
+/** "5.0 ★ from 28 Google reviews · Read them on Google Maps", when Google gives the rating but not the texts. */
+const googleRatingLine = (g) => html`<p class="g-attr small muted"><b>${g.rating.toFixed(1)}</b> ★ from ${g.count.toLocaleString('en-IN')} Google review${g.count === 1 ? '' : 's'}${g.url ? html` · <a href="${g.url}" target="_blank" rel="noopener">Read them on Google Maps</a>` : ''}</p>`;
 
 // The lab's own patient quotes (Admin → Settings → Testimonials), shown when Google reviews aren't available;
 // with none, an invitation to leave a review (the section then has only the "Rate us on Google" button).

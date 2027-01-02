@@ -14,6 +14,13 @@ import { httpsUrl } from './reviews.js';
 const API = 'https://places.googleapis.com/v1';
 const FIELDS = 'id,rating,userRatingCount,reviews,googleMapsUri';
 
+/** An Error with Google's own reason (e.g. "API key not valid") and the HTTP status, for Settings → Test. */
+async function googleError(r, what) {
+  let reason = '';
+  try { reason = (await r.json())?.error?.message || ''; } catch { /* not JSON */ }
+  return Object.assign(new Error(`${what} (${r.status})${reason ? `: ${reason}` : ''}`), { status: r.status, reason });
+}
+
 /** The lab whose Google reviews are shown: the main lab (first in Settings). */
 export const reviewsLab = (s) => labsOf(s)[0];
 
@@ -29,7 +36,7 @@ async function placeId(s, key) {
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id' },
     body: JSON.stringify({ textQuery: query, pageSize: 1 }),
   });
-  if (!r.ok) throw new Error(`Places search failed (${r.status})`);
+  if (!r.ok) throw await googleError(r, 'Places search failed');
   const id = (await r.json()).places?.[0]?.id;
   if (!id) throw new Error('The lab was not found on Google Maps');
   try { localStorage.setItem(cacheKey, id); } catch { /* ignore */ }
@@ -42,7 +49,7 @@ export async function loadGoogleReviews(s) {
   if (!key) throw new Error('No Google API key');
   const id = await placeId(s, key);
   const r = await fetch(`${API}/places/${encodeURIComponent(id)}?languageCode=en`, { headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': FIELDS } });
-  if (!r.ok) throw new Error(`Place details failed (${r.status})`);
+  if (!r.ok) throw await googleError(r, 'Place details failed');
   const p = await r.json();
   return {
     rating: Number(p.rating) || 0,

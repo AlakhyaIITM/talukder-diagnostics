@@ -8,6 +8,7 @@ import { shell } from './shared.js';
 import { labsOf, parsePin } from '../../labs.js';
 import { httpsUrl } from '../../reviews.js';
 import { resizeImage, MAX_PHOTOS } from '../../photos.js';
+import { loadGoogleReviews } from '../../google-reviews.js';
 
 /** "2500+" or "25,00+" → "2,500+" (Indian grouping); anything that isn't a plain number is kept as typed. */
 export const groupDigits = (v) => {
@@ -37,15 +38,19 @@ export default async function settingsPage(root) {
     <button type="button" class="btn btn-outline btn-sm" data-add-t>${icon('plus')} Add testimonial</button>`);
 
   const labField = (i, k, label, hint = '') => html`<div class="field"><label for="lb-${k}-${i}">${label}</label>
-      <input id="lb-${k}-${i}" data-l="${i}" data-k="${k}" value="${labs[i][k] || ''}" autocomplete="off" ${k.endsWith('_url') ? 'type="url" inputmode="url" placeholder="https://…"' : ''}>${hint ? html`<span class="hint">${hint}</span>` : ''}</div>`;
-  const drawLabs = () => render($('#st-labs', root), html`${labs.map((l, i) => html`<div class="testi-edit" data-lab-row="${l.id}">
-      <div class="field-row">${labField(i, 'name', 'Lab name (place)')}${labField(i, 'timings', 'Opening hours')}</div>
+      ${k.endsWith('_url') ? html`<input id="lb-${k}-${i}" data-l="${i}" data-k="${k}" value="${labs[i][k] || ''}" autocomplete="off" type="url" inputmode="url" placeholder="https://…">`
+        : html`<input id="lb-${k}-${i}" data-l="${i}" data-k="${k}" value="${labs[i][k] || ''}" autocomplete="off">`}${hint ? html`<span class="hint">${hint}</span>` : ''}</div>`;
+  // what a lab still lacks, shown on its summary line
+  const labChecks = (l) => [['pin', 'Map pin'], ['review_url', 'Review link'], ['place_url', 'Maps page']].map(([k, t]) => { const ok = !!String(l[k] || '').trim(); return html`<span class="set-chip" data-ok="${ok ? 'yes' : 'no'}">${ok ? icon('check') : ''}${t}<span class="sr-only">${ok ? ' added' : ' missing'}</span></span>`; });
+  const drawLabs = () => render($('#st-labs', root), html`${labs.map((l, i) => html`<details class="lab-edit" data-lab-row="${l.id}" open>
+      <summary><span class="lab-edit-name"><b>${l.name || 'New lab'}</b><span class="sub">${l.address || 'Add the address'}</span></span><span class="lab-edit-chips">${labChecks(l)}</span>${icon('chevron')}</summary>
+      <div class="lab-edit-body"><div class="field-row">${labField(i, 'name', 'Lab name (place)')}${labField(i, 'timings', 'Opening hours')}</div>
       ${labField(i, 'address', 'Address')}
       ${labField(i, 'map_query', 'Map search text', 'The name and address as Google Maps knows them, e.g. “TALUKDER’S DIAGNOSTICS, Main Road, Babupara, Falakata”. The map on the contact page shows this.')}
       ${labField(i, 'pin', 'Map pin (exact location)', 'For directions and collectors’ routes. Paste the lab’s Google Maps link, or its numbers: in Google Maps, press and hold (or right-click) the lab’s door and copy the two numbers shown, e.g. 26.52107, 89.20096.')}
       ${labField(i, 'review_url', 'Google review link', 'From your Google Business Profile: “Ask for reviews” → copy the link. When set, “Rate us on Google” buttons appear on the site.')}
       ${labField(i, 'place_url', 'Google Maps page link', 'Open the lab on Google Maps → Share → copy the link. Optional.')}
-      ${labs.length > 1 ? html`<button type="button" class="btn btn-ghost btn-sm danger-text" data-del-l="${i}">${icon('trash')} Remove this lab</button>` : ''}</div>`)}
+      ${labs.length > 1 ? html`<button type="button" class="btn btn-ghost btn-sm danger-text" data-del-l="${i}">${icon('trash')} Remove this lab</button>` : ''}</div></details>`)}
     <button type="button" class="btn btn-outline btn-sm" data-add-l>${icon('plus')} Add a lab</button>`);
 
   // Photos save on their own, straight away: they are files, not form fields
@@ -69,25 +74,27 @@ export default async function settingsPage(root) {
     catch (ex) { toast(ex.message, 'error'); }
   };
 
-  render(root, shell('settings', 'Settings', html`<form id="settings-form" class="settings-grid" novalidate>
+  const SECTIONS = [['lab', 'Details'], ['labs', 'Labs'], ['booking', 'Booking'], ['google', 'Google'], ['testimonials', 'Testimonials'], ['photos', 'Photos'], ['reports', 'Reports'], ...(s.partner ? [['partner', 'Partner lab']] : [])];
+  const head = (id, title, text) => html`<header class="set-head"><h2 id="sh-${id}">${title}</h2>${text ? html`<p>${text}</p>` : ''}</header>`;
+  const hasKey = !!String(s.google_api_key || '').trim();
+
+  render(root, shell('settings', 'Settings', html`<div class="settings">
+    <nav class="set-index no-print" aria-label="Settings sections">${SECTIONS.map(([id, t]) => html`<a href="#set-${id}" data-jump="${id}">${t}</a>`)}</nav>
+    <form id="settings-form" class="settings-list" novalidate>
     <div class="form-error" id="st-error" role="alert" hidden></div>
-    <section class="card card-pad"><h2 class="side-title">Lab details</h2>
+
+    <section class="card card-pad set-sec" id="set-lab" aria-labelledby="sh-lab">${head('lab', 'Lab details', 'Your name and contact numbers, as patients see them across the site.')}
       ${field('lab_name', 'Lab name', { required: true })}
       ${field('tagline', 'Tagline (home page)', { textarea: true })}
       <div class="field-row">${field('phone', 'Phone', { type: 'tel', inputmode: 'numeric', required: true })}${field('phone2', 'Second phone (optional)', { type: 'tel', inputmode: 'numeric' })}</div>
-      ${field('whatsapp', 'WhatsApp number', { type: 'tel', inputmode: 'numeric', required: true })}
-      ${field('email', 'Email', { type: 'email' })}
+      <div class="field-row">${field('whatsapp', 'WhatsApp number', { type: 'tel', inputmode: 'numeric', required: true })}${field('email', 'Email', { type: 'email' })}</div>
+      <div class="field-row">${field('years', 'Years of service', { type: 'number', min: 0 })}${field('happy_patients', 'Happy patients (e.g. 2500+)', { hint: 'The commas are put in for you.' })}</div>
     </section>
 
-    <section class="card card-pad"><h2 class="side-title">Our labs</h2>
-      <p class="small muted" style="margin-top:0">Each lab gets its own map and directions on the contact page, and customers choose one when booking.</p>
+    <section class="card card-pad set-sec" id="set-labs" aria-labelledby="sh-labs">${head('labs', 'Our labs', 'Each lab gets its own map and directions on the contact page, and customers choose one when booking.')}
       <div id="st-labs" class="stack"></div></section>
 
-    <section class="card card-pad" aria-labelledby="st-photos-h"><h2 class="side-title" id="st-photos-h">Lab photos</h2>
-      <p class="small muted" style="margin-top:0">Shown on the home page under “Inside our labs”. Use your own photos: the lab front, reception, collection room. Photos are made smaller before upload and are saved as soon as you add them.</p>
-      <div id="st-photos"></div></section>
-
-    <section class="card card-pad"><h2 class="side-title">Home collection & booking</h2>
+    <section class="card card-pad set-sec" id="set-booking" aria-labelledby="sh-booking">${head('booking', 'Home collection & booking', 'What a home visit costs, and when patients can book.')}
       <label class="check"><input type="checkbox" name="home_collection_enabled" ${s.home_collection_enabled !== false ? 'checked' : ''}> Offer home sample collection</label>
       ${field('home_collection_fee', 'Normal home collection fee (₹)', { type: 'number', inputmode: 'numeric', min: 0, hint: 'Shown struck out when collection is free, e.g. ~~₹100~~ FREE.' })}
       <fieldset class="field radio-group"><legend class="label">When is home collection free?</legend>
@@ -104,32 +111,81 @@ export default async function settingsPage(root) {
       </div>
     </section>
 
-    <section class="card card-pad"><h2 class="side-title">Reports & invoices</h2>
-      ${field('pathologist', 'Pathologist (signs reports)')}
-      ${field('reg_no', 'Registration number')}
+    <section class="card card-pad set-sec" id="set-google" aria-labelledby="sh-google">${head('google', 'Google', `One key from Google Maps Platform turns on two things: the ${labsOf(s)[0]?.name || 'main'} lab’s Google reviews on the home page, and the landmark and area in “Use my current location” at booking.`)}
+      <p class="g-state" id="g-state" data-on="${hasKey}">${hasKey ? html`${icon('check')} A key is saved. Use <b>Test key</b> to check Google accepts it.` : 'Not set up yet: the home page shows your typed testimonials, and addresses come from OpenStreetMap.'}</p>
+      ${field('google_api_key', 'Google Maps API key', { hint: 'Starts with AIza. Leave empty to turn Google off.' })}
+      ${field('google_place_id', 'Google Place ID', { hint: 'Which Google listing the reviews come from. Found from the lab’s map search text when empty.' })}
+      <div class="row g-test"><button type="button" class="btn btn-outline btn-sm" data-g-test>${icon('check')} Test key</button><span class="small" id="g-test-out" role="status" aria-live="polite"></span></div>
+      <details class="how-to"><summary>How to get a key</summary><ol>
+        <li>Go to <b>console.cloud.google.com</b> in the project with billing, open <b>APIs &amp; Services → Library</b> and enable <b>Places API (New)</b>.</li>
+        <li>In <b>Credentials</b>, choose <b>Create credentials → API key</b>.</li>
+        <li>Edit the key. Under <b>Websites</b> add <code>${location.origin}/*</code>. Under <b>API restrictions</b> choose only <b>Places API (New)</b>. Save.</li>
+        <li>Paste the key above, press <b>Save settings</b>, wait about 5 minutes, then press <b>Test key</b>.</li></ol></details>
+    </section>
+
+    <section class="card card-pad set-sec" id="set-testimonials" aria-labelledby="sh-testimonials">${head('testimonials', 'Testimonials', 'Your own patient quotes, with their permission. Shown when Google reviews aren’t set up or can’t load; the section is hidden when there are none.')}<div id="st-testi" class="stack"></div></section>
+
+    <section class="card card-pad set-sec" id="set-photos" aria-labelledby="sh-photos">${head('photos', 'Lab photos', 'Shown on the home page under “Inside our labs”: the lab front, reception, collection room. Photos are made smaller before upload and saved as soon as you add them.')}
+      <div id="st-photos"></div></section>
+
+    <section class="card card-pad set-sec" id="set-reports" aria-labelledby="sh-reports">${head('reports', 'Reports & invoices', 'Printed on every report and bill.')}
+      <div class="field-row">${field('pathologist', 'Pathologist (signs reports)')}${field('reg_no', 'Registration number')}</div>
       ${field('accreditation', 'Quality line (footer)')}
       ${field('invoice_note', 'Invoice footer note', { textarea: true })}
-      <div class="field-row">${field('years', 'Years of service', { type: 'number', min: 0 })}${field('happy_patients', 'Happy patients (e.g. 2500+)', { hint: 'The commas are put in for you.' })}</div>
     </section>
 
-    ${s.partner ? html`<section class="card card-pad"><h2 class="side-title">Partner lab</h2>
+    ${s.partner ? html`<section class="card card-pad set-sec" id="set-partner" aria-labelledby="sh-partner">${head('partner', 'Partner lab', `Specialised tests sent to ${s.partner.name} (you are their franchise): their published figures and accreditations, linked to their website.`)}
       <label class="check"><input type="checkbox" name="partner_show" ${s.partner.show !== false ? 'checked' : ''}> Show the ${s.partner.name} section on the home page</label>
-      <span class="hint">Specialised tests sent to ${s.partner.name} (you are their franchise): their published figures and accreditations, linked to their website.</span>
     </section>` : ''}
 
-    <section class="card card-pad"><h2 class="side-title">Google reviews</h2>
-      <p class="hint" style="margin-top:0">Shows the ${labsOf(s)[0]?.name || 'main'} lab’s Google rating and latest reviews on the home page, straight from Google. Needs a free Google Maps Platform key (see the setup guide).</p>
-      ${field('google_api_key', 'Google Maps API key', { hint: 'Restrict it to your website’s address and to the Places API (New). Leave empty to turn Google reviews off.' })}
-      ${field('google_place_id', 'Google Place ID (optional)', { hint: 'Only if the wrong place shows: found by the lab’s map search text otherwise.' })}
-    </section>
-
-    <section class="card card-pad"><h2 class="side-title">Testimonials</h2><p class="hint">Your own patient quotes, with their permission. Shown when Google reviews aren’t set up or can’t load; the section is hidden when there are none.</p><div id="st-testi" class="stack"></div></section>
-
-    <div class="save-bar"><span class="muted small" id="st-dirty" aria-live="polite"></span><button class="btn btn-primary" type="submit">Save settings</button></div>
-  </form>`));
+    <div class="save-bar"><span class="muted small dirty-note" id="st-dirty" aria-live="polite"></span><button class="btn btn-primary" type="submit">Save settings</button></div>
+  </form></div>`));
   drawTestimonials();
   drawLabs();
   drawPhotos();
+
+  // the section links: smooth jump (instant with reduced motion), and the one on screen is marked
+  const index = $('.set-index', root);
+  index.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-jump]'); if (!a) return;
+    e.preventDefault();
+    const sec = $(`#set-${a.dataset.jump}`, root);
+    sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    sec.querySelector('h2')?.setAttribute('tabindex', '-1'); sec.querySelector('h2')?.focus({ preventScroll: true });
+  });
+  const mark = (id) => index.querySelectorAll('[data-jump]').forEach((a) => {
+    const on = a.dataset.jump === id;
+    if (on) { a.setAttribute('aria-current', 'true'); a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else a.removeAttribute('aria-current');
+  });
+  mark('lab');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => { const v = es.filter((x) => x.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) mark(v.target.id.slice(4)); },
+      { rootMargin: '-20% 0px -70% 0px' });
+    root.querySelectorAll('.set-sec').forEach((x) => io.observe(x));
+  }
+
+  // Test key: asks Google with what is typed now (saved or not) and says what it answered
+  root.querySelector('[data-g-test]').addEventListener('click', async (e) => {
+    const out = $('#g-test-out', root); const btn = e.currentTarget;
+    const key = form.elements.google_api_key.value.trim();
+    out.removeAttribute('data-state');
+    if (!key) { out.dataset.state = 'error'; out.textContent = 'Paste the key first.'; form.elements.google_api_key.focus(); return; }
+    busy(btn, true, 'Asking Google…'); out.textContent = '';
+    try {
+      const g = await loadGoogleReviews({ ...store.settings, labs, google_api_key: key, google_place_id: form.elements.google_place_id.value.trim() });
+      out.dataset.state = 'ok';
+      out.textContent = `✓ Google accepts the key: ${g.rating ? `${g.rating.toFixed(1)} ★ from ${g.count.toLocaleString('en-IN')} reviews` : 'the listing has no rating yet'}${g.reviews.length ? `, ${g.reviews.length} shown on the home page` : ''}.${key !== String(store.settings.google_api_key || '') ? ' Press Save settings to use it.' : ''}`;
+    } catch (ex) {
+      out.dataset.state = 'error';
+      const st = ex.status;
+      out.textContent = st === 403 ? `Google refused the key from this website. In Google Cloud, check the key’s Websites list has ${location.origin}/* and that Places API (New) is enabled and ticked for the key.${ex.reason ? ` Google said: ${ex.reason}` : ''}`
+        : st === 400 ? `Google says the key isn’t valid. Copy it again from Credentials.${ex.reason ? ` (${ex.reason})` : ''}`
+          : st === 429 ? 'The daily limit for this key is used up. It resets tomorrow, or raise it under Quotas in Google Cloud.'
+            : /not found/i.test(ex.message) ? 'The key works, but Google couldn’t find the lab. Fill in the Google Place ID.'
+              : `Couldn’t reach Google: ${ex.message}`;
+    }
+    busy(btn, false);
+  });
 
   const photoBox = $('#st-photos', root);
   photoBox.addEventListener('click', async (e) => {
@@ -179,7 +235,12 @@ export default async function settingsPage(root) {
     e.target.removeAttribute('aria-invalid');
     $('#st-dirty', root).textContent = 'Unsaved changes';
     const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value;
-    const l = e.target.dataset.l; if (l !== undefined) labs[l][e.target.dataset.k] = e.target.value;
+    const l = e.target.dataset.l;
+    if (l !== undefined) {
+      labs[l][e.target.dataset.k] = e.target.value;
+      const sum = root.querySelectorAll('.lab-edit > summary')[l]; // the summary line follows the typing
+      if (sum) { sum.querySelector('b').textContent = labs[l].name || 'New lab'; sum.querySelector('.sub').textContent = labs[l].address || 'Add the address'; render(sum.querySelector('.lab-edit-chips'), html`${labChecks(labs[l])}`); }
+    }
   });
   form.addEventListener('change', (e) => { if (e.target.closest('#st-photos')) return; const i = e.target.dataset.t; if (i !== undefined) testimonials[i][e.target.dataset.k] = e.target.dataset.k === 'rating' ? Number(e.target.value) : e.target.value; });
   form.addEventListener('click', (e) => {
@@ -206,7 +267,7 @@ export default async function settingsPage(root) {
     if (d.free_rule === 'above' && !(d.free_above > 0)) return bad('Enter the order amount above which collection is free.', 'free_above');
     const cleanLabs = labs.map((l) => ({ ...l, name: (l.name || '').trim(), address: (l.address || '').trim(), map_query: (l.map_query || '').trim(), timings: (l.timings || '').trim(),
       review_url: (l.review_url || '').trim(), place_url: (l.place_url || '').trim(), pin: (l.pin || '').trim() }));
-    const labError = (i, k, msg) => { err.textContent = msg; err.hidden = false; const el = $(`#lb-${k}-${i}`, root); el?.setAttribute('aria-invalid', 'true'); el?.focus(); };
+    const labError = (i, k, msg) => { err.textContent = msg; err.hidden = false; const el = $(`#lb-${k}-${i}`, root); const card = el?.closest('details'); if (card) card.open = true; el?.setAttribute('aria-invalid', 'true'); el?.focus(); };
     const badLab = cleanLabs.findIndex((l) => !l.name || !l.address);
     if (badLab >= 0) return labError(badLab, cleanLabs[badLab].name ? 'address' : 'name', 'Each lab needs a name and an address.');
     for (const [i, l] of cleanLabs.entries()) {

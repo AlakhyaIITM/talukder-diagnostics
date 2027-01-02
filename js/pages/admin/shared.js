@@ -38,7 +38,7 @@ export const redraw = (hash = location.hash) => (redrawHook && hash === location
 // The menu: New booking, then five places. Money and Setup hold several pages, shown as tabs on top.
 export const NAV = [
   ['', 'Today', 'grid'],
-  ['routes', 'Home visits', 'pin'],
+  ['routes', 'Home visits', 'pin', 'Visits'],
   ['invoices', 'Money', 'rupee'],
   ['customers', 'Patients', 'users'],
   ['tests', 'Setup', 'settings'],
@@ -55,8 +55,8 @@ export function shell(current, title, body, actions = '') {
   const tabs = GROUPS[here];
   return html`<div class="container admin">
     <nav class="admin-nav" aria-label="Admin">
-      <a class="nav-new" href="#/admin/new" ${current === 'new' ? raw('aria-current="page"') : ''}>${icon('plus')}<span>New booking</span></a>
-      ${NAV.map(([k, t, ic]) => html`<a href="#/admin${k ? '/' + k : ''}" ${k === here ? raw('aria-current="page"') : ''}>${icon(ic)}<span>${t}</span></a>`)}
+      <a class="nav-new" href="#/admin/new" aria-label="New booking" ${current === 'new' ? raw('aria-current="page"') : ''}>${icon('plus')}<span class="t-long">New booking</span><span class="t-short" aria-hidden="true">New</span></a>
+      ${NAV.map(([k, t, ic, short]) => html`<a href="#/admin${k ? '/' + k : ''}" ${short ? html`aria-label="${t}"` : ''} ${k === here ? raw('aria-current="page"') : ''}>${icon(ic)}<span class="t-long">${t}</span>${short ? html`<span class="t-short" aria-hidden="true">${short}</span>` : ''}</a>`)}
     </nav>
     <div class="admin-main">
       ${tabs ? html`<nav class="sub-tabs segmented no-print" aria-label="${here === 'invoices' ? 'Money' : 'Setup'}">${tabs.map(([k, t]) => html`<a href="#/admin/${k}" ${k === current ? raw('aria-current="page"') : ''}>${t}</a>`)}</nav>` : ''}

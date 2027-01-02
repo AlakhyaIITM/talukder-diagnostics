@@ -62,7 +62,7 @@ await test('admin login lands on Today: the work queue, menu of five', async () 
   assert.equal((await A.textContent('[data-count="confirm"]')).trim(), String(pending || ''));
   assert.equal(await A.getAttribute('[data-tab="confirm"]', 'aria-pressed'), pending ? 'true' : 'false', 'opens on the first step with work');
   assert.equal(await A.getAttribute('.admin-nav a[href="#/admin"]', 'aria-current'), 'page');
-  assert.deepEqual(await A.$$eval('.admin-nav a:not(.nav-new) span', (s) => s.map((x) => x.textContent)), ['Today', 'Home visits', 'Money', 'Patients', 'Setup']);
+  assert.deepEqual(await A.$$eval('.admin-nav a:not(.nav-new) span.t-long', (s) => s.map((x) => x.textContent)), ['Today', 'Home visits', 'Money', 'Patients', 'Setup']);
   assert.ok(!(await A.isVisible('#site-footer')), 'no site footer on admin pages');
 });
 
@@ -655,12 +655,13 @@ await test('settings: labs editor adds a lab that customers can then pick; conta
 
 await test('Google reviews: key in settings → live reviews with author and Google Maps credit; own quotes when Google fails', async () => {
   const calls = [];
-  let fail = false;
+  let fail = false; let noTexts = false;
   await A.route('https://places.googleapis.com/**', async (r) => {
     const req = r.request();
     calls.push({ url: req.url(), key: req.headers()['x-goog-api-key'], mask: req.headers()['x-goog-fieldmask'], body: req.postData() });
     if (fail) return r.fulfill({ status: 429, body: '{}' });
     if (req.url().endsWith('places:searchText')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ places: [{ id: 'ChIJtest123' }] }) });
+    if (noTexts) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: 'ChIJtest123', rating: 5, userRatingCount: 28, googleMapsUri: 'https://maps.google.com/?cid=1' }) });
     return r.fulfill({ contentType: 'application/json', body: JSON.stringify({
       id: 'ChIJtest123', rating: 4.8, userRatingCount: 132, googleMapsUri: 'https://maps.google.com/?cid=1',
       reviews: [
@@ -674,6 +675,12 @@ await test('Google reviews: key in settings → live reviews with author and Goo
   await A.fill('#st-google_api_key', 'AIza-test-key');
   await A.click('#settings-form [type=submit]'); await toastHas(A, /Settings saved/);
   assert.equal((await db(A)).settings.google_api_key, 'AIza-test-key');
+  // Settings → Test key asks Google with the typed key and says what came back
+  await A.click('[data-g-test]'); await A.waitForSelector('#g-test-out[data-state="ok"]');
+  assert.match(await A.textContent('#g-test-out'), /accepts the key: 4\.8 ★ from 132 reviews, 2 shown/);
+  fail = true; await A.click('[data-g-test]'); await A.waitForSelector('#g-test-out[data-state="error"]'); fail = false;
+  assert.match(await A.textContent('#g-test-out'), /daily limit/);
+  calls.length = 0;
   await A.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('td_place_id:')).forEach((k) => localStorage.removeItem(k)));
   await nav(A, '#/');
   await A.locator('#reviews').scrollIntoViewIfNeeded();
@@ -698,6 +705,12 @@ await test('Google reviews: key in settings → live reviews with author and Goo
   await A.reload(); await A.waitForSelector('#reviews');
   await A.locator('#reviews').scrollIntoViewIfNeeded(); await A.waitForTimeout(600);
   assert.match(await A.textContent('#reviews'), /Own Quote/); assert.equal(await A.$('#reviews .g-review'), null);
+  // Google gives the rating but no review texts: the own quotes stay, with the real Google rating under them
+  fail = false; noTexts = true;
+  await A.reload(); await A.waitForSelector('#reviews'); await A.locator('#reviews').scrollIntoViewIfNeeded();
+  await A.waitForFunction(() => /28 Google reviews/.test(document.querySelector('#reviews')?.textContent || ''));
+  assert.match(await A.textContent('#reviews'), /Own Quote[\s\S]*5\.0 ★ from 28 Google reviews · Read them on Google Maps/);
+  noTexts = false; fail = true;
   await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('td_demo_v5')); d.settings.testimonials = []; localStorage.setItem('td_demo_v5', JSON.stringify(d)); });
   await A.reload(); await A.waitForSelector('.hero h1');
   await A.locator('#contact').scrollIntoViewIfNeeded();

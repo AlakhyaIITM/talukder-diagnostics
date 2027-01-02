@@ -42,14 +42,18 @@ export default async function catalogPage(root, { query }) {
     return list;
   };
 
-  const draw = () => {
-    const list = visible();
+  // 400+ rows at once make a page tens of screens long and slow on a phone: 60 at a time, more on request.
+  // Search and the filters still look through everything.
+  const PAGE = 60; let limit = PAGE;
+  const draw = (keep = false) => {
+    if (!keep) limit = PAGE;
+    const all = visible(); const list = all.slice(0, limit); const left = all.length - list.length;
     const empties = items.filter((i) => noTests(i) && i.active).length;
     const note = $('#ct-missing', root);
     note.hidden = !f.missing && !empties;
     render(note, f.missing ? html`<p>Showing packages with no tests listed. Edit one to tick the tests it includes; customers then see them on the package card.</p><button class="btn btn-sm btn-ghost" data-missing="off">Show everything</button>`
       : html`<p>${empties} package${empties === 1 ? ' has' : 's have'} no tests listed, so ${empties === 1 ? 'its card looks' : 'their cards look'} empty on the website.</p><button class="btn btn-sm btn-outline" data-missing="on">Show ${empties === 1 ? 'it' : 'them'}</button>`);
-    $('#ct-count', root).textContent = `${list.length} item${list.length === 1 ? '' : 's'} · ${list.filter((i) => !i.active).length} hidden`;
+    $('#ct-count', root).textContent = `${all.length} item${all.length === 1 ? '' : 's'} · ${all.filter((i) => !i.active).length} hidden${left ? ` · showing ${list.length}` : ''}`;
     root.querySelectorAll('[data-type]').forEach((b) => b.setAttribute('aria-selected', b.dataset.type === f.type));
     render($('#ct-list', root), list.length ? html`<div class="table-wrap"><table class="table admin-table catalog-table">
       <thead><tr><th>Name</th><th class="num">Price (₹)</th><th class="num">MRP (₹)</th><th>Popular</th><th>Bestseller</th><th>Visible</th><th><span class="sr-only">Actions</span></th></tr></thead>
@@ -61,12 +65,12 @@ export default async function catalogPage(root, { query }) {
         <td data-label="Bestseller"><button type="button" class="best-btn" data-best="${it.id}" aria-pressed="${store.settings.bestseller_id === it.id}" aria-label="Bestseller: ${it.name}">${icon('star')}</button></td>
         <td data-label="Visible"><label class="switch"><input type="checkbox" data-field="active" data-id="${it.id}" ${it.active ? 'checked' : ''} aria-label="Visible on site: ${it.name}"><span></span></label></td>
         <td class="row-actions"><button class="icon-btn" data-edit="${it.id}" aria-label="Edit ${it.name}">${icon('edit')}</button><button class="icon-btn" data-del="${it.id}" aria-label="Delete ${it.name}">${icon('trash')}</button></td>
-      </tr>`)}</tbody></table></div>`
+      </tr>`)}</tbody></table></div>${left ? html`<div class="more-row"><button type="button" class="btn btn-outline" data-more>Show ${Math.min(PAGE, left)} more <span class="muted">· ${left} left</span></button></div>` : ''}`
       : html`<div class="empty card card-pad"><h2>Nothing found</h2><p>Try another search or filter.</p></div>`);
   };
   draw();
 
-  const reload = async () => { items = await api.listItems({ includeInactive: true }); await refreshCatalog(); draw(); };
+  const reload = async () => { items = await api.listItems({ includeInactive: true }); await refreshCatalog(); draw(true); };
 
   // ---- inline edits ----
   root.addEventListener('change', async (e) => {
@@ -89,14 +93,19 @@ export default async function catalogPage(root, { query }) {
       if (field === 'mrp' && val !== null && val < Number(it.price)) toast(`Saved. Note: MRP is lower than the price for ${it.name}`, 'error');
       else toast(field === 'active' ? (val ? `${it.name} is visible` : `${it.name} hidden from the site`) : `${it.name} saved`);
       await refreshCatalog();
-      if (field === 'active') draw();
-    } catch (ex) { toast(ex.message, 'error'); draw(); }
+      if (field === 'active') draw(true);
+    } catch (ex) { toast(ex.message, 'error'); draw(true); }
   });
   root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('price-input')) e.target.blur(); });
   $('#ct-q', root).addEventListener('input', debounce((e) => { f.q = e.target.value.trim(); draw(); }, 150));
 
   root.addEventListener('click', async (e) => {
     const t = e.target;
+    if (t.closest('[data-more]')) {
+      const first = limit; limit += PAGE; draw(true);
+      if (e.detail === 0) root.querySelectorAll('.catalog-table tbody tr')[first]?.querySelector('input')?.focus({ preventScroll: true }); // keyboard users carry on from the new rows (a tap doesn't pop the keyboard up)
+      return;
+    }
     const ty = t.closest('[data-type]'); if (ty) { f.type = ty.dataset.type; draw(); return; }
     const mi = t.closest('[data-missing]'); if (mi) { f.missing = mi.dataset.missing === 'on'; if (f.missing) f.type = 'package'; draw(); return; }
     const nw = t.closest('[data-new]'); if (nw) return itemForm({ type: nw.dataset.new, active: true });
@@ -113,7 +122,7 @@ export default async function catalogPage(root, { query }) {
       if (!(await confirmBox(msg, { okText: off ? 'Remove label' : 'Make bestseller' }))) return;
       try {
         store.settings = await api.saveSettings({ bestseller_id: off ? null : it.id }); notify();
-        toast(off ? `${it.name} is no longer the bestseller` : `${it.name} is now the bestseller`); draw();
+        toast(off ? `${it.name} is no longer the bestseller` : `${it.name} is now the bestseller`); draw(true);
         root.querySelector(`[data-best="${it.id}"]`)?.focus();
       } catch (ex) { toast(ex.message, 'error'); }
       return;

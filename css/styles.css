@@ -1027,6 +1027,17 @@ table.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .admin-nav a.nav-new[aria-current="page"] { background: var(--brand-ink); color: #fff; }
 .admin-nav a.nav-new[aria-current="page"] .icon { color: #fff; }
 @media (min-width: 1000px) { .admin-nav a.nav-new { margin-bottom: 10px; justify-content: center; } }
+.admin-nav .t-short { display: none; }
+/* Phones and tablets: every place in one row that fits, icon over a short label; nothing scrolls off the edge */
+@media (max-width: 999.98px) {
+  .admin-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; overflow: visible; margin: 0; padding: 4px; border-radius: 16px; background: var(--fill-2); }
+  .admin-nav a { flex-direction: column; justify-content: center; gap: 3px; min-height: 54px; padding: 6px 2px; border-radius: 12px; font-size: .72rem; line-height: 1.1; }
+  .admin-nav a .icon { width: 20px; height: 20px; }
+  .admin-nav a.nav-new { background: var(--brand); }
+  .admin-nav a:has(.t-short) .t-long { display: none; }
+  .admin-nav a .t-short { display: inline; }
+}
+@media (max-width: 999.98px) and (min-width: 820px) { .admin-nav a { flex-direction: row; gap: 8px; font-size: .85rem; } .admin-nav a:has(.t-short) .t-long { display: inline; } .admin-nav a .t-short { display: none; } }
 /* Money and Setup: their pages as tabs */
 .sub-tabs { display: inline-flex; margin-bottom: 14px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .sub-tabs a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 10px; color: var(--ink-2); font-weight: var(--w-medium); text-decoration: none; white-space: nowrap; }
@@ -1198,6 +1209,15 @@ a.admin-stat[href]:active { transform: scale(.98); }
   .admin-table td[data-label="Total"]::before, .admin-table td[data-label="Status"]::before { display: none; }
   .admin-table td[data-label="Total"] { font-weight: var(--w-semibold); }
   .catalog-table td[data-label="Price"], .catalog-table td[data-label="MRP"], .catalog-table td[data-label="Popular"], .catalog-table td[data-label="Visible"] { display: inline-block; width: auto; margin-right: 14px; vertical-align: top; }
+  /* an item on a phone: the name, then prices side by side, then its switches and buttons on one line */
+  .catalog-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; align-items: start; }
+  .catalog-table .row-actions { align-self: end; }
+  .catalog-table td { width: auto !important; margin: 0 !important; padding: 0; }
+  .catalog-table td[data-label="Name"] { grid-column: 1 / -1; }
+  .catalog-table td:is([data-label="Price"], [data-label="MRP"]) { grid-column: span 2; }
+  .catalog-table td:is([data-label="Price"], [data-label="MRP"]) .price-input { width: 100%; }
+  .catalog-table td:is([data-label="Popular"], [data-label="Bestseller"], [data-label="Visible"])::before { margin-bottom: 6px; }
+  .catalog-table .row-actions { display: flex; justify-content: flex-end; gap: 2px; padding: 0; }
 }
 .price-input { width: 96px; min-height: 40px; padding: 6px 10px; text-align: right; font-variant-numeric: tabular-nums; }
 .switch { position: relative; display: inline-block; width: 46px; height: 28px; cursor: pointer; vertical-align: middle; }
@@ -1245,8 +1265,50 @@ a.admin-stat[href]:active { transform: scale(.98); }
 .offer-admin-actions .switch { margin-right: 6px; }
 .code-pill { font-family: var(--mono); font-size: .8rem; padding: 2px 8px; border-radius: 6px; background: var(--fill); }
 .mono-input { font-family: var(--mono) !important; letter-spacing: .04em; }
-.settings-grid { display: grid; gap: 16px; }
-@media (min-width: 1100px) { .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .settings-grid > .form-error, .settings-grid > .save-bar { grid-column: 1 / -1; } }
+/* A long list shows a page at a time */
+.more-row { display: flex; justify-content: center; padding: 16px 0 4px; }
+
+/* Settings: one column in a set order, with section links that stay on top and mark where you are */
+.settings { display: grid; gap: 14px; max-width: 860px; }
+.settings-list { display: grid; gap: 16px; }
+.set-index { position: sticky; top: calc(var(--header-h) + 8px); z-index: 6; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; padding: 4px; border-radius: 14px;
+  background: rgba(233, 233, 238, .82); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+.set-index::-webkit-scrollbar { display: none; }
+.set-index a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px; white-space: nowrap; color: var(--ink-2); font-size: .9rem; font-weight: var(--w-medium); text-decoration: none;
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+.set-index a[aria-current] { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.set-index a:active { background: var(--fill); }
+@media (hover: hover) and (pointer: fine) { .set-index a:not([aria-current]):hover { color: var(--ink); background: rgba(255, 255, 255, .5); } }
+.set-sec { scroll-margin-top: calc(var(--header-h) + 64px); }
+.set-head h2 { margin: 0; font-size: 1.15rem; letter-spacing: -.01em; }
+.set-head h2:focus { outline: none; }
+.set-head p { margin: 4px 0 18px; max-width: 62ch; color: var(--muted); font-size: .92rem; text-wrap: pretty; }
+.lab-edit { border-radius: 14px; background: var(--fill-2); }
+.lab-edit > summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; list-style: none; cursor: pointer; border-radius: 14px; }
+.lab-edit > summary::-webkit-details-marker { display: none; }
+.lab-edit > summary > .icon { flex: none; width: 18px; height: 18px; color: var(--muted); transform: rotate(90deg); transition: transform 200ms var(--ease-out); }
+.lab-edit:not([open]) > summary > .icon { transform: rotate(0deg); }
+.lab-edit-name { display: grid; min-width: 0; flex: 1; }
+.lab-edit-name .sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .85rem; }
+.lab-edit-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.lab-edit-body { padding: 0 14px 14px; }
+@media (max-width: 560px) { .lab-edit > summary { flex-wrap: wrap; } .lab-edit-chips { order: 3; justify-content: flex-start; width: 100%; } }
+.set-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--muted); font-size: .75rem; font-weight: var(--w-medium); white-space: nowrap; }
+.set-chip .icon { width: 12px; height: 12px; }
+.set-chip[data-ok="no"] { background: #fff; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.set-chip[data-ok="yes"] { background: var(--brand-soft); color: var(--brand-ink); }
+.g-state { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 10px 12px; border-radius: 12px; background: var(--fill-2); color: var(--ink-2); font-size: .92rem; }
+.g-state[data-on="true"] { background: var(--brand-soft); color: var(--brand-ink); }
+.g-state .icon { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.g-test { align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+#g-test-out { flex: 1 1 240px; }
+#g-test-out[data-state="ok"] { color: var(--brand-ink); font-weight: var(--w-medium); }
+#g-test-out[data-state="error"] { color: #d70015; }
+.how-to { border-top: 1px solid var(--line); padding-top: 10px; }
+.how-to summary { cursor: pointer; color: var(--brand-ink); font-weight: var(--w-medium); min-height: 36px; display: flex; align-items: center; }
+.how-to ol { margin: 6px 0 0; padding-left: 20px; color: var(--ink-2); font-size: .92rem; display: grid; gap: 6px; }
+.how-to code { font-family: var(--mono); font-size: .85em; padding: 1px 6px; border-radius: 6px; background: var(--fill); }
+.dirty-note:not(:empty)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
 .radio-group { border: 0; padding: 0; margin: 0 0 16px; }
 .radio-group legend { margin-bottom: 4px; }
 .inline-num { width: 100px !important; min-height: 36px; padding: 4px 10px; margin: 0 4px; }
