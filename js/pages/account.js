@@ -466,6 +466,9 @@ async function profileView(root, shell) {
           <p class="hint">For every phone you turn notifications on for.${p.role === 'customer' || !KINDS[p.role] ? ' Messages never show test names or results on the lock screen.' : ''}</p>
         </div>
       </section>
+      <div class="card card-pad"><h2 class="side-title">Your data</h2>
+        <p class="muted small">Download it, correct it, withdraw your consent or delete your account.</p>
+        <a class="btn btn-ghost btn-block" href="#/grievance">Manage my data</a></div>
       <div class="card card-pad"><h2 class="side-title">Signed in</h2>
         <p class="muted small" style="margin:0 0 14px">as ${p.name} · +91 ${p.phone}</p>
         <button class="btn btn-ghost btn-block danger-text" data-logout>${icon('logout')} Log out</button></div>

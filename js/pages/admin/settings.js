@@ -7,6 +7,7 @@ import { setTitle } from '../../nav.js';
 import { shell } from './shared.js';
 import { labsOf, parsePin } from '../../labs.js';
 import { httpsUrl } from '../../reviews.js';
+import { legalMissing } from '../../legal.js';
 import { resizeImage, MAX_PHOTOS } from '../../photos.js';
 import { loadGoogleReviews } from '../../google-reviews.js';
 
@@ -74,7 +75,7 @@ export default async function settingsPage(root) {
     catch (ex) { toast(ex.message, 'error'); }
   };
 
-  const SECTIONS = [['lab', 'Details'], ['labs', 'Labs'], ['booking', 'Booking'], ['google', 'Google'], ['testimonials', 'Testimonials'], ['photos', 'Photos'], ['reports', 'Reports'], ...(s.partner ? [['partner', 'Partner lab']] : [])];
+  const SECTIONS = [['lab', 'Details'], ['labs', 'Labs'], ['booking', 'Booking'], ['google', 'Google'], ['testimonials', 'Testimonials'], ['photos', 'Photos'], ['reports', 'Reports'], ['legal', 'Legal'], ...(s.partner ? [['partner', 'Partner lab']] : [])];
   const head = (id, title, text) => html`<header class="set-head"><h2 id="sh-${id}">${title}</h2>${text ? html`<p>${text}</p>` : ''}</header>`;
   const hasKey = !!String(s.google_api_key || '').trim();
 
@@ -132,6 +133,14 @@ export default async function settingsPage(root) {
       <div class="field-row">${field('pathologist', 'Pathologist (signs reports)')}${field('reg_no', 'Registration number')}</div>
       ${field('accreditation', 'Quality line (footer)')}
       ${field('invoice_note', 'Invoice footer note', { textarea: true })}
+    </section>
+
+    <section class="card card-pad set-sec" id="set-legal" aria-labelledby="sh-legal">${head('legal', 'Legal & complaints', 'Shown on the Privacy policy, Terms and Complaints pages. Indian law asks a lab’s website to show these.')}
+      ${legalMissing(s).length ? html`<p class="notice notice-warn">Still needed: ${legalMissing(s).join(', ')}.</p>` : ''}
+      ${field('legal_name', 'Legal name of the business or owner', { hint: 'As on the trade licence, e.g. “Proprietor: full name”.' })}
+      <div class="field-row">${field('grievance_name', 'Grievance Officer’s name')}${field('grievance_role', 'Their position', { hint: 'e.g. Grievance Officer, Manager' })}</div>
+      <div class="field-row">${field('grievance_phone', 'Their phone', { type: 'tel', inputmode: 'numeric', hint: 'Empty: the lab’s phone is shown.' })}${field('grievance_email', 'Their email', { type: 'email', hint: 'Empty: the lab’s email is shown.' })}</div>
+      ${field('record_years', 'Years you keep test and bill records', { type: 'number', inputmode: 'numeric', min: 1, hint: 'Ask the owner or a lawyer. Empty: “as long as the law and our accounts require”.' })}
     </section>
 
     ${s.partner ? html`<section class="card card-pad set-sec" id="set-partner" aria-labelledby="sh-partner">${head('partner', 'Partner lab', `Specialised tests sent to ${s.partner.name} (you are their franchise): their published figures and accreditations, linked to their website.`)}
@@ -262,6 +271,8 @@ export default async function settingsPage(root) {
     if (!validPhone(d.whatsapp)) return bad('Please enter a valid 10-digit WhatsApp number.', 'whatsapp');
     d.email = (d.email || '').trim();
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return bad('Please enter a valid email address, or leave it empty.', 'email');
+    if (d.grievance_phone && !validPhone(d.grievance_phone)) return bad('Please enter a valid 10-digit phone number for the Grievance Officer, or leave it empty.', 'grievance_phone');
+    if (d.grievance_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.grievance_email)) return bad('Please enter a valid email for the Grievance Officer, or leave it empty.', 'grievance_email');
     const slots = d.slots.split('\n').map((x) => x.trim()).filter(Boolean);
     if (!slots.length) return bad('Please add at least one time slot.', 'slots');
     if (d.free_rule === 'above' && !(d.free_above > 0)) return bad('Enter the order amount above which collection is free.', 'free_above');
@@ -294,6 +305,7 @@ export default async function settingsPage(root) {
       free_home_collection_above: d.free_rule === 'always' ? 0 : d.free_rule === 'above' ? Math.round(d.free_above) : '',
       slots, slot_capacity: Math.max(0, Math.round(d.slot_capacity || 0)), booking_days_ahead: Math.round(d.booking_days_ahead),
       pathologist: d.pathologist, reg_no: d.reg_no, accreditation: d.accreditation, invoice_note: d.invoice_note,
+      legal_name: d.legal_name, grievance_name: d.grievance_name, grievance_role: d.grievance_role, grievance_phone: d.grievance_phone ? normalizePhone(d.grievance_phone) : '', grievance_email: d.grievance_email, record_years: d.record_years || '',
       years: d.years, happy_patients: groupDigits(d.happy_patients),
       google_api_key: String(d.google_api_key || '').trim(), google_place_id: String(d.google_place_id || '').trim(),
       ...(store.settings.partner ? { partner: { ...store.settings.partner, show: !!d.partner_show } } : {}),

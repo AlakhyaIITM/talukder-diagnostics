@@ -26,9 +26,9 @@ const FROM_STATUS = { pending: 'confirm', confirmed: 'collect', remaining: '' };
 export default async function todayPage(root, { query, params }) {
   setTitle('Today · Admin');
   const section = (params?.rest || '').split('/')[0];
-  const [bookings, invoices, collectors, items, lines, expenses, stock] = await Promise.all([
+  const [bookings, invoices, collectors, items, lines, expenses, stock, requests] = await Promise.all([
     api.listBookings(), api.listInvoices().catch(() => []), api.listCollectors().catch(() => []), api.listItems({ includeInactive: true }).catch(() => []),
-    api.listRecurring().catch(() => []), api.listExpenses().catch(() => []), api.listStock().catch(() => ({ items: [], moves: [] })),
+    api.listRecurring().catch(() => []), api.listExpenses().catch(() => []), api.listStock().catch(() => ({ items: [], moves: [] })), api.listRequests().catch(() => []),
   ]);
   const today = todayISO();
   const invOf = (b) => invoices.find((i) => i.booking_id === b.id);
@@ -87,7 +87,9 @@ export default async function todayPage(root, { query, params }) {
   const costsMissing = bookings.filter(costsTodo).length;
   const low = lowStock(stock.items, stock.moves, labsOf(store.settings));
   const overdue = recurringMonth(lines, expenses, monthOf(today), today).filter((r) => r.overdue).length;
+  const openRequests = requests.filter((r) => r.status !== 'done').length;
   const notes = [
+    [openRequests, `data request${openRequests === 1 ? '' : 's'} or complaint${openRequests === 1 ? '' : 's'} to answer: reply within 48 hours`, '#/admin/requests', 'shield'],
     [rxToRead, `prescription booking${rxToRead === 1 ? '' : 's'} to read: call the patient and set the tests`, '#/admin?tab=all&tests=none', 'file'],
     [noCollector(today), 'home visits today without a collector', `#/admin/routes?date=${today}`, 'home'],
     [noCollector(addDays(today, 1)), 'home visits tomorrow without a collector', `#/admin/routes?date=${addDays(today, 1)}`, 'home'],

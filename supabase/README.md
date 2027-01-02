@@ -172,6 +172,8 @@ Storage has three buckets: `reports` and `prescriptions` are private, and `site`
 - **Reports and prescriptions** open through signed links that expire after 10 minutes.
 - **Limits** on open bookings, bookings per day and prescription uploads for each account.
 - **Passwords** are hashed by Supabase Auth. Changing one needs the current password.
+- **Consent** is saved for each sign-up and online booking in `consents`, with the policy version (`js/legal.js`). Change the version when the text in `js/pages/legal.js` changes.
+- **Data requests** are in `privacy_requests`, written only by database functions. `erase_account` deletes a patient's login when they asked for it.
 - **Security headers** in `_headers`: only the site's own scripts can run, and other sites can't frame it.
 
 Found a security problem? Please don't open a public issue. Write to talukders.diagnostics@gmail.com.

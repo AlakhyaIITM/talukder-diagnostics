@@ -55,12 +55,12 @@ await test('register → book → admin collects, uploads report, bills → pati
   await nav(p, '#/cart'); await p.click('#to-checkout');
   await hashIs(p, /#\/login/); await p.click('.auth-switch a'); await hashIs(p, /#\/register/);
   const phone = '8' + String(Date.now()).slice(-9);
-  await p.fill('#f-name', 'Rina Barman'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'rina1234');
+  await p.fill('#f-name', 'Rina Barman'); await p.fill('#f-phone', phone); await p.fill('#f-pass', 'rina1234'); await p.check('#auth-form [name=consent]');
   await p.click('#auth-form [type=submit]'); await hashIs(p, /#\/checkout$/);
   await p.fill('#c-age', '41'); await p.selectOption('#c-gender', 'F');
   await p.fill('#c-addr', 'Ward 7, near the post office, Falakata');
   await p.click('.date-chip:nth-child(2)'); await p.click('.slot-chip:not(.disabled) >> nth=0');
-  await p.click('#checkout [type=submit]');
+  await p.check('#checkout [name=consent]'); await p.click('#checkout [type=submit]');
   await hashIs(p, /#\/booked\//); const no = (await p.textContent('.booking-no')).trim();
   const booking = (await db(p)).bookings.find((b) => b.booking_no === no);
   assert.equal(booking.status, 'pending');
@@ -104,11 +104,11 @@ const data = await db(A);
 const someBooking = data.bookings.find((b) => b.user_id && b.invoice_id && b.status === 'completed') || data.bookings[0];
 const custBooking = data.bookings.find((b) => b.user_id === data.users?.find?.((u) => u.phone === '9876543210')?.id) || null;
 const PAGES = {
-  guest: ['#/', '#/tests', '#/packages', '#/test/vitd', '#/test/pkg-full', '#/offers', '#/contact', '#/cart', '#/login', '#/register', '#/nope'],
-  customer: ['#/account', '#/account?tab=past', '#/account/tests', '#/account/family', '#/account/profile', '#/checkout',
+  guest: ['#/', '#/tests', '#/packages', '#/test/vitd', '#/test/pkg-full', '#/offers', '#/contact', '#/cart', '#/login', '#/register', '#/privacy', '#/terms', '#/grievance', '#/nope'],
+  customer: ['#/account', '#/account?tab=past', '#/account/tests', '#/account/family', '#/account/profile', '#/grievance', '#/checkout',
     ...(custBooking ? [`#/account/booking/${custBooking.id}`] : [])],
   admin: ['#/admin', '#/admin?tab=all', `#/admin/booking/${someBooking.id}`, `#/admin/booking/${someBooking.id}?details=1`, `#/invoice/${someBooking.invoice_id}`, '#/admin/new', '#/admin?tab=upload', '#/admin/invoices', '#/admin/expenses', '#/admin/rent', '#/admin/stock', '#/admin/referrals', '#/admin/routes',
-    '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals', '#/admin/referrals?tab=staff', '#/admin/referrals?tab=list', '#/admin/settings'],
+    '#/admin/tests', '#/admin/offers', '#/admin/customers', '#/admin/referrals', '#/admin/referrals?tab=staff', '#/admin/referrals?tab=list', '#/admin/requests', '#/admin/settings'],
   collector: ['#/collector'],
 };
 const LOGINS = { guest: null, customer: ['9876543210', 'demo123'], admin: ['9999999999', 'admin123'], collector: ['9000000009', 'collect123'] };

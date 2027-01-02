@@ -185,6 +185,20 @@ export function makeSupabaseApi(sb, CONFIG, { newClient = null } = {}) {
     },
     async deleteFamily(id) { chk(await sb.from('family_members').delete().eq('id', id)); },
 
+    // ---------- consent, data requests and complaints ----------
+    /** What the person just agreed to. Until the table exists on the server, the booking still goes through. */
+    async recordConsent({ purpose, policy_version, guardian = false, patient_name = '' }) {
+      await requireUid();
+      const { error } = await sb.from('consents').insert({ purpose, policy_version, guardian, patient_name });
+      if (error && !['PGRST205', '42P01'].includes(error.code)) chk({ error });
+    },
+    async listMyConsents() { const id = await requireUid(); return chk(await sb.from('consents').select('*').eq('user_id', id).order('created_at')); },
+    async sendRequest({ kind, message = '' }) { const r = chk(await sb.rpc('send_privacy_request', { p_kind: kind, p_message: message })); return Array.isArray(r) ? r[0] : r; },
+    async listMyRequests() { const id = await requireUid(); return chk(await sb.from('privacy_requests').select('*').eq('user_id', id).order('created_at', { ascending: false })); },
+    async listRequests() { return fetchAll(() => sb.from('privacy_requests').select('*').order('created_at', { ascending: false }).order('id')); },
+    async closeRequest(id, reply) { chk(await sb.rpc('close_privacy_request', { p_id: id, p_reply: reply })); },
+    async eraseAccount(requestId, reply = '') { chk(await sb.rpc('erase_account', { p_request: requestId, p_reply: reply })); },
+
     // ---------- bookings ----------
     async slotCounts(date) {
       const rows = chk(await sb.rpc('slot_counts', { d: date })) || [];

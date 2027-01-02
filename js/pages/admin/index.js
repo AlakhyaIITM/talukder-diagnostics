@@ -18,6 +18,7 @@ const SECTIONS = {
   offers: () => import('./offers.js'),
   customers: () => import('./customers.js'),
   referrals: () => import('./referrals.js'),
+  requests: () => import('./requests.js'), // data requests and complaints
   settings: () => import('./settings.js'),
 };
 

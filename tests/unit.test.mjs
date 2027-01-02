@@ -131,6 +131,14 @@ await test('register → book → cancel', async () => {
   assert.equal((await api.getBooking(b.id)).status, 'cancelled');
   await assert.rejects(api.cancelBooking(b.id), /no longer/);
 });
+await test('legal: who counts as a child, what the admin still has to fill in, and the data download', async () => {
+  const { isChild, legalMissing, officerOf, dataAsText } = await import('../js/legal.js');
+  assert.deepEqual([0, 17, '17', 18, '', null, undefined].map(isChild), [true, true, true, false, false, false, false]);
+  assert.equal(legalMissing({}).length, 3); assert.equal(legalMissing({ legal_name: 'A', grievance_name: 'B', email: 'c@d.in' }).length, 0);
+  assert.equal(officerOf({ phone: '9876543210', email: 'lab@x.in' }).phone, '9876543210');
+  const t = dataAsText({ profile: { id: 'secret-id', name: 'Asha', role: 'customer' }, bookings: [{ booking_no: 'TD1', items: [{ name: 'CBC', final: 300 }] }] });
+  assert.match(t, /name: Asha/); assert.match(t, /items: CBC 300/); assert.ok(!t.includes('secret-id'));
+});
 await test('demo mirrors server rules: price recompute, coupon, date, address', async () => {
   const base = { patient_name: 'T', collection_type: 'lab', slot_date: T, slot_time: '', items: [{ id: 'thy', price: 1, final: 0 }], total: 0 };
   const b = await api.createBooking(base);
